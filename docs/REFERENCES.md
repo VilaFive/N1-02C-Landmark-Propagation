@@ -18,3 +18,15 @@ Read only the row(s) needed for your task. DESIGN.md and CONTRACTS.md remain aut
 ## Agent references
 - [Codex project instructions](https://developers.openai.com/codex/guides/agents-md), [Claude Code memory](https://code.claude.com/docs/en/memory), [Gemini CLI context](https://geminicli.com/docs/cli/gemini-md/).
 - [RTK](https://github.com/rtk-ai/rtk), [Graphify](https://github.com/Graphify-Labs/graphify), [Context7](https://github.com/upstash/context7): optional usage and restrictions in AGENT_TOOLING.md. Do not download automatically.
+
+## Targeted engineering references (optional)
+| Role | Source | When to consult |
+|---|---|---|
+| Lead, UI | [Chrome extension samples](https://github.com/GoogleChrome/chrome-extensions-samples) | Small MV3 examples; not permission to copy architecture or add host access |
+| UI | [Modern Web Guidance](https://github.com/GoogleChrome/modern-web-guidance) | Browser/agent guidance as needed; verify against official API docs |
+| UI, Lead | [Playwright extension testing](https://playwright.dev/docs/chrome-extensions), [source](https://github.com/microsoft/playwright) | Browser regression when Lead approves dependency/harness; manual tests first if sufficient |
+| Face, Pose | [fast-check](https://github.com/dubzzz/fast-check) | Property-based tests/invariants; start with existing node:test; optional dependency needs approval |
+| New web developers | [Web Dev for Beginners](https://github.com/microsoft/Web-Dev-For-Beginners) | Selected DOM/events/Git lessons only; not entire course before starting |
+| All | [Superpowers](https://github.com/obra/superpowers), [Agent Skills](https://github.com/agentskills/agentskills) | Ideas for small testable tasks and progressive disclosure; no install/subagent orchestration required |
+
+Prefer primary docs and small targeted examples; verify versions/licenses before borrowing code. These links are not approved dependencies or guarantees of token savings.
