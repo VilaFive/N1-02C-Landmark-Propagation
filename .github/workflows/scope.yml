@@ -13,13 +13,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
       - name: Fetch PR commits without checkout
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          git -c "http.extraHeader=AUTHORIZATION: bearer $GH_TOKEN" fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+          git fetch --no-tags --no-recurse-submodules origin "refs/pull/$PR_NUMBER/head"
       - name: Check scope from trusted base
         env:
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
