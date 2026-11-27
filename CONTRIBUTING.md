@@ -1,2 +1,0 @@
-# Contributing
-Pull main, create feature/<short-name> or fix/<short-name>, work on one issue, run relevant tests, commit with clear messages, push and open PR into main. Ask a teammate to review. No direct pushes or force-push to main. Resolve conflicts without discarding another person's work. Each PR describes change, test evidence, limitations, and any docs changes. Keep API keys/checkpoints/datasets local. Do not commit AI-generated results without verification.

@@ -1,2 +1,2 @@
-# Gemini
-Read and follow [AGENTS.md](AGENTS.md) and its linked project documents. Do not override the shared instructions.
+# Gemini / Antigravity
+Read AGENTS.md first; it is the sole shared agent policy. Then read docs/PLAN.md and the assigned task. Do not create competing agent rules.

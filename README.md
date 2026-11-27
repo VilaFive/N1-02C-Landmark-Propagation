@@ -1,12 +1,20 @@
-# VilaFive — N2-04B Landmark & Pose QC
+# VilaFive QC — N2-04B
 
-VinUni AI in Action · Cohort 5A. CPU-first quality control for WFLW face landmarks and COCO person keypoints.
+VinUni AI in Action · QC landmark khuôn mặt và khớp người.
 
-## Status
-Initial QC vertical slice: normalized schema, WFLW/COCO import, rule-based QC, NME, review UI. No training or GPU required. Geometry findings are warnings, not proof. Review editing, undo, before/after export and offline batch NME are included; CVAT import/export and real benchmark are pending. See [review workflow](docs/REVIEW_WORKFLOW.md).
+**Primary product:** lightweight CVAT Online assistant (planned): one floating V icon, in-image warning rings, optional advisory suggestions and feedback. CPU/browser-first, read-only MVP, no export/import or external transmission. Online integration must be explicitly permitted.
 
-## Run (Windows PowerShell)
-Python 3.11+ and Node 22 LTS recommended. In two terminals at repository root:
+**Secondary tool:** existing offline React + FastAPI workbench for authorized WFLW/COCO experiments and NME. Not an Online editor. Browser extension and school profiles VF-50/HumanPose-17 are not implemented yet.
+
+## Start here
+- [AGENTS.md](AGENTS.md): shared policy for Codex, Claude, Gemini/Antigravity and Copilot.
+- [Design](docs/DESIGN.md): official scope, guideline profiles, UX, privacy and runtime contracts.
+- [Plan and ownership](docs/PLAN.md): 5 roles, tasks, dependencies and acceptance gates.
+- [Benchmark](docs/BENCHMARK.md): experimental protocol and offline workflow.
+- [.github/scope.json](.github/scope.json): machine-readable path ownership.
+
+## Run existing offline workbench
+Python 3.11+, Node 22. Two terminals from root:
 ```powershell
 cd backend
 python -m venv .venv
@@ -18,9 +26,7 @@ cd frontend
 npm install
 npm run dev
 ```
-Open http://localhost:5173. Load an annotation file (WFLW txt, COCO JSON or normalized JSON), choose an object, optionally open its matching image, review QC findings and export report. Image remains in browser. Check image filename and size before visual review. API docs: http://127.0.0.1:8000/docs.
+Open http://localhost:5173. Tests: backend `python -m pytest -q`, frontend `npm run build` after dependency installation. Offline batch NME instructions are in Benchmark.
 
-Tests: from backend, run `python -m pytest` in the activated venv; frontend: `npm run build`. No actual benchmark results yet.
-
-See [spec](docs/PROJECT_SPEC.md), [architecture](docs/ARCHITECTURE.md), [benchmark](docs/BENCHMARK.md), [roadmap](docs/ROADMAP.md) and [agent instructions](AGENTS.md).
-Do not commit datasets, private annotations, model weights or credentials.
+## Contribute
+Assign one task to one writer; use a separate branch and worktree per agent. Example: `face/VF-002-face-rules`. Open reviewed PR; no direct main edits. See AGENTS.md for scope check. Never commit actual school data or credentials.

@@ -1,2 +1,4 @@
 # Claude Code
-Read and follow [AGENTS.md](AGENTS.md) and its linked project documents. Do not override the shared instructions.
+@AGENTS.md
+
+If import is not available, read AGENTS.md before any edit. Follow the same task scope and review process.

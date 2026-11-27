@@ -1,8 +1,23 @@
-# VilaFive N2-04B agent instructions
+# VilaFive agent contract (all coding agents)
 
-Read docs/PROJECT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, BENCHMARK.md and ROADMAP.md (all under docs).
-- N2-04B supersedes M26. Do not implement SAM or unrelated models.
-- CPU-only by default; preserve original coordinates and dataset visibility semantics.
-- Distinguish structural errors, warnings and review notices. Never assert occlusion or anatomical side solely from x order. No silent fixes or invented labels.
-- Do not fabricate results. Run tests and report exact commands, failures and limitations.
-- No direct main commits, force pushes, dataset/secret/checkpoint commits. Small reviewed PRs. Respect course and dataset license rules.
+N2-04B, CVAT-first. One floating V icon + hollow warning rings; advisory suggestions; no forced correction. Offline workbench is public-data benchmark only. No SAM, no mandatory GPU, no Docker for extension use. Current browser extension is NOT implemented yet.
+Read README.md, docs/DESIGN.md, docs/PLAN.md and .github/scope.json before editing. For benchmark read docs/BENCHMARK.md. Use existing contracts; do not infer APIs or guideline rules.
+
+## Before writing
+1. Run git status --short --branch, git branch --show-current, git log -1 --oneline. Never discard edits, stash/reset another agent's changes or switch a shared checkout.
+2. Require a specific VF task ID and assigned role from docs/PLAN.md or a maintainer-approved issue. Branch: role/VF-NNN-short-title. One task and one writer per branch/worktree. Role names are lead, face, pose, extension, benchmark.
+3. State planned files, tests and dependencies. Verify allowed paths using .github/scope.json; if missing contract, unclear task/ownership or out-of-scope fix, stop and report blocker to lead. Do not create a duplicate type, fake adapter or parallel implementation.
+4. Do not edit shared contracts, root/CI/build manifests, adapters, other roles' files, or instructions unless assigned a lead integration task and approved by lead. Lead branch is not permission to bypass human approval. Never push directly to main, force-push, auto-merge or change GitHub settings.
+
+## While working
+- Only your task's allowlisted files. Do not refactor unrelated code, upgrade dependencies, rename paths or change public signatures without approval. Prefer minimal diff. Read other modules but do not edit them.
+- Follow exact profile IDs, visibility semantics and guideline exceptions; use original image coordinates. Rule warnings are not ground truth. Never invent annotation state or actual occlusion. No automatic write/save in Online MVP. No bypass of CVAT policy, export, external traffic, token collection or dataset commits.
+- Include tests for positive/negative/edge cases. No fake test/benchmark outcomes, placeholders masquerading as features or dead UI buttons.
+- Do not commit data/images, private feedback, credentials, generated build output or worktree artifacts.
+
+## Before PR/handoff
+Run relevant tests plus scope check from repo root:
+`python scripts/check_scope.py --base origin/main --head HEAD --branch <branch>`
+(check committed diff; also inspect git diff and git diff --cached before committing).
+PR must include task ID, scope, actual commands/results, limitations, contract changes requested, and handoff. Do not claim done until checks pass and human review. If CI fails, fix only within owned scope; otherwise notify lead.
+Agent instructions are coordination, not a security sandbox. CI scope checks + human review + protected main are required. Do not use lead prefix to evade scope.
