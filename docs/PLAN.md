@@ -1,49 +1,50 @@
-# Plan and ownership — 21-day project
+# VilaFive — five parallel workstreams (21 days)
 
-Five roles; real member names/GitHub handles to be assigned by team lead. Agent brand is not ownership. Multiple agents may review one task read-only; exactly one writer per task/branch/worktree. Avoid overlapping work even within same role. A task is READY only after all prerequisites merge and lead assigns it. No automatic implementation just because a task is listed.
+One repository, five independent working directories, one writer per task branch. Members may choose algorithms, internal structure, libraries within approved dependency budget, and agents. Agree on external contracts, guideline behavior, privacy and test evidence, not identical thinking. Named owners remain to be assigned. The lead is a developer (adapter/runtime), not a full-time manager.
 
-## Responsibility map
-| Role | Owns | Boundary |
+## Ownership and entrypoints
+| Role | Card | Product deliverable |
 |---|---|---|
-| lead | shared contracts, browser adapter and integration, manifests/CI/docs, release | must review cross-role changes; no unilateral scope expansion |
-| face | VF-50 & WFLW face rule/suggestion module and its tests | no pose, adapter, shared contract edits |
-| pose | HumanPose-17 & COCO pose rule/suggestion module and its tests | no face, adapter, shared contract edits |
-| extension | floating V, list, overlay, dismiss/feedback UI and tests | no QC math or CVAT adapter, no annotation mutation |
-| benchmark | offline backend/frontend, datasets scripts and experiment protocol | no extension or shared contracts |
+| lead | [lead](roles/lead.md) | read-only CVAT adapter, snapshot/event lifecycle, viewport mapping, integration/runtime |
+| face | [face](roles/face.md) | VF-50/WFLW checks, position suggestions, calibration |
+| pose | [pose](roles/pose.md) | HumanPose-17/COCO checks, position suggestions, calibration |
+| extension | [extension](roles/extension.md) | floating V, passive rings, popover, dismissal, feedback and interaction |
+| benchmark | [benchmark](roles/benchmark.md) | public data pipeline, independent evaluator, workbench, reproducible experiments |
 
-Canonical allowed paths: .github/scope.json. New extension/core paths are planned, not yet present. Lead creates scaffold first. Existing Python qc.py is an offline legacy implementation; any shared rule migration/parity change coordinated by lead, not duplicated independently. No real dataset commits.
+Machine-readable paths: .github/scope.json. Lead wildcard is reserved for approved integration/maintenance; no ownership of another member's module by default. Each owner may review other code read-only. No real school data in Git.
 
-## Tasks
-| ID | Role | Deliverable | Depends on | Acceptance |
-|---|---|---|---|---|
-| VF-000 | lead | repo cleanup & coordination | none | scoped CI and docs reviewed |
-| VF-001 | lead | TS core scaffold, shared types and adapter mock, extension build/test scaffold | VF-000 | agreed IDs/visibility/snapshot/finding/suggestion contracts; sample fixtures; runnable tests; no Online access |
-| VF-002 | face | VF-50 structural/topology/visibility + WFLW profile | VF-001 | closed eye/mouth, partial/Outside, ID mapping and invalid contours tested |
-| VF-003 | pose | HumanPose-17 and COCO profile rules | VF-001 | image-side vs anatomy, coincident Visible joints, Outside, ratios and valid unusual pose tested |
-| VF-004 | extension | V icon, count/list, passive yellow rings | VF-001 | mock adapter, zoom/pan alignment, zero dead controls, no pointer interception |
-| VF-005 | benchmark | public data selection, gold matching, baseline/pilot protocol and actual review-round log template | VF-000 | licensing checked, identities and split reproducible, separate NME/coverage |
-| VF-006 | lead | approved CVAT adapter capability check + stable updates | VF-001 | verify policy/version; full/partial and saved/live distinct, no unsupported reads; mock fallback |
-| VF-007 | extension | dismiss, optional feedback, selected suggestion visualization | VF-004 | relevant-state invalidation; no persistent Online data; stale state cleared |
-| VF-008 | face | conservative face position proposals | VF-002 | plausible/no-evidence paths; independent detector; test exceptions |
-| VF-009 | pose | conservative joint position proposals | VF-003 | multiple plausible alternatives/insufficient anchors; no forced snap |
-| VF-010 | lead | integrate core + adapter + UI, parity & performance tests | VF-002,003,004,006,007 | end-to-end mock + authorized smoke if permitted; no fabricated live QC |
-| VF-011 | benchmark | held-out natural/synthetic experiments; NME and return rounds | VF-005,010 | same version across team, actual logs and coverage; no fake metrics |
-| VF-012 | lead | final release, demo, report/limitations | VF-011 | reproducible install, reviewed PR, documentation and presentation |
+## Continuous parallel backlog
+Each member claims their own next task after assignment. A blocked external dependency blocks only the affected integration/measurement, not local implementation. Use typed fixtures, dependency injection and local test doubles, not invented production APIs. No requirement to wait for another role's PR to merge before developing/testing against contract v1. Foundation VF-001 must be shared as a single reviewed baseline before team branches; until then read/research/test design independently. Mock-only evidence is labeled. Own sequential tasks may share a worktree but use separate branches/PRs, or stack against own prior branch and retarget after merge; never include another role's unmerged code in a role PR.
 
-## Milestones
-Week 1 (days 1–7): VF-000/001, then 002/003/004/005 in parallel; VF-006 policy check may begin early read-only. End: mock vertical slice, validated basic rules.
-Week 2 (days 8–14): finish rules/adapter, 007/008/009 if time, 010, collect 5 × 10–20 manual labels with authorized public data. Freeze rule version and scope day 14. If suggestions are not validated, omit; if Online integration unauthorized/unavailable, demonstrate mock/local and disclose.
-Week 3 (days 15–21): 011/012; real benchmark, report, demo, contingency. No major feature additions. Apply mutation and image-aware ML deferred unless separately approved; neither is a blocker for core.
+| Role | Days 1–7 | Days 8–14 | Days 15–21 |
+|---|---|---|---|
+| lead | VF-006 adapter capability/policy investigation, pure mapping and event fixtures; VF-014 revision/viewport lifecycle | VF-015 approved adapter smoke or local simulator, runtime performance, integration candidates | VF-010 integrated regression/perf, VF-012 install/release/demo, fix adapter defects |
+| face | VF-002 schema and structural/geometry checks with valid/invalid fixtures | VF-008 advisory position proposals, false-positive calibration on dev data, visibility limits | VF-016 held-out rule audit, edge cases and face failure analysis; no tuning on held-out test |
+| pose | VF-003 schema and structural/geometry checks with valid/invalid fixtures | VF-009 advisory joint proposals, dev calibration, occlusion ambiguity | VF-017 held-out rule audit, pose failure analysis; no tuning on held-out test |
+| extension | VF-004 independently runnable synthetic UI, V/count/rings/popover | VF-007 dismiss, feedback, suggestion display; keyboard/zoom/pan/cleanup | VF-018 browser usability/accessibility/performance tests and UI fixes |
+| benchmark | VF-005 license/data split/gold identity checks and evaluation harness | VF-019 synthetic corruption, metric/report pipeline and pilot protocol dry run | VF-011 real baseline/pilot, NME/coverage/rounds, aggregate results |
 
-## Parallel workflow
-Lead assigns role/task and exact paths in GitHub issue or team message. Each agent opens repository root in separate worktree, e.g.
-```powershell
-git fetch origin
-git worktree add -b face/VF-002-face-rules ../VilaFive-face origin/main
-```
-Only start after dependencies merge. One agent owns that directory until handoff. No simultaneous writers in one checkout. Each PR records task ID, role, owner, allowed paths, tests and outstanding dependencies. Lead reviews scope; other role reviews read-only. Merge small PRs, sync dependent worktrees only after clean status; no force push. If a contract change is needed, file a separate lead task and wait for merge before dependent implementation.
+VF-000 cleanup and VF-001 scaffold already prepared; VF-013 fixes CI authentication. Optional Apply/AI inference not MVP. Freeze contract/rules and experimental version at day 14, except documented critical fixes with fresh validation. All five contribute 10–20 authorized public-data manual labels/review as feasible, no fake results.
 
-Prompt starter: "Read AGENTS.md and docs/PLAN.md. Work only on VF-NNN, role <role>, in this worktree. Confirm scope/dependencies, inspect current files, implement only assigned paths, test and report diff/results. Do not modify shared files or merge."
+## How to work without waiting
+- Face/pose import shared types and create own synthetic fixtures. Test direct module entrypoints; no adapter/UI required.
+- Extension injects typed evaluate/propose functions in its own tests and synthetic harness; mock outputs must be marked synthetic, never presented as real QC. Real UI defaults to core functions.
+- Lead develops adapter using synthetic raw records and lifecycle fixtures; may not bypass Online restrictions. If actual access unavailable, simulator/viewport/revision tests still deliver value.
+- Benchmark develops loaders, matching, logging, NME and seeded corruption using fixed fixtures; actual pilot waits for frozen integrated version only. No need for extension to write evaluation code.
+- On missing interface, write a small proposal with expected input/output and edge case; continue independent tasks. Only lead updates canonical types after affected owners agree; additive/backward-compatible first. No local divergent production contracts.
+
+## Merge and meeting protocol
+1. One role/task branch from shared main, e.g. face/VF-002-face-rules. Each member uses own clone; multiple agents on one PC use separate git worktrees. No force push or shared checkout. Commit small working increments. PR can be draft early.
+2. PR includes task, changed paths, contract version, test commands/results, fixture/demo, known limitations, interface proposals. Scope CI plus module/full CI required. Another teammate reviews behavior, not personal coding style.
+3. Merge ready small PRs into main after review, without waiting for all five. Main remains buildable because unfinished modules explicitly return unavailable. Sync own branches by merging origin/main into clean task branch; never reset or rebase a shared branch. Resolve owned-path conflicts with owner. Shared-file conflicts/semantic disagreements need affected owners; never blindly accept ours/theirs.
+4. For milestones, lead creates a temporary lead/VF-010-integration-N branch from latest main, tests combined ready commits via merge (no squash/cherry-pick of unmerged role changes into main; merge role PRs first where feasible). If preview combines unmerged branches, do not merge preview itself to main; use it to identify interface issues, fix via owner PRs. Run full build/tests, smoke on mock, approved CVAT check, parity and performance; record exact commit SHA. Tag tested integrated main only after review.
+5. Meetings: start to agree ownership/contract; short asynchronous PR/issue notes as needed; integration checkpoints around days 7 and 14; final results review. No daily gate requiring all five to attend. Disagreement resolved by guideline, reproducible tests, performance evidence and joint decision on external behavior, not by copying lead's preferred implementation.
 
 ## Governance
-Path guard checks branch prefix and changed files against base-branch policy; lead prefix is unrestricted for integration, not authenticated identity. Human approval remains necessary. CODEOWNERS requests lead review of shared files; configure main branch protection to require scope check, QC checks and code-owner approval. Settings not set by this PR. Do not assign teammates until names/roles are agreed. 
+Scope checks use base policy and branch prefix, not authenticated identity. Configure protected main and required checks/review in GitHub settings where available. Lead prefix is unrestricted technically, not authorization to edit others' modules. Do not use it to evade ownership. No direct main push, no auto-merge by agent, no credential or data commits.
+
+## Flexible workload, model experiments and user feedback
+- Face/Pose owners independently choose rule-based, pretrained evaluation, lightweight ML or fine-tuning, with a working rule-based fallback. Optional offline experiments under research/face/ or research/pose/ (scripts/configs only; no datasets, weights or generated predictions in Git). Use permitted WFLW/COCO native labels and train/dev splits; school profiles require their own verified semantics. Do not assume a public pretrained model predicts VF-50 or school HumanPose-17 correctly. Image-aware runtime is not approved by this plan: propose input/adapter changes, license, CPU latency/RAM and held-out benefit before integration. No GPU requirement for end users.
+- Benchmark owner (potentially limited weekday availability) works asynchronously: define fixed split and manifest, independently annotate or verify a small reference set in free time, prepare gold validation, metric/log scripts, and evaluate submitted versions as they arrive. Prioritize reliable small gold over large unreviewed samples. Gold/test never shared for training or tuning; predictions from Face/Pose are not gold. Have a second human cross-check ambiguous gold; distribute labeling across team when needed. Do not wait passively for model completion.
+- Lead remains adapter/runtime owner. While an agent works, lead can act as user tester of UI preview builds in a separate worktree/browser profile, using synthetic or approved local/public data. Report reproducible issue, commit/version, expected vs actual, severity and safe screenshot only when permitted. UI owner decides implementation; lead does not edit UI directly. This usability feedback is separate from held-out benchmark and product adaptive learning.
+- Minimum handoff per optional experiment: data split provenance/license, model/checkpoint version, reproducible commands, output schema mapping, development metrics and resource use, known failure cases; held-out evaluation by Benchmark owner after freeze. No training or model integration may delay required core QC and official NME/return-round evaluation.

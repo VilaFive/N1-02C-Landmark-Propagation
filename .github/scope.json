@@ -4,11 +4,13 @@
   ],
   "face": [
     "packages/qc-core/src/face/",
-    "packages/qc-core/tests/face/"
+    "packages/qc-core/tests/face/",
+    "research/face/"
   ],
   "pose": [
     "packages/qc-core/src/pose/",
-    "packages/qc-core/tests/pose/"
+    "packages/qc-core/tests/pose/",
+    "research/pose/"
   ],
   "extension": [
     "extension/src/ui/",

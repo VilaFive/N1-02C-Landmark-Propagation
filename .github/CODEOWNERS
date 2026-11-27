@@ -14,3 +14,10 @@
 /extension/src/adapter/ @PHai237
 /extension/manifest.json @PHai237
 /extension/package.json @PHai237
+/package.json @PHai237
+/package-lock.json @PHai237
+/tsconfig.json @PHai237
+/extension/demo.html @PHai237
+/extension/src/demo.ts @PHai237
+/packages/qc-core/tests/contracts.test.mjs @PHai237
+/extension/tests/adapter.test.mjs @PHai237

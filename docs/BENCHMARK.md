@@ -16,3 +16,6 @@ COCO v=0 excluded from gold evaluation; WFLW points have no per-point visibility
    python -m app.benchmark --before ../results/before.json --after ../results/after.json --gold ../results/gold.json --output ../results/nme-run-01.json
    All three files normalized, match identities. Refuses to overwrite output. Reports paired complete NME per schema and exclusions; not a controlled trial by itself.
 7. Keep manual review control, rounds, and acceptance records separately. Do not use this UI to expose gold during reviewer experiment.
+
+## Optional model experiments and reference independence
+Freeze disjoint train/dev/test identities (group by original image and subject/sequence where available) before training or rule tuning. Use public native labels where licensed and verified; independent human-reviewed gold for ambiguous cases. Model predictions are candidates, not gold. Benchmark owner holds test gold from model developers; do not tune after seeing test errors without a fresh held-out split. Report optional image/model results separately from required manual-vs-assisted review rounds and paired NME. A busy member can prepare gold and harness asynchronously, with cross-review shared across team; adjust sample size transparently.
