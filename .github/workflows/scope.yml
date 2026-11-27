@@ -1,0 +1,28 @@
+name: PR scope
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    steps:
+      # Only trusted base code executes. Never checkout or execute PR head code here.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch PR commits without checkout
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git -c "http.extraHeader=AUTHORIZATION: bearer $GH_TOKEN" fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+      - name: Check scope from trusted base
+        env:
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python scripts/check_scope.py --base "$BASE_SHA" --head "$PR_SHA" --branch "$PR_BRANCH"

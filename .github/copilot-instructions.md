@@ -1,1 +1,1 @@
-Follow the shared instructions in `AGENTS.md` and the linked project documents. Keep changes scoped to the assigned issue; report actual test results.
+Read and follow root AGENTS.md, docs/PLAN.md and .github/scope.json before making any edit. Require an assigned task ID and role; do not change files outside its scope.

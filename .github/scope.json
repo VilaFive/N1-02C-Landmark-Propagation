@@ -1,0 +1,25 @@
+{
+  "lead": [
+    "*"
+  ],
+  "face": [
+    "packages/qc-core/src/face/",
+    "packages/qc-core/tests/face/"
+  ],
+  "pose": [
+    "packages/qc-core/src/pose/",
+    "packages/qc-core/tests/pose/"
+  ],
+  "extension": [
+    "extension/src/ui/",
+    "extension/src/feedback/",
+    "extension/tests/ui/",
+    "extension/tests/feedback/"
+  ],
+  "benchmark": [
+    "backend/",
+    "frontend/",
+    "benchmark/",
+    "docs/BENCHMARK.md"
+  ]
+}

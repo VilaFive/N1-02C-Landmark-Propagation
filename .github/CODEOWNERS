@@ -1,0 +1,16 @@
+# Interim lead reviewer (verify account has write access before requiring approval).
+# Replace/add team handles after role assignment.
+/AGENTS.md @PHai237
+/CLAUDE.md @PHai237
+/GEMINI.md @PHai237
+/.github/ @PHai237
+/scripts/ @PHai237
+/docs/ @PHai237
+/README.md @PHai237
+/.gitignore @PHai237
+/packages/qc-core/src/contracts/ @PHai237
+/packages/qc-core/src/index.ts @PHai237
+/packages/qc-core/package.json @PHai237
+/extension/src/adapter/ @PHai237
+/extension/manifest.json @PHai237
+/extension/package.json @PHai237
