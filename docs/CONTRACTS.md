@@ -8,3 +8,6 @@ Canonical TS: packages/qc-core/src/contracts/types.ts and profiles.ts; extension
 - UI owner implements mountUi(root,adapter) returning dispose callback. Adapter ownership stays caller. UI must not depend on fixture labels or write CVAT. Demo popup is synthetic harness, not final floating icon.
 - Tests: root npm install, npm test (build + Node test discovery). Face/pose tests in their folders import compiled dist modules. UI DOM/browser tests require lead-approved dependency. Mock tests are not Online integration tests.
 - Current gaps: face/pose functions explicitly unavailable; no real overlay, live adapter, image-aware visibility or persistent learning. No actual Online data used.
+
+## Parallel development seam
+UI may inject a RuleModule for local synthetic tests/harness; production defaults to shared core evaluate/propose. Mock adapter and rule results must be explicit in demo. No cross-role runtime imports beyond public contract and agreed entrypoints. Contract changes are lead-owned, additive where possible, reviewed with affected owners. See PLAN.md for merge workflow.
