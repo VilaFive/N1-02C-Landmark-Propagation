@@ -1,4 +1,4 @@
 # Claude Code
 @AGENTS.md
 
-If import is not available, read AGENTS.md before any edit. Follow the same task scope and review process.
+Read docs/START_HERE.md at session startup and resume. If import is unavailable, read AGENTS.md directly. Verify the assignment before edits.

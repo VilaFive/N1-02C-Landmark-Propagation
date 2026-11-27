@@ -1,1 +1,1 @@
-Read and follow root AGENTS.md, docs/PLAN.md and .github/scope.json before making any edit. Require an assigned task ID and role; do not change files outside its scope.
+Read root AGENTS.md and docs/START_HERE.md at session startup and resume. Verify the assigned task, role, branch and allowed paths before editing. Follow docs/PLAN.md and .github/scope.json; stay read-only if assignment is missing or conflicting.
