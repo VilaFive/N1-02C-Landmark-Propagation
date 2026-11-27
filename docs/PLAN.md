@@ -1,6 +1,6 @@
 # VilaFive — five parallel workstreams (21 days)
 
-One repository, five independent working directories, one writer per task branch. Members may choose algorithms, internal structure, libraries within approved dependency budget, and agents. Agree on external contracts, guideline behavior, privacy and test evidence, not identical thinking. Named owners remain to be assigned. The lead is a developer (adapter/runtime), not a full-time manager.
+One repository, five independent working directories, one writer per task branch. Members may choose algorithms, internal structure, libraries within approved dependency budget, and agents. Agree on external contracts, guideline behavior, privacy and test evidence, not identical thinking. Lead has confirmed starting VF-006; four other owners remain to be assigned. See Assignment roster below. The lead is a developer (adapter/runtime), not a full-time manager.
 
 ## Ownership and entrypoints
 | Role | Card | Product deliverable |
@@ -12,6 +12,19 @@ One repository, five independent working directories, one writer per task branch
 | benchmark | [benchmark](roles/benchmark.md) | public data pipeline, independent evaluator, workbench, reproducible experiments |
 
 Machine-readable paths: .github/scope.json. Lead wildcard is reserved for approved integration/maintenance; no ownership of another member's module by default. Each owner may review other code read-only. No real school data in Git.
+
+## Assignment roster (Lead-owned, canonical)
+Only Lead may update confirmed handles, active VF task and assigned branch/issue here or through a Lead-approved assignment issue. A proposed first task is not an active assignment. Unassigned means no write authority. Agents use this roster for first-contact briefing (START_HERE sections 1–2); role preference is not a claim or reservation. Do not store student IDs, emails or credentials. GitHub authorization/CI identity enforcement is a separate control; this table alone is not a security boundary.
+
+| Role | Confirmed GitHub handle | Active VF task | Assigned branch / issue | Proposed first task |
+|---|---|---|---|---|
+| lead | PHai237 | VF-006 | `lead/VF-006-cvat-adapter` (planned; create from updated main) | VF-006 |
+| face | unassigned | — | — | VF-002 |
+| pose | unassigned | — | — | VF-003 |
+| extension | unassigned | — | — | VF-004 |
+| benchmark | unassigned | — | — | VF-005 |
+
+Match GitHub handle case-insensitively. If the role or active task is not confirmed, or roster and Lead-approved issue conflict, remain read-only and ask Lead. If no assignment source is available, do not infer from a branch. Confirm a new task before editing; previous assignment does not authorize a different VF ID.
 
 ## Continuous parallel backlog
 Each member claims their own next task after assignment. A blocked external dependency blocks only the affected integration/measurement, not local implementation. Use typed fixtures, dependency injection and local test doubles, not invented production APIs. No requirement to wait for another role's PR to merge before developing/testing against contract v1. Foundation VF-001 must be shared as a single reviewed baseline before team branches; until then read/research/test design independently. Mock-only evidence is labeled. Own sequential tasks may share a worktree but use separate branches/PRs, or stack against own prior branch and retarget after merge; never include another role's unmerged code in a role PR.

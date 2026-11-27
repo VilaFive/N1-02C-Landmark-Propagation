@@ -1,6 +1,6 @@
 # POSE — role card
 
-Member/handle: unassigned (lead assigns explicitly; agent must not guess identity).
+Member/handle and active task: see the Lead-owned Assignment roster in docs/PLAN.md or Lead-approved assignment issue. Do not guess identity or self-assign; this card describes the role, not write authorization.
 Tasks: VF-003 → VF-009 → VF-017. Follow root AGENTS.md and docs/PLAN.md; start after assignment and shared baseline; external dependencies may use typed mocks during development.
 Allowed scope: research/pose/** (optional offline experiments); packages/qc-core/src/pose/**; packages/qc-core/tests/pose/**
 

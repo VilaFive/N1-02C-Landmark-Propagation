@@ -1,6 +1,6 @@
 # EXTENSION — role card
 
-Member/handle: unassigned (lead assigns explicitly; agent must not guess identity).
+Member/handle and active task: see the Lead-owned Assignment roster in docs/PLAN.md or Lead-approved assignment issue. Do not guess identity or self-assign; this card describes the role, not write authorization.
 Tasks: VF-004 → VF-007 → VF-018. Follow root AGENTS.md and docs/PLAN.md; start after assignment and shared baseline; external dependencies may use typed mocks during development.
 Allowed scope: extension/src/ui/**; extension/src/feedback/**; extension/tests/ui/**; extension/tests/feedback/**
 
