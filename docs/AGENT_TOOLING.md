@@ -32,3 +32,6 @@ Check `python scripts/check_scope.py --layout` after staging; check committed sc
 
 ## Evidence
 These tool commands are documented examples, not yet validated on VilaFive member machines. Record tool version, task, observed savings and any missing context when evaluating; do not claim a percentage without measured comparable tasks. Tools remain optional and are not part of npm/Python product dependencies.
+
+## Execution workflow without extra plugins
+Apply selected ideas from Superpowers (small plan, test-first for pure logic where practical, verify before claiming done) and Agent Skills (progressive disclosure: load role/context only when needed). Do not install either workflow, create a parallel agent swarm or generate new SKILL.md copies. Follow START_HERE Lean/Guided modes and role-card evidence gates. One checkpoint per iteration, targeted tests then full required checks. Keep raw diagnostic evidence available, avoid huge copied logs. Browser/property testing tools are references in REFERENCES.md, not approved additions. No measured token savings yet.

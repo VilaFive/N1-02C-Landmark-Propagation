@@ -4,7 +4,7 @@ N2-04B: CVAT-first landmark/pose QC; offline public-data workbench secondary. Ex
 
 ## Start / resume / switch branch
 1. Read docs/START_HERE.md and docs/AGENT_POLICY.md. Run `git status --short --branch`, `git branch --show-current`, `git log -1 --oneline`.
-2. Confirm human-assigned VF task, role, branch and allowed paths (.github/scope.json). Read only your docs/roles/<role>.md, relevant docs/PLAN.md task, docs/CONTRACTS.md and applicable docs/DESIGN.md sections. Missing/conflicting assignment: read-only. State role/task, planned paths, next step and tests before edits.
+2. Confirm human-assigned VF task, role, branch and allowed paths (.github/scope.json). Read only your docs/roles/<role>.md, relevant docs/PLAN.md task, docs/CONTRACTS.md and applicable docs/DESIGN.md sections. Missing/conflicting assignment: read-only. State role/task, planned paths, next unchecked role-card checkpoint and tests before edits. Lean execution is default; guided explanations optional (START_HERE).
 3. One writer per task/worktree. Read other modules as needed; do not edit them or shared contracts/config without explicit lead approval. Never push main, force-push, auto-merge, change settings or discard others' edits.
 
 ## Context and repo hygiene
