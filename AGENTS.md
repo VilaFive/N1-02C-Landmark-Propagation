@@ -1,26 +1,17 @@
-# VilaFive agent contract (all coding agents)
+# VilaFive — coding agent entrypoint
 
-N2-04B, CVAT-first. One floating V icon + hollow warning rings; advisory suggestions; no forced correction. Offline workbench is public-data benchmark only. CPU-first; no mandatory GPU or Docker for extension use. Browser extension currently has a synthetic-only scaffold; real QC rules and Online integration are NOT implemented yet.
-Read README.md, docs/DESIGN.md, docs/PLAN.md and .github/scope.json before editing. Read docs/CONTRACTS.md for interfaces and docs/roles/<role>.md for your assigned role (derive role from branch prefix, not username or folder name). For benchmark read docs/BENCHMARK.md. Use existing contracts; do not infer APIs or guideline rules.
+N2-04B: CVAT-first landmark/pose QC; offline public-data workbench secondary. Extension is read-only, CPU/browser-first. Current implementation status: README and source/tests, not assumptions.
 
-## Session startup / resume (mandatory)
-Read docs/START_HERE.md at the start of every new agent session, after switching branches, or before resuming after context loss. Verify assigned role and task with the human-approved issue/team assignment; branch naming alone does not authorize work. If missing or conflicting, stay read-only. Before edits, briefly state role, task, allowed paths, next step and planned tests. Use the copyable startup prompt in START_HERE.md when client auto-loading is uncertain.
+## Start / resume / switch branch
+1. Read docs/START_HERE.md and docs/AGENT_POLICY.md. Run `git status --short --branch`, `git branch --show-current`, `git log -1 --oneline`.
+2. Confirm human-assigned VF task, role, branch and allowed paths (.github/scope.json). Read only your docs/roles/<role>.md, relevant docs/PLAN.md task, docs/CONTRACTS.md and applicable docs/DESIGN.md sections. Missing/conflicting assignment: read-only. State role/task, planned paths, next step and tests before edits.
+3. One writer per task/worktree. Read other modules as needed; do not edit them or shared contracts/config without explicit lead approval. Never push main, force-push, auto-merge, change settings or discard others' edits.
 
-## Before writing
-1. Run git status --short --branch, git branch --show-current, git log -1 --oneline. Never discard edits, stash/reset another agent's changes or switch a shared checkout.
-2. Require a specific VF task ID and assigned role from docs/PLAN.md or a maintainer-approved issue. Branch: role/VF-NNN-short-title. One task and one writer per branch/worktree. Role names are lead, face, pose, extension, benchmark.
-3. Read exactly your role card; if branch role conflicts with explicit assignment, stop. State planned files, tests and dependencies. Verify allowed paths using .github/scope.json; if missing contract, unclear task/ownership or out-of-scope fix, report blocker and continue independent assigned work. Do not create divergent production types or fake production behavior. Typed mocks and independent fixture tests are encouraged.
-4. Do not edit shared contracts, root/CI/build manifests, adapters, other roles' files, or instructions unless assigned a lead integration task and approved by lead. Lead branch is not permission to bypass human approval. Never push directly to main, force-push, auto-merge or change GitHub settings.
+## Context and repo hygiene
+- Use git ls-files / git grep (or rg if installed), symbol search and small diffs first. Read targeted sections, not entire repo, logs or datasets. Reuse already-read unchanged context. docs/CHAT_HANDOFF.md is for the Lead's chat, not mandatory agent context.
+- Optional tools: docs/AGENT_TOOLING.md (RTK, Graphify local code-only, Context7 public docs). No automatic installs, hooks, agents, MCP or dependencies. Use existing tools if available; fallback to Git. docs/REFERENCES.md is a role-indexed lookup, not a required full read.
+- Keep source/tests in owned paths. No new root files/folders, nested repos, duplicate agent instructions, generated reports/cache, private data, credentials, model weights or archives. Use ignored .local/ or a directory outside repo for experiments; never place school data in the repo or index it. No external transmission or unauthorized CVAT access.
+- Follow exact profile IDs/visibility exceptions; no fake QC, benchmark results or auto-write/save. Typed mocks are explicitly synthetic. Never blindly trust graph/LLM suggestions.
 
-## While working
-- Only your task's allowlisted files. Independent implementation choices inside module are encouraged. Do not wait for other roles to merge to develop against agreed contract; only integration and real measurements require the relevant completed modules. Do not refactor unrelated code, upgrade dependencies, rename paths or change public signatures without approval. Prefer minimal diff. Read other modules but do not edit them.
-- Follow exact profile IDs, visibility semantics and guideline exceptions; use original image coordinates. Rule warnings are not ground truth. Never invent annotation state or actual occlusion. No automatic write/save in Online MVP. No bypass of CVAT policy, export, external traffic, token collection or dataset commits.
-- Include tests for positive/negative/edge cases. No fake test/benchmark outcomes, placeholders masquerading as features or dead UI buttons.
-- Do not commit data/images, private feedback, credentials, generated build output or worktree artifacts.
-
-## Before PR/handoff
-Run relevant tests plus scope check from repo root:
-`python scripts/check_scope.py --base origin/main --head HEAD --branch <branch>`
-(check committed diff; also inspect git diff and git diff --cached before committing).
-PR must include task ID, scope, actual commands/results, limitations, contract changes requested, and handoff. Do not claim done until checks pass and human review. If CI fails, fix only within owned scope; otherwise notify lead.
-Agent instructions are coordination, not a security sandbox. CI scope checks + human review + protected main are required. Do not use lead prefix to evade scope.
+## Before PR
+Inspect staged/unstaged diff; run relevant tests and `python scripts/check_scope.py --layout` (tracked/staged paths). After committing, run `python scripts/check_scope.py --base origin/main --head HEAD --branch <branch>`. Report real results, limitations and handoff in PR/issue. CI + human review required. Instructions are coordination, not a security sandbox.

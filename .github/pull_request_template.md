@@ -9,7 +9,8 @@
 
 ## Verification
 - Commands and actual results:
-- Scope check:
+- Scope check (committed diff + layout):
+- No generated/cache/private files or unapproved new root paths:
 - Manual test / known limitations:
 
 ## Handoff
