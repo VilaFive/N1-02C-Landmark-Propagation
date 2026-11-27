@@ -3,7 +3,7 @@
 VinUni AI in Action · Cohort 5A. CPU-first quality control for WFLW face landmarks and COCO person keypoints.
 
 ## Status
-Initial QC vertical slice: normalized schema, WFLW/COCO import, rule-based QC, NME, review UI. No training or GPU required. Geometry findings are warnings, not proof. CVAT import/export and real benchmark are pending.
+Initial QC vertical slice: normalized schema, WFLW/COCO import, rule-based QC, NME, review UI. No training or GPU required. Geometry findings are warnings, not proof. Review editing, undo, before/after export and offline batch NME are included; CVAT import/export and real benchmark are pending. See [review workflow](docs/REVIEW_WORKFLOW.md).
 
 ## Run (Windows PowerShell)
 Python 3.11+ and Node 22 LTS recommended. In two terminals at repository root:
