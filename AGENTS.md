@@ -1,11 +1,8 @@
-# Shared coding agent instructions — VilaFive M26
+# VilaFive N2-04B agent instructions
 
-Read docs/PROJECT_SPEC.md, docs/DECISIONS.md, docs/ARCHITECTURE.md, docs/BENCHMARK.md and docs/ROADMAP.md before changes.
-- Work on one feature branch / issue at a time; inspect git status and existing code; preserve teammates' work.
-- No direct commits to main, destructive refactors, force-push or architecture changes without team approval.
-- Do not invent inference, masks, results or metrics; explicit errors for missing models and unsupported data.
-- Keep coordinates in original image pixels; validate input and mask shapes.
-- Use actual tests, report commands/results and blockers; never claim tests passed if not run.
-- Do not commit checkpoints, datasets, user annotations, credentials or generated large artifacts.
-- Update relevant docs if contracts change; use small PRs and describe review steps. Do not silently add out-of-scope features.
-- Follow approved dataset/model licenses and course reuse rules.
+Read docs/PROJECT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, BENCHMARK.md and ROADMAP.md (all under docs).
+- N2-04B supersedes M26. Do not implement SAM or unrelated models.
+- CPU-only by default; preserve original coordinates and dataset visibility semantics.
+- Distinguish structural errors, warnings and review notices. Never assert occlusion or anatomical side solely from x order. No silent fixes or invented labels.
+- Do not fabricate results. Run tests and report exact commands, failures and limitations.
+- No direct main commits, force pushes, dataset/secret/checkpoint commits. Small reviewed PRs. Respect course and dataset license rules.

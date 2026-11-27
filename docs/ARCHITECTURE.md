@@ -1,19 +1,8 @@
-# Architecture — D002 (27/11/2026)
+# Architecture N2-04B
 
-Trạng thái: người điều phối đồng ý local web app và tech stack; nhóm review PR trước merge.
-Frontend React/TypeScript + Konva; backend FastAPI/Python; AI PyTorch (SAM/SAM2); mask processing OpenCV/NumPy; SQLite + local files.
-Lý do: chia module độc lập, chạy trên laptop/PC, không cần server chung, dễ benchmark.
-
-## Boundaries
-- frontend: canvas, prompt, object editor, manual mode và sự kiện UI.
-- backend/app: API, session orchestration, storage.
-- backend/app/engines (kế hoạch): adapter chung cho SAM và SAM2, lazy-load checkpoint, cache embedding theo ảnh/model, trả lỗi rõ khi model chưa có. Không giả mask khi lỗi.
-- backend/app/metrics.py: metric thuần, không import model.
-- integrations (kế hoạch): định dạng CVAT được chọn sau khi xác minh round-trip.
-
-## Contract dự kiến (chưa hiện thực)
-Tọa độ pixel gốc, x/y; box [x_min,y_min,x_max,y_max] với max exclusive. Point label 1 positive/0 negative. Mask nhị phân đúng H×W. Mỗi prediction gắn image_id, model/version, request_id; kết quả cũ không ghi đè ảnh/prompt mới. Backend kiểm tra kích thước và tọa độ.
-- GET /api/health (đã có).
-- POST /api/images, POST /api/predict, PUT /api/annotations/{id}, POST /api/events, GET /api/benchmark/export (dự kiến).
-Lưu annotation và metadata tách riêng khỏi GT, log JSON/CSV có schema version, SQLite giao dịch atomic. Không cho UI benchmark nhìn gold.
-Localhost only mặc định, CORS whitelist, giới hạn upload và không ghi dữ liệu ngoài thư mục cấu hình. Chưa triển khai auth/multi-user.
+React/TS/Konva UI → localhost FastAPI → pure Python rule engine. No GPU or ML dependencies. Image pixels stay in browser in current slice; JSON/text annotations sent only to localhost. No persistent storage yet.
+Normalized object: schema ('wflw98' or 'coco17'), image_id, object_id, points [{x,y,v}], optional width/height, bbox [x,y,w,h], occlusion (WFLW face-level flag), declared_count (COCO num_keypoints). v: COCO 0 unlabeled with x=y=0, 1 labeled not visible, 2 labeled visible. WFLW v=null (unknown; source has face-level occlusion not per-point). Coordinates original image pixels; ordered indexes zero-based.
+Sources: https://github.com/cocodataset/cocodataset.github.io/blob/master/dataset/format-data.htm ; WFLW https://wywu.github.io/projects/LAB/WFLW.html . Native WFLW txt layout 196 coordinates, 4 bbox coords, 6 attributes, path. COCO category order validated.
+API: GET /api/health; POST /api/import {format,text}; POST /api/qc {objects}; POST /api/nme {prediction,gold}. No persistent uploads; local only. Input limits are development safeguards, not production hardening.
+Rules: count/visibility/finite coordinates/bounds/declared count errors; coincident points, face eye-group ordering, relative limb segment length asymmetry are heuristic warnings. Face eye ordering may be invalid with extreme roll; not sufficient to detect all swaps. Pose left/right cannot be reliably inferred solely from x ordering (viewpoint/occlusion/crossing). Calibrate thresholds on dev only; add image-aware review or optional reference-based checks later. WFLW occlusion is a review notice, not fabricated per-point labels.
+NME: WFLW distance between outer eye corners 60/72 (zero-based); COCO sqrt(gold bbox area), project-specific not official COCO OKS. Compare matched object identities; exclude unavailable gold points, report missing predictions and coverage; incomplete NME cannot be compared blindly.
