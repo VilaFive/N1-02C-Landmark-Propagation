@@ -1,6 +1,6 @@
 {
-  "name": "vilafive-m26-workbench",
-  "version": "0.1.0",
+  "name": "vilafive-landmark-qc",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
