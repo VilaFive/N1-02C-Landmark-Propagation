@@ -17,8 +17,24 @@ VinUni AI in Action · QC landmark khuôn mặt và khớp người.
 - [Benchmark](docs/BENCHMARK.md): experimental protocol and offline workflow.
 - [.github/scope.json](.github/scope.json): machine-readable path ownership.
 
-## Development scaffold (no Docker)
-Node 22: from repo root run `npm install` then `npm test`. Build output `dist/` can be loaded unpacked in Chrome/Edge developer mode. This is a synthetic popup harness, not a CVAT-integrated extension. It requests no host permissions. Read [contracts](docs/CONTRACTS.md) and your [role card](docs/PLAN.md#role-entrypoints).
+## Development setup (no Docker)
+Prerequisites: Git, Node.js 22 (recommended; root requires >=22), Python 3.11+ on PATH. Clone only after Lead grants access. Open the repo root. Windows PowerShell, after reviewing the script:
+```powershell
+.\scripts\setup.ps1 -Role core
+```
+`core`, `lead`, `face`, `pose`, `extension` install root TypeScript and run baseline tests. `benchmark` or `all` also installs offline backend requirements into `backend/.venv` and frontend dependencies, then runs their tests/build. No system tools, models, datasets, Docker, CVAT, agent plugins or browser automation are installed. `-InstallOnly` explicitly skips tests. Setup does not change branch or grant task permission. If local policy prevents script execution, use manual commands below; do not weaken global policy.
+
+Manual root setup (PowerShell; equivalent npm/python commands on other OS):
+```powershell
+npm install --no-audit --no-fund --no-package-lock
+npm test
+python -m unittest discover -s scripts -p 'test_*.py'
+python scripts/check_scope.py --layout
+```
+No lockfiles currently tracked; setup uses npm ci when an approved lockfile exists, otherwise avoids generating one. Python requirements and frontend ranges are not a complete transitive lock. Do not commit generated lockfiles or change dependencies without Lead approval.
+
+## Development scaffold
+ Build output `dist/` can be loaded unpacked in Chrome/Edge developer mode. This is a synthetic popup harness, not a CVAT-integrated extension. It requests no host permissions. Read [contracts](docs/CONTRACTS.md) and your [role card](docs/PLAN.md#ownership-and-entrypoints).
 
 ## Run existing offline workbench
 Python 3.11+, Node 22. Two terminals from root:
@@ -30,7 +46,7 @@ python -m venv .venv
 ```
 ```powershell
 cd frontend
-npm install
+npm install --no-audit --no-fund --no-package-lock
 npm run dev
 ```
 Open http://localhost:5173. Tests: backend `python -m pytest -q`, frontend `npm run build` after dependency installation. Offline batch NME instructions are in Benchmark.
