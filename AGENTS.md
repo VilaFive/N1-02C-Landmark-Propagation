@@ -1,12 +1,12 @@
 # VilaFive agent contract (all coding agents)
 
-N2-04B, CVAT-first. One floating V icon + hollow warning rings; advisory suggestions; no forced correction. Offline workbench is public-data benchmark only. No SAM, no mandatory GPU, no Docker for extension use. Current browser extension is NOT implemented yet.
-Read README.md, docs/DESIGN.md, docs/PLAN.md and .github/scope.json before editing. For benchmark read docs/BENCHMARK.md. Use existing contracts; do not infer APIs or guideline rules.
+N2-04B, CVAT-first. One floating V icon + hollow warning rings; advisory suggestions; no forced correction. Offline workbench is public-data benchmark only. No SAM, no mandatory GPU, no Docker for extension use. Browser extension currently has a synthetic-only scaffold; real QC rules and Online integration are NOT implemented yet.
+Read README.md, docs/DESIGN.md, docs/PLAN.md and .github/scope.json before editing. Read docs/CONTRACTS.md for interfaces and docs/roles/<role>.md for your assigned role (derive role from branch prefix, not username or folder name). For benchmark read docs/BENCHMARK.md. Use existing contracts; do not infer APIs or guideline rules.
 
 ## Before writing
 1. Run git status --short --branch, git branch --show-current, git log -1 --oneline. Never discard edits, stash/reset another agent's changes or switch a shared checkout.
 2. Require a specific VF task ID and assigned role from docs/PLAN.md or a maintainer-approved issue. Branch: role/VF-NNN-short-title. One task and one writer per branch/worktree. Role names are lead, face, pose, extension, benchmark.
-3. State planned files, tests and dependencies. Verify allowed paths using .github/scope.json; if missing contract, unclear task/ownership or out-of-scope fix, stop and report blocker to lead. Do not create a duplicate type, fake adapter or parallel implementation.
+3. Read exactly your role card; if branch role conflicts with explicit assignment, stop. State planned files, tests and dependencies. Verify allowed paths using .github/scope.json; if missing contract, unclear task/ownership or out-of-scope fix, stop and report blocker to lead. Do not create a duplicate type, fake adapter or parallel implementation.
 4. Do not edit shared contracts, root/CI/build manifests, adapters, other roles' files, or instructions unless assigned a lead integration task and approved by lead. Lead branch is not permission to bypass human approval. Never push directly to main, force-push, auto-merge or change GitHub settings.
 
 ## While working

@@ -2,6 +2,9 @@
 
 Five roles; real member names/GitHub handles to be assigned by team lead. Agent brand is not ownership. Multiple agents may review one task read-only; exactly one writer per task/branch/worktree. Avoid overlapping work even within same role. A task is READY only after all prerequisites merge and lead assigns it. No automatic implementation just because a task is listed.
 
+## Role entrypoints
+[Lead](roles/lead.md) · [Face](roles/face.md) · [Pose](roles/pose.md) · [Extension](roles/extension.md) · [Benchmark](roles/benchmark.md). These are role cards, not separate repositories or copies of the design. Member names remain unassigned. Branch role selects the card; explicit task assignment required.
+
 ## Responsibility map
 | Role | Owns | Boundary |
 |---|---|---|
@@ -11,7 +14,7 @@ Five roles; real member names/GitHub handles to be assigned by team lead. Agent 
 | extension | floating V, list, overlay, dismiss/feedback UI and tests | no QC math or CVAT adapter, no annotation mutation |
 | benchmark | offline backend/frontend, datasets scripts and experiment protocol | no extension or shared contracts |
 
-Canonical allowed paths: .github/scope.json. New extension/core paths are planned, not yet present. Lead creates scaffold first. Existing Python qc.py is an offline legacy implementation; any shared rule migration/parity change coordinated by lead, not duplicated independently. No real dataset commits.
+Canonical allowed paths: .github/scope.json. VF-001 creates extension/core scaffolds; start dependent work only once its PR merges and lead assigns task. Read docs/CONTRACTS.md and the corresponding docs/roles/<role>.md. Existing Python qc.py is an offline legacy implementation; any shared rule migration/parity change coordinated by lead, not duplicated independently. No real dataset commits.
 
 ## Tasks
 | ID | Role | Deliverable | Depends on | Acceptance |

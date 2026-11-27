@@ -4,7 +4,7 @@ VinUni AI in Action · QC landmark khuôn mặt và khớp người.
 
 **Primary product:** lightweight CVAT Online assistant (planned): one floating V icon, in-image warning rings, optional advisory suggestions and feedback. CPU/browser-first, read-only MVP, no export/import or external transmission. Online integration must be explicitly permitted.
 
-**Secondary tool:** existing offline React + FastAPI workbench for authorized WFLW/COCO experiments and NME. Not an Online editor. Browser extension and school profiles VF-50/HumanPose-17 are not implemented yet.
+**Secondary tool:** existing offline React + FastAPI workbench for authorized WFLW/COCO experiments and NME. Not an Online editor. Browser extension has synthetic-only scaffold; school rules and Online integration are not implemented yet.
 
 ## Start here
 - [AGENTS.md](AGENTS.md): shared policy for Codex, Claude, Gemini/Antigravity and Copilot.
@@ -12,6 +12,9 @@ VinUni AI in Action · QC landmark khuôn mặt và khớp người.
 - [Plan and ownership](docs/PLAN.md): 5 roles, tasks, dependencies and acceptance gates.
 - [Benchmark](docs/BENCHMARK.md): experimental protocol and offline workflow.
 - [.github/scope.json](.github/scope.json): machine-readable path ownership.
+
+## Development scaffold (no Docker)
+Node 22: from repo root run `npm install` then `npm test`. Build output `dist/` can be loaded unpacked in Chrome/Edge developer mode. This is a synthetic popup harness, not a CVAT-integrated extension. It requests no host permissions. Read [contracts](docs/CONTRACTS.md) and your [role card](docs/PLAN.md#role-entrypoints).
 
 ## Run existing offline workbench
 Python 3.11+, Node 22. Two terminals from root:
