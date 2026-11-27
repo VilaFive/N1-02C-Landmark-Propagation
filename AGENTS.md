@@ -1,6 +1,6 @@
 # VilaFive agent contract (all coding agents)
 
-N2-04B, CVAT-first. One floating V icon + hollow warning rings; advisory suggestions; no forced correction. Offline workbench is public-data benchmark only. No SAM, no mandatory GPU, no Docker for extension use. Browser extension currently has a synthetic-only scaffold; real QC rules and Online integration are NOT implemented yet.
+N2-04B, CVAT-first. One floating V icon + hollow warning rings; advisory suggestions; no forced correction. Offline workbench is public-data benchmark only. CPU-first; no mandatory GPU or Docker for extension use. Browser extension currently has a synthetic-only scaffold; real QC rules and Online integration are NOT implemented yet.
 Read README.md, docs/DESIGN.md, docs/PLAN.md and .github/scope.json before editing. Read docs/CONTRACTS.md for interfaces and docs/roles/<role>.md for your assigned role (derive role from branch prefix, not username or folder name). For benchmark read docs/BENCHMARK.md. Use existing contracts; do not infer APIs or guideline rules.
 
 ## Session startup / resume (mandatory)
