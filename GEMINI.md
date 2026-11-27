@@ -1,2 +1,4 @@
 # Gemini / Antigravity
-Read AGENTS.md first; it is the sole shared agent policy. Then read docs/PLAN.md and the assigned task. Do not create competing agent rules.
+@./AGENTS.md
+
+Read docs/START_HERE.md at session startup and resume. If imports are unavailable, read AGENTS.md directly. Follow shared policy; do not invent assignments or competing rules.

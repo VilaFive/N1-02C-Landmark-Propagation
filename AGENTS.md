@@ -3,6 +3,9 @@
 N2-04B, CVAT-first. One floating V icon + hollow warning rings; advisory suggestions; no forced correction. Offline workbench is public-data benchmark only. No SAM, no mandatory GPU, no Docker for extension use. Browser extension currently has a synthetic-only scaffold; real QC rules and Online integration are NOT implemented yet.
 Read README.md, docs/DESIGN.md, docs/PLAN.md and .github/scope.json before editing. Read docs/CONTRACTS.md for interfaces and docs/roles/<role>.md for your assigned role (derive role from branch prefix, not username or folder name). For benchmark read docs/BENCHMARK.md. Use existing contracts; do not infer APIs or guideline rules.
 
+## Session startup / resume (mandatory)
+Read docs/START_HERE.md at the start of every new agent session, after switching branches, or before resuming after context loss. Verify assigned role and task with the human-approved issue/team assignment; branch naming alone does not authorize work. If missing or conflicting, stay read-only. Before edits, briefly state role, task, allowed paths, next step and planned tests. Use the copyable startup prompt in START_HERE.md when client auto-loading is uncertain.
+
 ## Before writing
 1. Run git status --short --branch, git branch --show-current, git log -1 --oneline. Never discard edits, stash/reset another agent's changes or switch a shared checkout.
 2. Require a specific VF task ID and assigned role from docs/PLAN.md or a maintainer-approved issue. Branch: role/VF-NNN-short-title. One task and one writer per branch/worktree. Role names are lead, face, pose, extension, benchmark.
