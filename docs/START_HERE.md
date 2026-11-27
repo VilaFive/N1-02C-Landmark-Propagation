@@ -7,7 +7,7 @@ Lead xác nhận GitHub username, role và task ID. Chưa có phân công chính
 
 ## 2. Prompt khởi động (copy nguyên đoạn)
 ```text
-Đọc AGENTS.md và docs/START_HERE.md. Kiểm tra branch, task được giao, docs/roles/<role>.md, docs/PLAN.md, docs/CONTRACTS.md và .github/scope.json. Xác nhận vai trò, task ID, phạm vi file, tiêu chí hoàn thành và công việc tiếp theo trước khi sửa code. Nếu chưa có phân công hoặc branch không khớp, chỉ đọc và báo lại. Tiếp tục đúng nhiệm vụ đã được giao; tự chọn phương pháp trong phạm vi module, viết test, ghi kết quả thực tế. Không sửa module khác hay file dùng chung nếu chưa có phê duyệt. Nếu bị phụ thuộc, dùng typed mock hoặc tiếp tục task độc lập. Không push main, không tự merge.
+Đọc AGENTS.md, docs/START_HERE.md và docs/AGENT_POLICY.md. Kiểm tra branch, task được giao, chỉ role card tương ứng, phần PLAN/DESIGN liên quan, CONTRACTS và .github/scope.json. Tra docs/REFERENCES.md theo role khi cần; ưu tiên git grep/symbol search và đọc đoạn liên quan. Nếu đã có RTK/Graphify/Context7 thì dùng đúng docs/AGENT_TOOLING.md; không tự cài tool, hook, MCP hoặc gửi dữ liệu private. Xác nhận vai trò, task ID, phạm vi file, tiêu chí hoàn thành và công việc tiếp theo trước khi sửa code. Nếu chưa có phân công hoặc branch không khớp, chỉ đọc và báo lại. Tiếp tục đúng nhiệm vụ đã được giao; tự chọn phương pháp trong phạm vi module, viết test, ghi kết quả thực tế. Không sửa module khác hay file dùng chung nếu chưa có phê duyệt. Nếu bị phụ thuộc, dùng typed mock hoặc tiếp tục task độc lập. Không tạo file rác, thư mục root mới, clone repo phụ vào project hoặc sửa chỉ dẫn agent; dùng .local/ cho thử nghiệm được phép, không lưu dữ liệu trường. Chạy python scripts/check_scope.py --layout sau khi stage, test thật và scope check trước PR. Không push main, không tự merge.
 ```
 
 Chỉ cần dùng prompt này khi mở agent mới, đổi công cụ hoặc khi nghi ngờ agent quên ngữ cảnh. Có thể nói "Tiếp tục task đang được giao, đọc lại AGENTS.md và docs/START_HERE.md". Không cần kể lại lịch sử chat.
@@ -26,3 +26,6 @@ Giữ commit và PR description cập nhật: task, phiên bản contract, file 
 
 ## 5. Phạm vi và review
 Đọc docs/PLAN.md và role card tương ứng. Chỉ một writer cho mỗi worktree. Agent được đọc module khác nhưng không được tự sửa. Scope CI hiện kiểm tra branch và path, không xác thực username; sau khi có danh sách nhóm sẽ cấu hình ownership theo tài khoản và bảo vệ main. CODEOWNERS/CI không tự khóa file local. Nếu cần hỗ trợ chéo, xin task/phạm vi rõ ràng trước.
+
+## 6. Tiết kiệm token và giữ repo gọn
+Root giữ AGENTS.md ngắn cùng CLAUDE.md/GEMINI.md dẫn đường để agent tự nhận diện; quy tắc dài nằm trong AGENT_POLICY.md. Không tạo bản sao prompt riêng cho mỗi agent. Đọc [AGENT_TOOLING.md](AGENT_TOOLING.md) khi cần công cụ và [REFERENCES.md](REFERENCES.md) khi cần tài liệu. CHAT_HANDOFF.md chỉ dành cho Lead/trợ lý hội thoại. Không quét repo mỗi lần chat; đọc đúng module. Tool không có sẵn thì dùng Git, không dừng công việc để cài.

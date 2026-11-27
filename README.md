@@ -9,7 +9,9 @@ VinUni AI in Action · QC landmark khuôn mặt và khớp người.
 ## Start here
 - **[Tiếp tục dự án trong chat mới / ChatGPT handoff](docs/CHAT_HANDOFF.md)** — snapshot cho Lead và trợ lý hội thoại; verify live repo trước khi làm tiếp.
 - **[Bắt đầu làm việc / prompt cho agent](docs/START_HERE.md)** — copy prompt, nhận nhiệm vụ, đổi agent và bàn giao.
-- [AGENTS.md](AGENTS.md): shared policy for Codex, Claude, Gemini/Antigravity and Copilot.
+- [AGENTS.md](AGENTS.md): short discovery entrypoint for coding agents; [detailed policy](docs/AGENT_POLICY.md).
+- [Agent tooling](docs/AGENT_TOOLING.md): optional local context tools and layout checks; no mandatory installations.
+- [References](docs/REFERENCES.md): public documentation and research by role.
 - [Design](docs/DESIGN.md): official scope, guideline profiles, UX, privacy and runtime contracts.
 - [Plan and ownership](docs/PLAN.md): 5 roles, tasks, dependencies and acceptance gates.
 - [Benchmark](docs/BENCHMARK.md): experimental protocol and offline workflow.
@@ -34,4 +36,4 @@ npm run dev
 Open http://localhost:5173. Tests: backend `python -m pytest -q`, frontend `npm run build` after dependency installation. Offline batch NME instructions are in Benchmark.
 
 ## Contribute
-Assign one task to one writer; use a separate branch and worktree per agent. Example: `face/VF-002-face-rules`. Open reviewed PR; no direct main edits. See AGENTS.md for scope check. Never commit actual school data or credentials.
+Assign one task to one writer; use a separate branch and worktree per agent. Example: `face/VF-002-face-rules`. Open reviewed PR; no direct main edits. See AGENTS.md for scope and layout checks (stage intended files, then `python scripts/check_scope.py --layout`). Never commit actual school data or credentials.

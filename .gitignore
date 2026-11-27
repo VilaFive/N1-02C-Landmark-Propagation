@@ -41,3 +41,17 @@ AGENTS.local.md
 *.log
 .DS_Store
 Thumbs.db
+
+# Local tooling and scratch (never commit)
+.local/
+.cache/
+graphify-out/
+graph.json
+.graphify_learning.json
+.graphify_cache/
+.claude/CLAUDE.local.md
+CLAUDE.local.md
+*.bak
+*.orig
+*.rej
+*.tmp
