@@ -1,0 +1,7 @@
+# Benchmark proposal — N2-04B
+
+Required by Excel: return rounds; NME before/after using tool.
+Proposed pilot: 5 people × 20 images (10 face/10 pose each), 100 distinct images, reviewed gold matched by image/object and point schema. Adjust to actual available hours and mentor approval. Use source labels only after guideline check. Keep gold hidden during review.
+Freeze rule thresholds using separate development images. Split held-out manual annotations into comparable manual-review and tool-assisted review conditions; balance annotator, difficulty and order. Cross-review, same acceptance guideline and reviewer criteria. Record return rounds until acceptance, unresolved jobs, NME before/after per object, review time and issue dispositions. Separate WFLW and COCO NME and coverage; do not count points as independent images. No fake results.
+Additional test: seeded synthetic missing points, swapped pairs, displaced points, duplicates and invalid visibility plus clean controls. Split by original image; report precision/recall at issue level and evaluate separately from natural errors. Public dataset stress test optional; do not interpret original labels as perfect clean controls without review.
+COCO v=0 excluded from gold evaluation; WFLW points have no per-point visibility. NME denominator is gold inter-ocular distance (WFLW indices 60/72) or sqrt gold bbox area (COCO custom protocol); missing predicted points reported as coverage and partial NME, not dropped silently.
