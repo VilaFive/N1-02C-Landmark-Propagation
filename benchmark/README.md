@@ -1,2 +1,2 @@
-# VF-005 / VF-011
-Only scripts, synthetic fixtures and reproducible protocol metadata. Keep actual datasets and private results outside Git. See docs/BENCHMARK.md.
+# VF-031 / VF-036 / VF-041
+Synthetic fixtures, scripts and protocol metadata only. No actual data or private results in Git. See docs/BENCHMARK.md.

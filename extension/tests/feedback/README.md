@@ -1,2 +1,2 @@
-# VF-007
-Test dismissal fingerprint and invalidation, no Online data persistence.
+# VF-035
+Test reviewed/edited/reverted/unreviewed events and denominator; authorized local fixtures only.

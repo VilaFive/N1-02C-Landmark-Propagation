@@ -2,25 +2,29 @@
   "lead": [
     "*"
   ],
-  "face": [
-    "packages/qc-core/src/face/",
-    "packages/qc-core/tests/face/",
-    "research/face/"
+  "inference": [
+    "backend/app/inference/",
+    "backend/tests/inference/",
+    "research/inference/"
   ],
-  "pose": [
-    "packages/qc-core/src/pose/",
-    "packages/qc-core/tests/pose/",
-    "research/pose/"
+  "mapping": [
+    "packages/qc-core/src/mapping/",
+    "packages/qc-core/tests/mapping/",
+    "research/mapping/"
   ],
   "extension": [
     "extension/src/ui/",
     "extension/src/feedback/",
     "extension/tests/ui/",
-    "extension/tests/feedback/"
+    "extension/tests/feedback/",
+    "frontend/"
   ],
   "benchmark": [
-    "backend/",
-    "frontend/",
+    "backend/app/metrics.py",
+    "backend/app/importers.py",
+    "backend/app/benchmark.py",
+    "backend/tests/test_face.py",
+    "backend/tests/test_benchmark.py",
     "benchmark/",
     "docs/BENCHMARK.md"
   ]

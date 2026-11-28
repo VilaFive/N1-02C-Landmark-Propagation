@@ -1,43 +1,28 @@
-# VilaFive QC — N2-04B
+# VilaFive — M28 Face Landmark Pre-Labeling Assistant
 
-VinUni AI in Action · QC landmark khuôn mặt và khớp người.
+VinUni AI in Action · Advanced · AI-assisted Annotation.
 
-**Primary product:** lightweight CVAT Online assistant (planned): one floating V icon, in-image warning rings, optional advisory suggestions and feedback. CPU/browser-first, read-only MVP, no export/import or external transmission. Online integration must be explicitly permitted.
+**Official scope:** pre-label facial landmarks, flag low-confidence points. WFLW / in-cabin data. Deliver inference tool + ontology mapping + overlay. Baseline → pilot: NME and point correction rate.
 
-**Secondary tool:** existing offline React + FastAPI workbench for authorized WFLW/COCO experiments and NME. Not an Online editor. Browser extension has synthetic-only scaffold; school rules and Online integration are not implemented yet.
+**Current baseline:** face-only offline WFLW import/review/evaluator, shared TypeScript prediction contract, synthetic extension scaffold. No trained model, real inference, verified WFLW→VF-50 mapping, confidence calibration or live CVAT integration yet. No fabricated metrics. CVAT integration requires explicit permission; the offline authorized-data workflow is the primary deliverable until approved.
 
-## Start here
-- **[Tiếp tục dự án trong chat mới / ChatGPT handoff](docs/CHAT_HANDOFF.md)** — snapshot cho Lead và trợ lý hội thoại; verify live repo trước khi làm tiếp.
-- **[Bắt đầu làm việc / prompt cho agent](docs/START_HERE.md)** — copy prompt, nhận nhiệm vụ, đổi agent và bàn giao.
-- [AGENTS.md](AGENTS.md): short discovery entrypoint for coding agents; [detailed policy](docs/AGENT_POLICY.md).
-- [Agent tooling](docs/AGENT_TOOLING.md): optional local context tools and layout checks; no mandatory installations.
-- [References](docs/REFERENCES.md): public documentation and research by role.
-- [Design](docs/DESIGN.md): official scope, guideline profiles, UX, privacy and runtime contracts.
-- [Plan and ownership](docs/PLAN.md): 5 roles, tasks, dependencies and acceptance gates.
-- [Benchmark](docs/BENCHMARK.md): experimental protocol and offline workflow.
-- [.github/scope.json](.github/scope.json): machine-readable path ownership.
+## Start
+- [Member onboarding](docs/START_HERE.md), [AGENTS.md](AGENTS.md)
+- [Plan / assignment](docs/PLAN.md), [Design](docs/DESIGN.md), [Contracts](docs/CONTRACTS.md)
+- [Benchmark](docs/BENCHMARK.md), [References](docs/REFERENCES.md), [Optional agent tooling](docs/AGENT_TOOLING.md)
+- [Lead chat handoff](docs/CHAT_HANDOFF.md)
 
-## Development setup (no Docker)
-Prerequisites: Git, Node.js 22 (recommended; root requires >=22), Python 3.11+ on PATH. Clone only after Lead grants access. Open the repo root. Windows PowerShell, after reviewing the script:
+## Setup (Windows)
+Install Git, Node 22 and Python 3.11+ first. Clone the private repo only after access is granted. From repo root:
 ```powershell
 .\scripts\setup.ps1 -Role core
 ```
-`core`, `lead`, `face`, `pose`, `extension` install root TypeScript and run baseline tests. `benchmark` or `all` also installs offline backend requirements into `backend/.venv` and frontend dependencies, then runs their tests/build. No system tools, models, datasets, Docker, CVAT, agent plugins or browser automation are installed. `-InstallOnly` explicitly skips tests. Setup does not change branch or grant task permission. If local policy prevents script execution, use manual commands below; do not weaken global policy.
+Roles: lead, inference, mapping, extension, benchmark, all. Core/lead/mapping install TypeScript; inference also installs the base Python environment; extension/benchmark/all also install offline frontend/backend. Model dependencies and checkpoints are deliberately not selected or installed yet. No GPU, Docker, CVAT, optional agent tools or downloads of data/models are required by setup. Use -InstallOnly to skip tests.
 
-Manual root setup (PowerShell; equivalent npm/python commands on other OS):
-```powershell
-npm install --no-audit --no-fund --no-package-lock
-npm test
-python -m unittest discover -s scripts -p 'test_*.py'
-python scripts/check_scope.py --layout
-```
-No lockfiles currently tracked; setup uses npm ci when an approved lockfile exists, otherwise avoids generating one. Python requirements and frontend ranges are not a complete transitive lock. Do not commit generated lockfiles or change dependencies without Lead approval.
+Manual root setup: `npm install --no-audit --no-fund --no-package-lock`, `npm test`, `python -m unittest discover -s scripts -p 'test_*.py'`, `python scripts/check_scope.py --layout`. No complete dependency lock yet. Do not change shared dependencies without approval. Load dist/ unpacked in Chrome/Edge for synthetic extension scaffold only.
 
-## Development scaffold
- Build output `dist/` can be loaded unpacked in Chrome/Edge developer mode. This is a synthetic popup harness, not a CVAT-integrated extension. It requests no host permissions. Read [contracts](docs/CONTRACTS.md) and your [role card](docs/PLAN.md#ownership-and-entrypoints).
-
-## Run existing offline workbench
-Python 3.11+, Node 22. Two terminals from root:
+## Offline review workbench (authorized data only)
+Two terminals from root:
 ```powershell
 cd backend
 python -m venv .venv
@@ -49,7 +34,7 @@ cd frontend
 npm install --no-audit --no-fund --no-package-lock
 npm run dev
 ```
-Open http://localhost:5173. Tests: backend `python -m pytest -q`, frontend `npm run build` after dependency installation. Offline batch NME instructions are in Benchmark.
+Open http://localhost:5173. WFLW annotations or normalized face predictions can be loaded and edited locally; importing coordinates is not inference. See BENCHMARK for evaluator. Never load or export restricted Online data here.
 
-## Contribute
-Assign one task to one writer; use a separate branch and worktree per agent. Example: `face/VF-002-face-rules`. Open reviewed PR; no direct main edits. See AGENTS.md for scope and layout checks (stage intended files, then `python scripts/check_scope.py --layout`). Never commit actual school data or credentials.
+## Contribution
+One assigned task/branch/writer. Scope/layout gate, actual tests and human review. No direct main push. Old project history remains in Git; active project is M28 only. Repository URL may still reflect the previous title until Lead renames it in Settings.
