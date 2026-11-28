@@ -17,6 +17,17 @@ function Invoke-Checked {
         throw "$Exe failed (exit $LASTEXITCODE). Fix the error above before continuing."
     }
 }
+function Assert-PythonVersion {
+    param([string]$Exe)
+    $version = & $Exe --version
+    if ($LASTEXITCODE -ne 0 -or "$version" -notmatch '^Python (\d+)\.(\d+)') {
+        throw "Cannot determine Python version: $Exe ($version)"
+    }
+    if ([int]$Matches[1] -lt 3 -or ([int]$Matches[1] -eq 3 -and [int]$Matches[2] -lt 11)) {
+        throw "Python 3.11+ required: $version"
+    }
+    Write-Host $version
+}
 function Install-NodeDependencies {
     if (Test-Path -LiteralPath 'package-lock.json' -PathType Leaf) {
         Invoke-Checked -Exe 'npm.cmd' -Arguments @('ci','--no-audit','--no-fund')
@@ -31,8 +42,15 @@ foreach ($tool in @('git','node','npm.cmd','python')) {
     }
 }
 Invoke-Checked -Exe 'git' -Arguments @('--version')
-Invoke-Checked -Exe 'node' -Arguments @('-e','if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)')
-Invoke-Checked -Exe 'python' -Arguments @('-c','import sys; assert sys.version_info >= (3, 11), "Python 3.11+ required"; print(sys.version.split()[0])')
+$nodeVersion = & node --version
+if ($LASTEXITCODE -ne 0 -or "$nodeVersion" -notmatch '^v(\d+)\.') {
+    throw "Cannot determine Node.js version: $nodeVersion"
+}
+if ([int]$Matches[1] -lt 22) {
+    throw "Node.js 22+ required: $nodeVersion"
+}
+Write-Host "Node.js $nodeVersion"
+Assert-PythonVersion -Exe 'python'
 Write-Host "Setup profile: $Role (Node 22 recommended)"
 Push-Location -LiteralPath $root
 try {
@@ -48,7 +66,7 @@ try {
                 }
                 Invoke-Checked -Exe 'python' -Arguments @('-m','venv','.venv')
             }
-            Invoke-Checked -Exe $venvPython -Arguments @('-c','import sys; assert sys.version_info >= (3, 11), "Python 3.11+ required in venv"')
+            Assert-PythonVersion -Exe $venvPython
             Invoke-Checked -Exe $venvPython -Arguments @('-m','pip','install','-r','requirements.txt')
             if (-not $InstallOnly) {
                 Invoke-Checked -Exe $venvPython -Arguments @('-m','pytest','-q')
