@@ -1,12 +1,12 @@
-# Bắt đầu làm việc — VilaFive M28
+# Bắt đầu làm việc — VilaFive N1-02C
 
 ## 1. Giới thiệu theo thành viên (read-only)
 Khi hỏi tóm tắt repo, đọc README, PLAN roster và git status/branch/log. Nếu chưa biết GitHub username thì hỏi một câu; đối chiếu roster/issue được Lead xác nhận. Git config, tên branch và tự khai không chứng minh quyền. Không hỏi MSSV/token. Nếu chưa giao, giới thiệu các role còn trống, hỏi nguyện vọng; không tự nhận task hoặc sửa code. Nếu đã giao, đọc toàn bộ role card riêng và phần DESIGN/CONTRACTS liên quan; kiểm tra code/test để phân biệt có sẵn, mock, chưa làm.
-Giải thích bằng tiếng Việt: đề tài M28, nhiệm vụ của người đó, input/output, công việc 3 tuần, nghiệm thu, bước đầu và fallback. Không kể danh sách repo hỗ trợ, công cụ token hay lịch sử Lead nếu không được hỏi.
+Giải thích bằng tiếng Việt: đề tài N1-02C, nhiệm vụ của người đó, input/output, công việc 3 tuần, nghiệm thu, bước đầu và fallback. Không kể danh sách repo hỗ trợ, công cụ token hay lịch sử Lead nếu không được hỏi.
 
 ## 2. Prompt giới thiệu
 ```text
-Đọc AGENTS.md và docs/START_HERE.md. Xác định phần việc của tôi theo GitHub username và phân công của Lead. Nếu chưa biết username thì hỏi; nếu chưa phân công thì giải thích các phần còn trống và hỏi nguyện vọng. Đọc kỹ role card của tôi, giải thích đề tài M28, công việc 3 tuần, sản phẩm bàn giao, tiêu chí kiểm tra, việc đầu tiên và cách tiếp tục nếu bị chặn. Phân biệt đã có, mock và chưa làm. Không tóm tắt toàn repo hay kể công cụ hỗ trợ. Chỉ giới thiệu, chưa sửa code.
+Đọc AGENTS.md và docs/START_HERE.md. Xác định phần việc của tôi theo GitHub username và phân công của Lead. Nếu chưa biết username thì hỏi; nếu chưa phân công thì giải thích các phần còn trống và hỏi nguyện vọng. Đọc kỹ role card của tôi, giải thích đề tài N1-02C, công việc 3 tuần, sản phẩm bàn giao, tiêu chí kiểm tra, việc đầu tiên và cách tiếp tục nếu bị chặn. Phân biệt đã có, mock và chưa làm. Không tóm tắt toàn repo hay kể công cụ hỗ trợ. Chỉ giới thiệu, chưa sửa code.
 ```
 
 ## 3. Khi bắt đầu / resume
@@ -15,4 +15,4 @@ Lean mặc định: một checkpoint, tìm symbol/diff trước, test nhỏ rồ
 Prompt thực thi: "Tiếp tục task được giao theo role card và Lean (thêm Guided nếu cần). Xác minh branch/scope, làm checkpoint chưa xong, chạy test thật, báo giới hạn và bước tiếp theo."
 
 ## 4. Setup và bàn giao
-Git, Node 22, Python 3.11+. Từ root Windows `./scripts/setup.ps1 -Role <role>` với lead/inference/mapping/extension/benchmark. Xem README nếu dùng OS khác. Model deps/weights chưa chọn, không tự tải. Không Docker/CVAT/GPU bắt buộc. Layout check sau stage; scope check sau commit. Không push main, tự merge, lưu dữ liệu trường hay credentials. Ghi SHA, test, blocker và next checkpoint vào issue/PR. CHAT_HANDOFF chỉ dành cho Lead; optional tools và REFERENCES đọc khi cần.
+Git, Node 22, Python 3.11+. Từ root Windows `./scripts/setup.ps1 -Role <role>` với lead/geometry/hardcases/tracking/benchmark. Xem README nếu dùng OS khác. OpenCV/model deps chưa chọn, không tự tải. Người làm nhãn/QC không bắt buộc cài code; dùng công cụ được phép. Người 5 nhận batch linh hoạt, không chặn dev. Không Docker/CVAT/GPU bắt buộc. Layout check sau stage; scope check sau commit. Không push main, tự merge, lưu dữ liệu trường hay credentials. Ghi SHA, test, blocker và next checkpoint vào issue/PR. CHAT_HANDOFF chỉ dành cho Lead; optional tools và REFERENCES đọc khi cần.

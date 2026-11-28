@@ -2,30 +2,26 @@
   "lead": [
     "*"
   ],
-  "inference": [
-    "backend/app/inference/",
-    "backend/tests/inference/",
-    "research/inference/"
+  "geometry": [
+    "research/geometry/",
+    "packages/qc-core/src/geometry/",
+    "packages/qc-core/tests/geometry/"
   ],
-  "mapping": [
-    "packages/qc-core/src/mapping/",
-    "packages/qc-core/tests/mapping/",
-    "research/mapping/"
+  "hardcases": [
+    "research/hardcases/",
+    "benchmark/hardcases/"
   ],
-  "extension": [
-    "extension/src/ui/",
-    "extension/src/feedback/",
-    "extension/tests/ui/",
-    "extension/tests/feedback/",
-    "frontend/"
+  "tracking": [
+    "backend/app/tracking/",
+    "backend/tests/tracking/",
+    "research/tracking/"
   ],
   "benchmark": [
     "backend/app/metrics.py",
-    "backend/app/importers.py",
     "backend/app/benchmark.py",
     "backend/tests/test_face.py",
     "backend/tests/test_benchmark.py",
-    "benchmark/",
+    "benchmark/evaluation/",
     "docs/BENCHMARK.md"
   ]
 }

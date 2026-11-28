@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "VilaFive M28 — Mock Dev",
-  "version": "0.5.0",
-  "description": "Synthetic facial pre-labeling scaffold. No model or CVAT access.",
+  "name": "VilaFive N1-02C — Mock Dev",
+  "version": "0.6.0",
+  "description": "Synthetic landmark tracking scaffold. No live CVAT access.",
   "action": {
     "default_popup": "extension/demo.html"
   }

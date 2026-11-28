@@ -1,6 +1,6 @@
 {
-  "name": "vilafive-m28",
-  "version": "0.5.0",
+  "name": "vilafive-landmark-tracking",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "engines": {

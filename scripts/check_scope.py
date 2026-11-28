@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-BRANCH = re.compile(r"(lead|inference|mapping|extension|benchmark)/VF-[0-9]{3}-[a-z0-9][a-z0-9-]*")
+BRANCH = re.compile(r"(lead|geometry|hardcases|tracking|benchmark)/VF-[0-9]{3}-[a-z0-9][a-z0-9-]*")
 def allowed(path, patterns):
     return any(p == "*" or (path.startswith(p) if p.endswith("/") else path == p) for p in patterns)
 

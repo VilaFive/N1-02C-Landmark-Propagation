@@ -1,0 +1,2 @@
+# Hard-case evidence template (synthetic only in Git)
+Case category, condition, severity, seed/stride, expected point visibility (verified/unknown), first failed frame, lost point IDs, recovery frame or unresolved, evidence reference and reviewer. Actual clip IDs/labels kept in approved storage. Suggested categories: pose/profile, bow/raise, glasses/reflection, occlusion, exit/re-entry, blur, lighting, expression. Multiple categories allowed. Distinguish tracker failure from ambiguous gold.

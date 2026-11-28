@@ -1,25 +1,29 @@
-# Confidence calibration & system integration — lead
+# Member 1 — Tracking Pipeline & Annotation Tool
 
-Assignment: docs/PLAN.md roster or Lead-approved issue. Proposed tasks VF-029 → VF-034 → VF-039. Allowed scope: Shared contracts, packages/qc-core/src/confidence/, adapter/runtime, API bridge, CI and release. Verify .github/scope.json before edits.
+Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-043 → VF-048 → VF-053. Initial branch `lead/VF-043-sequence-tool` only after confirmed assignment. Scope: frontend/, extension/, shared TS/Python contracts, baseline, backend main/API, integration, CI/build; other roles only with explicit approval. Check .github/scope.json.
 
-Determine which predicted points deserve human review and prove uncertainty is useful. Own confidence policy and integration, not the landmark model or ontology table.
+## Research question
+Làm sao giảm thao tác gán nhãn video mà không làm giảm chất lượng?
+
+## Labeling contribution
+Ordinary motion, speech, expressions; manually label a dev batch and use tool as annotator; cross-review by another member. No real labels/images in Git. Benchmark coordinates independent QC; report actual time and case coverage.
 
 ## 21-day checkpoints
-| Days | Task | Work / deliverable |
+| Days | Task | Work and deliverable |
 |---|---|---|
-| 1–2 | VF-029 | Define normalized error event, score direction/availability and confidence contract; test null/unknown cases. |
-| 3–4 | VF-029 | Prepare synthetic score/error pairs; compare candidate ranking metrics and establish dev protocol with Benchmark. |
-| 5–7 | VF-029 | Implement initial confidence policy and explicit unknown/missing state; no made-up probability. |
-| 8–10 | VF-034 | Use authorized dev predictions to compare score or disagreement measures; fit/evaluate calibration if appropriate. |
-| 11–14 | VF-034 | Freeze threshold/version, integrate model/mapping/overlay via explicit bridge; measure runtime and check CVAT permissions. |
-| 15–17 | VF-039 | Integrate reviewed modules, test stale/frame/identity/coverage, evaluate frozen confidence risk/coverage with Benchmark. |
-| 18–21 | VF-039 | Release reproducible offline tool, report limits and approved Online smoke only if allowed. |
+| 1–2 | VF-043 | Verify authorized dataset/workflow, define sequence/frame/revision and seed; run setup and synthetic fixture. |
+| 3–4 | VF-043 | Read ordered frames/video, integrate naive copy baseline and frame navigation; reject wrong identity/skips. |
+| 5–7 | VF-043 | Implement local point selection/edit, undo, keyframe and review status; independent synthetic demo. |
+| 8–10 | VF-048 | Integrate tracker via approved interface; propagate one step/segment, cancellation/stale guards and manual reseed. |
+| 11–14 | VF-048 | Implement correction/review log and sequence timer; preserve immutable original; connect evaluator with owner; freeze candidate. |
+| 15–17 | VF-053 | Run integrated regression and manual/assisted pilot only on approved frozen setup; gather user feedback. |
+| 18–21 | VF-053 | Fix approved release defects, report performance/limits, reproducible build and demo. |
 
 ## Acceptance
-Raw vs calibrated vs unknown, score direction, event threshold, dev-only tuning, risk/coverage/error recall and review burden, stale predictions, multiple faces, CPU latency and no unauthorized transmission.
+Same clip/frame/face IDs, no stale result, correct coordinates, seed/propagate/review/reseed/undo, lost points not fabricated, timing and correction evidence, local privacy and CPU/RAM.
 
 ## Fallback
-No model yet: use synthetic score/error pairs and bridge fixtures. No point score: evaluate separately justified uncertainty proxy on dev or mark unknown. No Online permission: offline only. Continue within assigned task only; no cross-role edits.
+Tracker not ready: copy baseline + synthetic results. No video permission: synthetic ordered frames only. Benchmark busy: use dev fixtures and arrange independent review when needed; never claim unverified pilot. Stay within assigned scope; next VF task needs approval.
 
 ## Handoff
-Actual commands, tests, examples, limitations, version/SHA and next checkpoint in issue/PR. Explain input/output and demonstrate to a teammate. Use Lean/Guided in START_HERE. All roles can contribute independent authorized labels/review under Benchmark protocol; never tune on hidden gold.
+One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.

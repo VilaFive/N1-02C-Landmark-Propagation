@@ -1,2 +1,2 @@
-# VF-031 / VF-036 / VF-041
-Synthetic fixtures, scripts and protocol metadata only. No actual data or private results in Git. See docs/BENCHMARK.md.
+# N1-02C benchmark
+See docs/BENCHMARK.md. Actual data and results in approved external/local storage, not Git. Separate hardcases and evaluation scopes.
