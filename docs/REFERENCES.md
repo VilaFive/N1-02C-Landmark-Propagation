@@ -11,3 +11,5 @@ Use only what your role needs; no mandatory installs. Check license and authoriz
 | benchmark | [pytest](https://docs.pytest.org/), [Python time](https://docs.python.org/3/library/time.html) | Metric tests and timer |
 | all | [Agent Skills](https://github.com/agentskills/agentskills), [Superpowers](https://github.com/obra/superpowers) | Lean principles; optional tools in AGENT_TOOLING |
 References are not approved dependencies, permission, or verified performance.
+
+Reference audit: Quang's public repository https://github.com/ThanhQuangPK03714/Tool_Cua_Quang_2A202603083 — see TRACKING_RESEARCH.md; no code/weight reuse until permission/license verified. School VF-50 V1 source supplied by Lead; technical summary VF50_GUIDELINE.md, original kept in authorized storage, not Git.

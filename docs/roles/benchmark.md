@@ -2,6 +2,8 @@
 
 Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-047 → VF-052 → VF-057. Initial branch `benchmark/VF-047-eval-protocol` only after confirmed assignment. Scope: backend/app/metrics.py, backend/app/benchmark.py, backend/tests/test_face.py, backend/tests/test_benchmark.py, benchmark/evaluation/, docs/BENCHMARK.md; no mandatory coding. Check .github/scope.json.
 
+Read PRODUCT_SPEC, VF50_GUIDELINE and BENCHMARK. 10× is an illustrative goal, not observed. Report seed/processing/review/save, position/state and missing coverage, independent gold and per-condition results. No QC dashboard required.
+
 ## Research question
 Tool có thực sự tiết kiệm thời gian và công sửa mà vẫn đảm bảo chất lượng?
 

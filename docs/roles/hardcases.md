@@ -2,11 +2,13 @@
 
 Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-045 → VF-050 → VF-055. Initial branch `hardcases/VF-045-case-taxonomy` only after confirmed assignment. Scope: research/hardcases/, benchmark/hardcases/; sanitized taxonomy/fixtures only, no actual clips. Check .github/scope.json.
 
+Read VF50_GUIDELINE.md and TRACKING_RESEARCH.md case matrix. Grayscale is not proof of IR. Distinguish actual clipping/texture loss, unknown visibility and tracking failure.
+
 ## Research question
 Điều kiện nào làm tracking mất tin cậy và làm sao nhận ra?
 
 ## Labeling contribution
-Occlusion, sunglasses, hand/object, profile/crouch; independently label difficult clips and visibility, cross-review with member 2. No real labels/images in Git. Benchmark coordinates independent QC; report actual time and case coverage.
+Occlusion, sunglasses, hand/object, profile/crouch, grayscale appearance/confirmed IR, underexposed, overexposed/backlight, noise and blur; independently label difficult clips and visibility, cross-review with member 2. No real labels/images in Git. Benchmark coordinates independent QC; report actual time and case coverage.
 
 ## 21-day checkpoints
 | Days | Task | Work and deliverable |
