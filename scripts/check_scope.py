@@ -9,11 +9,20 @@ BRANCH = re.compile(r"(lead|geometry|hardcases|tracking|benchmark)/VF-[0-9]{3}-[
 def allowed(path, patterns):
     return any(p == "*" or (path.startswith(p) if p.endswith("/") else path == p) for p in patterns)
 
+LEAD_LANES = {
+    "VF-043": ("extension/src/adapter/", "extension/tests/adapter.test.mjs", "extension/tests/adapter/", "research/lead-adapter/"),
+    "VF-060": ("extension/src/ui/", "extension/tests/ui/", "research/lead-ui/"),
+}
+
 def violations(branch, paths, policy):
     match = BRANCH.fullmatch(branch)
     if not match or match[1] not in policy:
         return ["Invalid branch; use role/VF-NNN-short-title"]
-    return [f"Out of scope ({match[1]}): {p}" for p in paths if not allowed(p, policy[match[1]])]
+    patterns = policy[match[1]]
+    task = branch.split("/", 1)[1][:6]
+    if match[1] == "lead" and task in LEAD_LANES:
+        patterns = LEAD_LANES[task]
+    return [f"Out of scope ({match[1]}/{task}): {p}" for p in paths if not allowed(p, patterns)]
 
 def git(*args):
     return subprocess.check_output(["git", *args])
@@ -25,7 +34,7 @@ ROOT_FILES = frozenset({
     "LICENSE", ".env.example",
 })
 ROOT_DIRS = frozenset({
-    ".github", "backend", "benchmark", "docs", "extension", "frontend",
+    ".github", "backend", "benchmark", "docs", "extension",
     "packages", "research", "scripts",
 })
 LOCAL_DIRS = frozenset({

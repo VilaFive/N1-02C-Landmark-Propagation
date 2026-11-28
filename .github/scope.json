@@ -14,7 +14,9 @@
   "tracking": [
     "backend/app/tracking/",
     "backend/tests/tracking/",
-    "research/tracking/"
+    "research/tracking/",
+    "packages/qc-core/src/tracking/",
+    "packages/qc-core/tests/tracking/"
   ],
   "benchmark": [
     "backend/app/metrics.py",

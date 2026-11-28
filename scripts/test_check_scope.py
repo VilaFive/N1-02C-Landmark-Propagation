@@ -46,5 +46,14 @@ class TeamScopeTests(unittest.TestCase):
         self.assertEqual(set(policy),{"lead","geometry","hardcases","tracking","benchmark"})
         self.assertFalse(violations("hardcases/VF-045-case-taxonomy",["benchmark/hardcases/schema.md"],policy))
         self.assertTrue(violations("benchmark/VF-047-eval-protocol",["benchmark/hardcases/schema.md"],policy))
-        self.assertTrue(violations("tracking/VF-046-optical-flow",["frontend/src/main.tsx"],policy))
+        self.assertTrue(violations("tracking/VF-046-optical-flow",["extension/src/ui/index.ts"],policy))
         self.assertTrue(violations("geometry/VF-044-guideline-gold",["backend/app/tracking/flow.py"],policy))
+
+class LeadLaneTests(unittest.TestCase):
+    def test_lanes(self):
+        policy={"lead":["*"]}
+        self.assertFalse(violations("lead/VF-043-cvat-adapter",["extension/src/adapter/cvat.ts"],policy))
+        self.assertTrue(violations("lead/VF-043-cvat-adapter",["extension/src/ui/index.ts"],policy))
+        self.assertFalse(violations("lead/VF-060-overlay-ui",["extension/src/ui/index.ts"],policy))
+        self.assertTrue(violations("lead/VF-060-overlay-ui",["extension/src/adapter/cvat.ts","extension/manifest.json","packages/qc-core/src/contracts/types.ts"],policy))
+        self.assertFalse(violations("lead/VF-048-integration",["extension/manifest.json"],policy))

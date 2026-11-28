@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "VilaFive N1-02C — Mock Dev",
-  "version": "0.6.0",
-  "description": "Synthetic landmark tracking scaffold. No live CVAT access.",
+  "name": "VilaFive N1-02C — CVAT Assistant (Dev)",
+  "version": "0.7.0",
+  "description": "Synthetic extension scaffold; no live CVAT access yet.",
   "action": {
     "default_popup": "extension/demo.html"
   }

@@ -15,10 +15,10 @@ Canonical cards in docs/roles/<role>.md. No write permission until Lead confirms
 
 | Member | Days 1–7 | Days 8–14 | Days 15–21 |
 |---|---|---|---|
-| 1 Lead | VF-043 local sequence UI, copy baseline integration, seed/review | VF-048 integrate tracker, correction/reseed/logging | VF-053 integrated regression, pilot, release |
+| 1 Lead | VF-043 CVAT adapter/lifecycle + VF-060 V UI/mock overlay | VF-048 browser worker integration, authorized apply/reseed/logging | VF-053 integrated regression, pilot, release |
 | 2 Geometry | VF-044 guideline, ID/visibility, independent dev labels | VF-049 geometry consistency cases, reviewed rule evidence | VF-054 audit frozen geometry, limitations |
 | 3 Hard cases | VF-045 taxonomy, locate and label difficult clips | VF-050 analyze first loss/recovery and dev failures | VF-055 frozen hard-case audit/report |
-| 4 Tracking | VF-046 LK flow and independent runner/tests | VF-051 drift/loss/recovery and dev comparison | VF-056 frozen algorithm audit/regression |
+| 4 Tracking | VF-046 LK flow and browser module, optional Python prototype | VF-051 drift/loss/recovery and dev comparison | VF-056 frozen algorithm audit/regression |
 | 5 Benchmark | VF-047 metric protocol and small independent QC batches | VF-052 check gold/metric/timing dry run | VF-057 independent pilot audit and aggregate results |
 
 ## All members label/review
@@ -28,7 +28,15 @@ Canonical cards in docs/roles/<role>.md. No write permission until Lead confirms
 Member 5 receives small self-contained batches with clip ID, task type, expected artifact, review criteria and status. Other four can continue dev on independently reviewed dev clips, never wait for benchmark signoff to build; if member 5 unavailable, Lead arranges another independent reviewer and records who/when, no fabricated pass. Member 5 reviews queued batches when available. Actual final held-out/pilot claims require completed independent QC, not merely queued work. Member 2 and 3 may label and report without writing code; approved local labels and review sheets outside Git; only sanitized protocol, synthetic fixtures and non-sensitive aggregate evidence in owned paths. Use issues/PR for progress, no raw images/identities. Member 2 owns semantic/geometry rules, member 3 taxonomy/visibility failure analysis; shared dev clip IDs and cross-review, avoid duplicate labels unless planned for agreement.
 
 ## Gates
-Day ~7: each role independent deliverable; copy baseline/local fixtures and data protocol. Day ~14: freeze seed protocol, tracker/config, tool SHA, metric normalizer/tolerance, split and review instructions. Days 15–21: held-out audit, manual/assisted pilot when ready. No tuning on held-out, critical fix requires fresh independent validation. Actual sample counts, coverage, timing and blockers reported. Relative days, not daily attendance; new task needs Lead approval.
+Day ~7: each role independent deliverable; adapter authorization evidence/blocker, mock overlay, copy baseline and data protocol. Day ~14: freeze seed protocol, tracker/config, tool SHA, metric normalizer/tolerance, split and review instructions. Days 15–21: held-out audit, manual/assisted pilot when ready. No tuning on held-out, critical fix requires fresh independent validation. Actual sample counts, coverage, timing and blockers reported. Relative days, not daily attendance; new task needs Lead approval.
 
 ## Git workflow
 One writer per task/worktree; read other modules, no cross-role edits without Lead approval. Own role path allowlist in .github/scope.json. Shared contracts/dependencies by Lead with affected owners. Targeted tests then applicable full CI, layout/scope and human review. Small PRs, no direct main, force push or auto-merge. Record task/checkpoint, actual evidence, known limits, next in issue/PR. Label-only tasks can hand off approved external files and non-sensitive aggregate notes without commits. No real video/labels in Git.
+
+## Lead parallel lanes (Codex + Claude)
+Proposed assignments, activate after merge and explicit Lead approval. Both assist member 1, not extra team roles.
+| Agent | Task / branch | Exclusive write paths |
+|---|---|---|
+| Codex | VF-043 / lead/VF-043-cvat-adapter | extension/src/adapter/, extension/tests/adapter.test.mjs, extension/tests/adapter/, research/lead-adapter/ |
+| Claude | VF-060 / lead/VF-060-overlay-ui | extension/src/ui/, extension/tests/ui/, research/lead-ui/ |
+Codex verifies exact CVAT version/permissions and builds fail-closed adapter on approved local/mock. Claude builds V/panel/passive overlay from mock/shared adapter contract; no CVAT DOM access. Separate worktrees, one writer each. Shared contract, manifest, build, demo entry, dependencies, worker and integration owned by human Lead via separate approved task. Scope CI rejects cross-lane files for VF-043/060. Merge reviewed lane PRs, then VF-048 integration. No live permissions by default.

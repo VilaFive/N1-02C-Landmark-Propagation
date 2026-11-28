@@ -7,8 +7,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$needBackend = $Role -in @('lead','tracking','benchmark','all')
-$needFrontend = $Role -in @('lead','all')
+$needBackend = $Role -in @('tracking','benchmark','all')
 
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
@@ -73,20 +72,11 @@ try {
             }
         } finally { Pop-Location }
     }
-    if ($needFrontend) {
-        Push-Location -LiteralPath (Join-Path $root 'frontend')
-        try {
-            Install-NodeDependencies
-            if (-not $InstallOnly) {
-                Invoke-Checked -Exe 'npm.cmd' -Arguments @('run','build')
-            }
-        } finally { Pop-Location }
-    }
     if (-not $InstallOnly) {
         Invoke-Checked -Exe 'python' -Arguments @('-m','unittest','discover','-s','scripts','-p','test_*.py')
         Invoke-Checked -Exe 'npm.cmd' -Arguments @('test')
         Invoke-Checked -Exe 'python' -Arguments @('scripts/check_scope.py','--layout')
     }
     if ($InstallOnly) { Write-Host 'Installation finished; tests were explicitly skipped.' }
-    else { Write-Host 'Setup and applicable baseline checks passed. Mock scaffold is not video tracking or live CVAT integration.' }
+    else { Write-Host 'Setup and applicable baseline checks passed. Load dist as unpacked extension; mock is not live CVAT. No web server required.' }
 } finally { Pop-Location }
