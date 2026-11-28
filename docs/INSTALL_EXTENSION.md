@@ -1,4 +1,6 @@
-# Cài / cập nhật extension cho thành viên
+# Cài / cập nhật extension cho thành viên (ZIP fallback hiện tại)
+
+Lead đã chốt hướng Git Pull trên branch compiled cố định, xem PRODUCT_SPEC § Distribution. VF-063 chưa triển khai; không hứa branch tồn tại. Hướng dẫn ZIP dưới đây vẫn là fallback chạy được sau PR20 CI.
 
 Không cần clone, Git, Node.js, Python, server hay Chrome Web Store. Cần quyền truy cập repo private và Chrome/Edge cho phép Developer mode. Bản phát hành nội bộ hiện là dev/mock, chưa tracking thật và chưa truy cập CVAT.
 

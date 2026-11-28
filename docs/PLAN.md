@@ -1,6 +1,6 @@
 # N1-02C — five workstreams (21 relative days)
 
-Five members, two main engineering streams and three data/validation streams. Each owns a research question and labels/reviews authorized video. Do not force all five to code. Member numbers are confirmed role preferences; actual handles and active tasks need assignment. No personal background/availability details in Git beyond workload protocol.
+Read PRODUCT_SPEC, VF50_GUIDELINE and TRACKING_RESEARCH as applicable; five members, two main engineering streams and three data/validation streams. Each owns a research question and labels/reviews authorized video. Do not force all five to code. Member numbers are confirmed role preferences; actual handles and active tasks need assignment. No personal background/availability details in Git beyond workload protocol.
 
 ## Assignment roster (Lead-owned)
 | Member | Role | Confirmed GitHub handle | Active VF task | Assigned branch / issue | Proposed first task |
@@ -15,14 +15,14 @@ Canonical cards in docs/roles/<role>.md. No write permission until Lead confirms
 
 | Member | Days 1–7 | Days 8–14 | Days 15–21 |
 |---|---|---|---|
-| 1 Lead | VF-043 CVAT adapter/lifecycle + VF-060 V UI/mock overlay | VF-048 browser worker integration, authorized apply/reseed/logging | VF-053 integrated regression, pilot, release |
-| 2 Geometry | VF-044 guideline, ID/visibility, independent dev labels | VF-049 geometry consistency cases, reviewed rule evidence | VF-054 audit frozen geometry, limitations |
-| 3 Hard cases | VF-045 taxonomy, locate and label difficult clips | VF-050 analyze first loss/recovery and dev failures | VF-055 frozen hard-case audit/report |
-| 4 Tracking | VF-046 LK flow and browser module, optional Python prototype | VF-051 drift/loss/recovery and dev comparison | VF-056 frozen algorithm audit/regression |
+| 1 Lead | VF-043 auto job/adapter + VF-060 minimal V UI/mock + separate proposed VF-063 compiled branch publishing | VF-048 browser worker integration, authorized apply/reseed/logging | VF-053 integrated regression, pilot, release |
+| 2 Geometry | VF-044 verify VF50 job applicability, per-ID mapping/gold | VF-049 geometry consistency cases, reviewed rule evidence | VF-054 audit frozen geometry, limitations |
+| 3 Hard cases | VF-045 taxonomy, label grayscale/IR, low/high light and occlusion clips | VF-050 analyze first loss/recovery and dev failures | VF-055 frozen hard-case audit/report |
+| 4 Tracking | VF-046 LK vs model-only browser candidates, optional Python prototype | VF-051 drift/loss/recovery and dev comparison | VF-056 frozen algorithm audit/regression |
 | 5 Benchmark | VF-047 metric protocol and small independent QC batches | VF-052 check gold/metric/timing dry run | VF-057 independent pilot audit and aggregate results |
 
 ## All members label/review
-1: ordinary motion/speech/expression, tool usability. 2: turn/bow/raise head and geometry; 3: glasses, occlusion, hand/object; 4: blur, rapid motion, lighting; 5: mixed held-out QC batches. Case focus is not exclusive. Labels are independent of tracker; no self-review as final gold. Tentative allocation for discussion: 5/8/6/5/3 short clips respectively, 10 manually labeled frames each as an initial planning scenario only. Start with one timed sample per person, agree actual length/stride/count with team. No artificial equal workload or quota. Test clips isolated by source sequence/subject if available. Benchmark pilot annotators cannot see corresponding gold. All real files outside Git in authorized storage.
+1: ordinary motion/speech/expression, tool usability. 2: turn/bow/raise head and geometry; 3: glasses, occlusion, hand/object; 4: blur, rapid motion, grayscale/IR, extreme lighting; 5: mixed held-out QC batches. Case focus is not exclusive. Labels are independent of tracker; no self-review as final gold. Tentative allocation for discussion: 5/8/6/5/3 short clips respectively, 10 manually labeled frames each as an initial planning scenario only. Start with one timed sample per person, agree actual length/stride/count with team. No artificial equal workload or quota. Test clips isolated by source sequence/subject if available. Benchmark pilot annotators cannot see corresponding gold. All real files outside Git in authorized storage.
 
 ## Asynchronous work and handoff
 Member 5 receives small self-contained batches with clip ID, task type, expected artifact, review criteria and status. Other four can continue dev on independently reviewed dev clips, never wait for benchmark signoff to build; if member 5 unavailable, Lead arranges another independent reviewer and records who/when, no fabricated pass. Member 5 reviews queued batches when available. Actual final held-out/pilot claims require completed independent QC, not merely queued work. Member 2 and 3 may label and report without writing code; approved local labels and review sheets outside Git; only sanitized protocol, synthetic fixtures and non-sensitive aggregate evidence in owned paths. Use issues/PR for progress, no raw images/identities. Member 2 owns semantic/geometry rules, member 3 taxonomy/visibility failure analysis; shared dev clip IDs and cross-review, avoid duplicate labels unless planned for agreement.
@@ -39,4 +39,6 @@ Proposed assignments, activate after merge and explicit Lead approval. Both assi
 |---|---|---|
 | Codex | VF-043 / lead/VF-043-cvat-adapter | extension/src/adapter/, extension/tests/adapter.test.mjs, extension/tests/adapter/, research/lead-adapter/ |
 | Claude | VF-060 / lead/VF-060-overlay-ui | extension/src/ui/, extension/tests/ui/, research/lead-ui/ |
-Codex verifies exact CVAT version/permissions and builds fail-closed adapter on approved local/mock. Claude builds V/panel/passive overlay from mock/shared adapter contract; no CVAT DOM access. Separate worktrees, one writer each. Shared contract, manifest, build, demo entry, dependencies, worker and integration owned by human Lead via separate approved task. Scope CI rejects cross-lane files for VF-043/060. Merge reviewed lane PRs, then VF-048 integration. No live permissions by default.
+Codex verifies exact CVAT version/permissions and builds fail-closed adapter on approved local/mock. Claude builds V/panel/passive proposal overlay from mock/shared adapter contract; no CVAT DOM access or QC dashboard. See PRODUCT_SPEC. Separate worktrees, one writer each. Shared contract, manifest, build, demo entry, dependencies, worker and integration owned by human Lead via separate approved task. Scope CI rejects cross-lane files for VF-043/060. Merge reviewed lane PRs, then VF-048 integration. No live permissions by default.
+
+VF-063 proposed separate Lead task for Codex: compiled branch publishing (not active; current ZIP fallback). Do not edit CI in VF-043 or VF-060. VF-048 shared interface/batch proposal lineage and recompute integration. Quang reference repo is member 4's prior work according to Lead; GitHub handle-to-role assignment remains pending explicit roster confirmation. Do not infer authorization from ownership of reference repo.
