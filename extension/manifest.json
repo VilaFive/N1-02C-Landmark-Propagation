@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "VilaFive QC — Mock Dev",
-  "version": "0.4.0",
-  "description": "Synthetic development harness only. No CVAT access.",
+  "name": "VilaFive M28 — Mock Dev",
+  "version": "0.5.0",
+  "description": "Synthetic facial pre-labeling scaffold. No model or CVAT access.",
   "action": {
     "default_popup": "extension/demo.html"
   }

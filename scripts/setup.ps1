@@ -1,13 +1,14 @@
 # Windows development setup; run from any directory. No system installs or agent tooling.
 [CmdletBinding()]
 param(
-    [ValidateSet('core','lead','face','pose','extension','benchmark','all')]
+    [ValidateSet('core','lead','inference','mapping','extension','benchmark','all')]
     [string]$Role = 'core',
     [switch]$InstallOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$needBenchmark = $Role -in @('benchmark','all')
+$needBackend = $Role -in @('inference','extension','benchmark','all')
+$needFrontend = $Role -in @('extension','benchmark','all')
 
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
@@ -37,7 +38,7 @@ Push-Location -LiteralPath $root
 try {
     Write-Host 'Installing core / extension development dependencies...'
     Install-NodeDependencies
-    if ($needBenchmark) {
+    if ($needBackend) {
         Push-Location -LiteralPath (Join-Path $root 'backend')
         try {
             $venvPython = Join-Path (Get-Location).Path '.venv\Scripts\python.exe'
@@ -53,6 +54,8 @@ try {
                 Invoke-Checked -Exe $venvPython -Arguments @('-m','pytest','-q')
             }
         } finally { Pop-Location }
+    }
+    if ($needFrontend) {
         Push-Location -LiteralPath (Join-Path $root 'frontend')
         try {
             Install-NodeDependencies
@@ -67,5 +70,5 @@ try {
         Invoke-Checked -Exe 'python' -Arguments @('scripts/check_scope.py','--layout')
     }
     if ($InstallOnly) { Write-Host 'Installation finished; tests were explicitly skipped.' }
-    else { Write-Host 'Setup and applicable baseline checks passed. Mock scaffold is not live CVAT integration.' }
+    else { Write-Host 'Setup and applicable baseline checks passed. Mock scaffold is not real inference or live CVAT integration.' }
 } finally { Pop-Location }
