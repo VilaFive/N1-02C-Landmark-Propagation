@@ -16,3 +16,6 @@ Prompt thực thi: "Tiếp tục task được giao theo role card và Lean (th�
 
 ## 4. Setup và bàn giao
 Git, Node 22, Python 3.11+. Từ root Windows `./scripts/setup.ps1 -Role <role>` với lead/geometry/hardcases/tracking/benchmark. Xem README nếu dùng OS khác. OpenCV/model deps chưa chọn, không tự tải. Người làm nhãn/QC không bắt buộc cài code; dùng công cụ được phép. Người 5 nhận batch linh hoạt, không chặn dev. Extension CVAT-first; local/mock để dev, không chuyển job, không web/backend server/GPU bắt buộc. Node chỉ build extension. Layout check sau stage; scope check sau commit. Không push main, tự merge, lưu dữ liệu trường hay credentials. Ghi SHA, test, blocker và next checkpoint vào issue/PR. CHAT_HANDOFF chỉ dành cho Lead; optional tools và REFERENCES đọc khi cần.
+
+## 5. Dùng extension đã build (không cần lập trình)
+Xem INSTALL_EXTENSION.md: artifact main đã pass, folder cố định, Load unpacked một lần, ZIP mới → update → Reload → refresh CVAT. Không bắt thành viên label/QC cài Git/Node/Python. Không dùng source ZIP hoặc PR artifact.
