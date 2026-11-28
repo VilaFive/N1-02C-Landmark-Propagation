@@ -2,8 +2,8 @@ import {useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Stage,Layer,Image as KImage,Circle,Text} from 'react-konva';
 import './style.css';
-type Point={x:number|null;y:number|null;confidence:number|null};
-type Obj={schema:'wflw98';image_id:string;object_id:string;points:Point[];width?:number|null;height?:number|null};
+type Point={x:number|null;y:number|null;visibility:'visible'|'occluded'|'outside'|'unknown'};
+type Obj={schema:'vf50';sequence_id:string;frame_index:number;image_id:string;object_id:string;points:Point[];width:number;height:number};
 const API='http://127.0.0.1:8000/api';
 const active=(p:Point):p is Point&{x:number;y:number}=>p.x!==null&&p.y!==null;
 async function post(path:string,data:unknown){
@@ -11,7 +11,7 @@ async function post(path:string,data:unknown){
  const body=await r.json();if(!r.ok)throw Error(typeof body.detail==='string'?body.detail:JSON.stringify(body.detail));return body;
 }
 function App(){
- const [format,setFormat]=useState('wflw'),[objects,setObjects]=useState<Obj[]>([]),[original,setOriginal]=useState<Obj[]>([]);
+ const [objects,setObjects]=useState<Obj[]>([]),[original,setOriginal]=useState<Obj[]>([]);
  const [selected,setSelected]=useState(0),[image,setImage]=useState<HTMLImageElement|null>(null),[imageName,setImageName]=useState('');
  const [error,setError]=useState(''),[busy,setBusy]=useState(false),[editing,setEditing]=useState(false),[pointIndex,setPointIndex]=useState(0);
  const [history,setHistory]=useState<{index:number;previous:Obj}[]>([]);
@@ -23,7 +23,7 @@ function App(){
  const scale=Math.min(800/w,550/h);
  async function importFile(file?:File){
   if(!file)return;setBusy(true);setError('');setObjects([]);setOriginal([]);setHistory([]);setEditing(false);setSelected(0);setPointIndex(0);
-  try{if(file.size>20_000_000)throw Error('File quá lớn');const data=await post('/import',{format,text:await file.text()});setObjects(data.objects);setOriginal(data.objects);}
+  try{if(file.size>20_000_000)throw Error('File quá lớn');const data=await post('/import',{format:'normalized',text:await file.text()});setObjects(data.objects);setOriginal(data.objects);}
   catch(e){setError(String(e));}finally{setBusy(false);}
  }
  function loadImage(file?:File){if(!file)return;const id=++imageRequest.current;setImage(null);setImageName('');setError('');
@@ -32,31 +32,31 @@ function App(){
  }
  function movePoint(index:number,x:number,y:number){
   if(busy||!editing||!matching||!o||index<0||index>=o.points.length||!Number.isFinite(x)||!Number.isFinite(y))return;
-  const next={...o,points:o.points.map((p,i)=>i===index?{...p,x:Math.max(0,Math.min(w-1,x)),y:Math.max(0,Math.min(h-1,y)),confidence:null}:p)};
+  const next={...o,points:o.points.map((p,i)=>i===index?{...p,x:Math.max(0,Math.min(w-1,x)),y:Math.max(0,Math.min(h-1,y)),visibility:'unknown' as const}:p)};
   setHistory(v=>[...v,{index:selected,previous:o}]);setObjects(v=>v.map((p,i)=>i===selected?next:p));
  }
  function undo(){const last=history.at(-1);if(!last||busy)return;setObjects(v=>v.map((p,i)=>i===last.index?last.previous:p));setHistory(v=>v.slice(0,-1));setSelected(last.index);setPointIndex(0);}
  function save(data:Obj[],name:string){const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);}
- return <main><header><strong>VilaFive / Face Pre-Labeling</strong><span>M28 · Offline review scaffold</span></header>
- <p>Chỉ dữ liệu được phép. Nhập tọa độ có sẵn không phải inference. Confidence chưa hiệu chỉnh; chưa đánh dấu confidence thấp.</p>
- <section className="toolbar"><select aria-label="Định dạng" value={format} disabled={busy} onChange={e=>setFormat(e.target.value)}><option value="wflw">WFLW TXT</option><option value="normalized">Normalized WFLW JSON</option></select>
- <label className="upload">Nhãn <input type="file" accept=".json,.txt" disabled={busy} onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/></label>
+ return <main><header><strong>VilaFive / Landmark Propagation</strong><span>N1-02C · Single-frame scaffold</span></header>
+ <p>Chỉ dữ liệu được phép. Đây là editor từng ảnh, chưa có video tracking. Xác minh đúng chuỗi/frame trước khi sửa.</p>
+ <section className="toolbar"><span>Normalized VF-50 JSON (profile tạm)</span>
+ <label className="upload">Nhãn <input type="file" accept=".json" disabled={busy} onChange={e=>{void importFile(e.target.files?.[0]);e.target.value='';}}/></label>
  <label className="upload">Ảnh <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{loadImage(e.target.files?.[0]);e.target.value='';}}/></label>
  <button disabled={busy||!original.length} onClick={()=>save(original,'before.json')}>Export before</button>
  <button disabled={busy||!objects.length} onClick={()=>save(objects,'after.json')}>Export current</button>
  <button aria-pressed={editing} disabled={!matching||busy} onClick={()=>setEditing(v=>!v)}>{editing?'Thoát sửa':'Sửa điểm'}</button>
  <button disabled={busy||!history.length} onClick={undo}>Undo ({history.length})</button></section>
  {error&&<p role="alert">{error}</p>}
- <p>{objects.length} faces · {busy?'Đang xử lý':'Chưa chạy inference'}</p>
+ <p>{objects.length} faces · {busy?'Đang xử lý':'Chưa tracking video'}</p>
  {o&&<section className="workspace"><div className="canvas" style={{overflow:'auto',display:'block'}}>
- <p>{o.image_id} / #{o.object_id} · {o.schema}</p>{!matching&&<p>Chưa mở đúng ảnh; chỉ hiển thị tọa độ. Xác minh identity thủ công trước khi sửa.</p>}
+ <p>{o.sequence_id} / Frame {o.frame_index} / {o.image_id} / #{o.object_id} · {o.schema}</p>{!matching&&<p>Chưa mở đúng ảnh; chỉ hiển thị tọa độ. Xác minh identity thủ công trước khi sửa.</p>}
  <Stage width={Math.max(1,w*scale)} height={Math.max(1,h*scale)} onPointerDown={e=>{if(!editing||!matching||busy||e.evt.button!==0||e.target!==e.target.getStage())return;const p=e.target.getStage()?.getPointerPosition();if(p)movePoint(pointIndex,p.x/scale,p.y/scale);}}><Layer>
  {matching&&<KImage image={image!} width={w*scale} height={h*scale} listening={false}/>}
  {o.points.map((p,i)=>active(p)?<Circle key={i} x={p.x*scale} y={p.y*scale} radius={pointIndex===i?5:2.5} fill={pointIndex===i?'#fbbf24':'#45d6a6'} draggable={matching&&editing&&!busy} onPointerDown={e=>{if(e.evt.button===0)setPointIndex(i);e.cancelBubble=true;}} onDragEnd={e=>{const x=e.target.x()/scale,y=e.target.y()/scale;e.target.position({x:p.x*scale,y:p.y*scale});movePoint(i,x,y);}}/>:null)}
  {active(o.points[pointIndex])&&<Text x={o.points[pointIndex].x!*scale+4} y={o.points[pointIndex].y!*scale} text={String(pointIndex)} fill="white" fontSize={12} listening={false}/>}
- </Layer></Stage></div><aside><h2>Faces</h2><select aria-label="Face" style={{width:'100%'}} value={selected} onChange={e=>{setSelected(Number(e.target.value));setPointIndex(0);}}>{objects.map((x,i)=><option key={i} value={i}>{x.image_id} / #{x.object_id}</option>)}</select>
+ </Layer></Stage></div><aside><h2>Faces</h2><select aria-label="Face" style={{width:'100%'}} value={selected} onChange={e=>{setSelected(Number(e.target.value));setPointIndex(0);}}>{objects.map((x,i)=><option key={i} value={i}>{x.sequence_id} / Frame {x.frame_index} / #{x.object_id}</option>)}</select>
  <h2>Landmark</h2><select aria-label="Point index" value={pointIndex} onChange={e=>setPointIndex(Number(e.target.value))}>{o.points.map((p,i)=><option key={i} value={i}>#{i} ({p.x??'?'}, {p.y??'?'})</option>)}</select>
- <p>Confidence nhập vào: {o.points[pointIndex].confidence??'unknown'} (chưa xác minh calibration).</p><p>{editing&&matching?'Kéo điểm hoặc click ảnh để đặt điểm đang chọn.':'Chọn ảnh đúng để chỉnh sửa.'}</p>
+ <p>Visibility: {o.points[pointIndex].visibility} (cần xác minh thủ công).</p><p>{editing&&matching?'Kéo điểm hoặc click ảnh để đặt điểm đang chọn.':'Chọn ảnh đúng để chỉnh sửa.'}</p>
  </aside></section>}</main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

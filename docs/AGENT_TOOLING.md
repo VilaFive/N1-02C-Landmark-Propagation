@@ -18,7 +18,7 @@ Install only if needed and approved, in an isolated user tool environment (e.g. 
 $env:GRAPHIFY_BACKEND = 'none'
 $env:GRAPHIFY_QUERY_LOG_DISABLE = '1'
 graphify extract . --code-only
-graphify query "Where is PredictionFrame defined?" --budget 1200
+graphify query "Where is LandmarkFrame defined?" --budget 1200
 ```
 On bash use export for the same environment variables. Verify the installed release supports code-only and backend none; if not, skip rather than use semantic extraction. Do not run /graphify, graphify install, hook install, watch, semantic extraction, cloud backends, memory/reflection or MCP setup by default. No index of external clones, school data or secrets. .graphifyignore and .gitignore reduce accidental scans, but are not a privacy boundary. Index only permitted checkout code; local graph outputs must remain ignored. Refresh on branch/source changes when needed, not every prompt. Graph is a navigation hint, not proof; inspect authoritative source before editing. Never load whole graph into the context. No shared generated graph or automated installation.
 

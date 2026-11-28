@@ -1,2 +1,2 @@
-# VF-030 / VF-040
-Overlay/review tests here; no new dependency without approval. Mock is not real inference or CVAT.
+# VF-043 / VF-053
+Lead owns optional extension preview tests; local video workflow primary. No fake live claims.

@@ -1,17 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PROFILE_IDS,VF50_GROUPS,mapPrediction,reviewPriority} from "../../../dist/packages/qc-core/src/index.js";
-const frame={key:{jobId:"mock",frameId:"1",revision:"1"},source:"mock",profile:"wflw98",width:100,height:100,modelVersion:"mock",mappingVersion:null,scoreMethod:null,scoreDirection:null,calibrationVersion:null,calibrationEvent:null,faces:[]};
-test("face-only schema and VF50 group IDs",()=>{
- assert.equal(PROFILE_IDS.wflw98.length,98);
- assert.deepEqual(Object.values(VF50_GROUPS).flat(),PROFILE_IDS.vf50);
- assert.deepEqual(Object.keys(PROFILE_IDS).sort(),["vf50","wflw98"]);
+import {PROFILE_IDS,VF50_GROUPS,copyBaseline} from "../../../dist/packages/qc-core/src/index.js";
+const seed={key:{sequenceId:"synthetic",frameIndex:0,revision:"a"},source:"mock",profile:"vf50",width:100,height:100,algorithm:"manual",faces:[{faceId:"f",points:[{semanticId:0,position:{x:10,y:20},visibility:"visible",state:"seed"},{semanticId:1,position:null,visibility:"outside",state:"seed"}]}]};
+const next={sequenceId:"synthetic",frameIndex:1,revision:"b"};
+test("provisional profile IDs",()=>assert.deepEqual(Object.values(VF50_GROUPS).flat(),PROFILE_IDS.vf50));
+test("copy baseline preserves IDs, does not infer visibility or mutate seed",()=>{
+ const r=copyBaseline(seed,next,100,100);assert.equal(r.status,"available");
+ assert.deepEqual(r.frame.faces[0].points,[{semanticId:0,position:{x:10,y:20},visibility:"unknown",state:"review"},{semanticId:1,position:null,visibility:"unknown",state:"lost"}]);
+ assert.equal(seed.faces[0].points[0].visibility,"visible");
+ assert.equal(copyBaseline(r.frame,{...next,frameIndex:2},100,100).status,"unavailable");
 });
-test("unverified cross mapping is unavailable; native pass-through",()=>{
- assert.equal(mapPrediction(frame,"vf50").status,"unavailable");
- assert.equal(mapPrediction(frame,"wflw98").frame,frame);
-});
-test("placeholder never invents confidence or reports accepted points",()=>{
- assert.equal(reviewPriority({position:{x:1,y:2},rawScore:1,confidence:null}),"unknown");
- assert.equal(reviewPriority({position:null}),"missing");
+test("reject wrong clip, skipped frame and changed dimensions",()=>{
+ assert.equal(copyBaseline(seed,{...next,sequenceId:"other"},100,100).status,"unavailable");
+ assert.equal(copyBaseline(seed,{...next,frameIndex:3},100,100).status,"unavailable");
+ assert.equal(copyBaseline(seed,next,80,100).status,"unavailable");
 });

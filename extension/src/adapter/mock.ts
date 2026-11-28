@@ -1,12 +1,12 @@
 import type {AdapterState,ReadOnlyAdapter} from "./types.js";
-import type {PredictionFrame} from "../../../packages/qc-core/src/contracts/types.js";
+import type {LandmarkFrame} from "../../../packages/qc-core/src/contracts/types.js";
 /** Explicit synthetic harness, never used as fallback masquerading as live. */
 export class MockAdapter implements ReadOnlyAdapter {
  readonly mode="mock" as const;
  private state:AdapterState;
  private readonly listeners=new Set<(state:AdapterState)=>void>();
  private disposed=false;
- constructor(frame?:PredictionFrame){
+ constructor(frame?:LandmarkFrame){
   if(frame&&frame.source!=="mock")throw new Error("Mock requires synthetic source");
   this.state=frame?{status:"ready",frame,viewport:{a:1,b:0,c:0,d:1,e:0,f:0}}:{status:"unavailable",reason:"Chưa nạp fixture mô phỏng"};
  }

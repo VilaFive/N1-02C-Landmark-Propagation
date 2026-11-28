@@ -1,2 +1,2 @@
-# VF-035
-Test reviewed/edited/reverted/unreviewed events and denominator; authorized local fixtures only.
+# VF-048
+Test unique corrections, review completeness, undo/reseed and stale events. Pending.

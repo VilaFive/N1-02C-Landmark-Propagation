@@ -1,25 +1,29 @@
-# Data, gold & independent evaluation — benchmark
+# Member 5 — Independent Evaluation & Benchmark
 
-Assignment: docs/PLAN.md roster or Lead-approved issue. Proposed tasks VF-031 → VF-036 → VF-041. Allowed scope: backend/app/metrics.py, importers.py, benchmark.py; backend/tests/test_face.py, test_benchmark.py; benchmark/; docs/BENCHMARK.md. Verify .github/scope.json before edits.
+Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-047 → VF-052 → VF-057. Initial branch `benchmark/VF-047-eval-protocol` only after confirmed assignment. Scope: backend/app/metrics.py, backend/app/benchmark.py, backend/tests/test_face.py, backend/tests/test_benchmark.py, benchmark/evaluation/, docs/BENCHMARK.md; no mandatory coding. Check .github/scope.json.
 
-Prove whether prelabeling helps, with independent gold, NME and reviewed point correction rate. Coordinate labeling across five people; do not label everything alone.
+## Research question
+Tool có thực sự tiết kiệm thời gian và công sửa mà vẫn đảm bảo chất lượng?
+
+## Labeling contribution
+Small mixed held-out batches, independent labeling or QC; never see same clip's gold while acting as pilot annotator. Other four continue dev; no daily availability needed. No real labels/images in Git. Benchmark coordinates independent QC; report actual time and case coverage.
 
 ## 21-day checkpoints
-| Days | Task | Work / deliverable |
+| Days | Task | Work and deliverable |
 |---|---|---|
-| 1–2 | VF-031 | Verify WFLW/in-cabin license and data access; define split, face identity and sample budget. |
-| 3–4 | VF-031 | Prepare split/manifest, duplicate checks and blinded label/review assignments; hold test gold separately. |
-| 5–7 | VF-031 | Build independent gold validation and baseline vs pilot protocol including no-face/missing coverage. |
-| 8–10 | VF-036 | Verify NME and correction-event denominators; implement reviewed PCR from logs, retain net proxy separately. |
-| 11–14 | VF-036 | Dry run with synthetic data, agree tolerance/threshold and frozen model/mapping/overlay versions. |
-| 15–17 | VF-041 | Run held-out audit and controlled pilot when ready; record real counts and incomplete cases. |
-| 18–21 | VF-041 | Report NME/PCR/coverage/time, uncertainty, limitations and reproducible commands. |
+| 1–2 | VF-047 | Agree metric definitions, normalizer, tolerance, seed/stride, privacy and receive one small independent QC batch. |
+| 3–4 | VF-047 | Label or QC a short mixed batch when available; record reviewed/unresolved and return via approved channel. |
+| 5–7 | VF-047 | Cross-review next queued batch or audit independent gold; Lead assigns substitute independent reviewer if unavailable. |
+| 8–10 | VF-052 | Dry-run metric and timing protocol on synthetic data; validate denominator/exclusions, use prepared script if desired. |
+| 11–14 | VF-052 | Verify frozen SHA/config, independent split and batch status; choose manageable pilot units. |
+| 15–17 | VF-057 | Run independent manual/assisted trial or audit completed paired batches when available, verify actual times and corrections. |
+| 18–21 | VF-057 | Summarize completed QC, NME, corrections/frame, time/sequence, missing coverage and limitations; mark unfinished explicitly. |
 
 ## Acceptance
-Independent gold, split leakage checks, WFLW interocular normalization, invalid/missing/excluded cases, PCR reviewed denominator and reverted edits, paired metrics, actual sample counts, no proxy claimed as official result.
+Independent gold or review, batch status and reviewer, correct NME normalizer, reviewed correction count and timer provenance, seed/reseed policy, exclusions and coverage, reproducible summary. No proxy as measured correction/time.
 
 ## Fallback
-If data inaccessible use synthetic metric tests; if model/UI late dry-run protocol and report actual pilot blocked. Small verified gold beats unreviewed large set. Continue within assigned task only; no cross-role edits.
+If unavailable, queue self-contained batches and hand off status; Lead arranges independent backup reviewer. Other four develop on dev without waiting. If tool late, validate gold/protocol and mark actual pilot blocked. No mandatory code. Stay within assigned scope; next VF task needs approval.
 
 ## Handoff
-Actual commands, tests, examples, limitations, version/SHA and next checkpoint in issue/PR. Explain input/output and demonstrate to a teammate. Use Lean/Guided in START_HERE. All roles can contribute independent authorized labels/review under Benchmark protocol; never tune on hidden gold.
+One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.

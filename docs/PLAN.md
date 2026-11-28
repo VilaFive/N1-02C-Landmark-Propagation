@@ -1,30 +1,34 @@
-# M28 — five parallel workstreams (21 relative days)
+# N1-02C — five workstreams (21 relative days)
 
-Five people, one repo, one writer per task branch. Independent algorithm choices; shared prediction contract and privacy constraints. Scope .github/scope.json. All five participate in authorized independent labeling/review as feasible; Benchmark coordinates splits/gold and no test leakage.
+Five members, two main engineering streams and three data/validation streams. Each owns a research question and labels/reviews authorized video. Do not force all five to code. Member numbers are confirmed role preferences; actual handles and active tasks need assignment. No personal background/availability details in Git beyond workload protocol.
 
 ## Assignment roster (Lead-owned)
-| Role | Confirmed GitHub handle | Active VF task | Branch / issue | Proposed first task |
-|---|---|---|---|---|
-| lead | PHai237 | — | — | VF-029 |
-| inference | unassigned | — | — | VF-027 |
-| mapping | unassigned | — | — | VF-028 |
-| extension | unassigned | — | — | VF-030 |
-| benchmark | unassigned | — | — | VF-031 |
+| Member | Role | Confirmed GitHub handle | Active VF task | Assigned branch / issue | Proposed first task |
+|---|---|---|---|---|---|
+| 1 | lead | PHai237 | — | — | VF-043 |
+| 2 | geometry | unassigned | — | — | VF-044 |
+| 3 | hardcases | unassigned | — | — | VF-045 |
+| 4 | tracking | unassigned | — | — | VF-046 |
+| 5 | benchmark | unassigned | — | — | VF-047 |
 
-Old task assignments superseded, no active implementation branch until explicit Lead assignment. Match handle case-insensitively; issue/roster conflict = read-only. Preference is not authorization; do not store student IDs. Identity CI and main protection still pending. Role cards: docs/roles/<role>.md.
+Canonical cards in docs/roles/<role>.md. No write permission until Lead confirms task/branch. Match handle case-insensitively, conflict means read-only. Branch format role/VF-NNN-short-title. No previous-topic assignment remains active. Do not request MSSV. Identity CI/main protection still pending; roster not a security boundary.
 
-| Role | Days 1–7 | Days 8–14 | Days 15–21 |
+| Member | Days 1–7 | Days 8–14 | Days 15–21 |
 |---|---|---|---|
-| inference | VF-027 native real-image baseline, detection/crop, score interface | VF-032 compare candidate/optional fine-tune and CPU runtime | VF-037 frozen model audit, reproducible release |
-| mapping | VF-028 verified native/target correspondence and fixtures | VF-033 transforms, ambiguous/missing, independent dev check | VF-038 target mapping audit / regression |
-| lead | VF-029 confidence score/event definition and integration contract | VF-034 calibration, thresholds, runtime/bridge and permission check | VF-039 integration, performance and release |
-| extension | VF-030 synthetic prelabel overlay/review | VF-035 review state, correction evidence, offline UI | VF-040 usability / regression with user tester |
-| benchmark | VF-031 license, split, gold and baseline protocol | VF-036 metrics incl reviewed PCR, dry run, frozen setup | VF-041 held-out audit and actual pilot/results |
+| 1 Lead | VF-043 local sequence UI, copy baseline integration, seed/review | VF-048 integrate tracker, correction/reseed/logging | VF-053 integrated regression, pilot, release |
+| 2 Geometry | VF-044 guideline, ID/visibility, independent dev labels | VF-049 geometry consistency cases, reviewed rule evidence | VF-054 audit frozen geometry, limitations |
+| 3 Hard cases | VF-045 taxonomy, locate and label difficult clips | VF-050 analyze first loss/recovery and dev failures | VF-055 frozen hard-case audit/report |
+| 4 Tracking | VF-046 LK flow and independent runner/tests | VF-051 drift/loss/recovery and dev comparison | VF-056 frozen algorithm audit/regression |
+| 5 Benchmark | VF-047 metric protocol and small independent QC batches | VF-052 check gold/metric/timing dry run | VF-057 independent pilot audit and aggregate results |
 
-Checkpoint day 7: independently runnable module/demo with real or explicitly synthetic evidence. Day 14: freeze model, mapping, confidence and pilot protocol; resolve shared contracts. Days 15–21: evaluate frozen version; no tuning on held-out results, critical changes require new independent validation. No fake metrics. Relative schedule, adjust to real availability; early finish allowed, new VF task needs human approval.
+## All members label/review
+1: ordinary motion/speech/expression, tool usability. 2: turn/bow/raise head and geometry; 3: glasses, occlusion, hand/object; 4: blur, rapid motion, lighting; 5: mixed held-out QC batches. Case focus is not exclusive. Labels are independent of tracker; no self-review as final gold. Tentative allocation for discussion: 5/8/6/5/3 short clips respectively, 10 manually labeled frames each as an initial planning scenario only. Start with one timed sample per person, agree actual length/stride/count with team. No artificial equal workload or quota. Test clips isolated by source sequence/subject if available. Benchmark pilot annotators cannot see corresponding gold. All real files outside Git in authorized storage.
 
-## Work without waiting
-Inference uses public authorized sample/crop, mapping uses synthetic native point fixtures, confidence uses synthetic raw score/error pairs then dev outputs, UI consumes typed mock predictions, benchmark develops evaluator/gold before model completion. Missing Online authorization: offline/local primary, no bypass. If external dependency blocks, complete independent checklist in current task; ask Lead for next task if all done/blocked.
+## Asynchronous work and handoff
+Member 5 receives small self-contained batches with clip ID, task type, expected artifact, review criteria and status. Other four can continue dev on independently reviewed dev clips, never wait for benchmark signoff to build; if member 5 unavailable, Lead arranges another independent reviewer and records who/when, no fabricated pass. Member 5 reviews queued batches when available. Actual final held-out/pilot claims require completed independent QC, not merely queued work. Member 2 and 3 may label and report without writing code; approved local labels and review sheets outside Git; only sanitized protocol, synthetic fixtures and non-sensitive aggregate evidence in owned paths. Use issues/PR for progress, no raw images/identities. Member 2 owns semantic/geometry rules, member 3 taxonomy/visibility failure analysis; shared dev clip IDs and cross-review, avoid duplicate labels unless planned for agreement.
 
-## Merge and review
-One role/VF-NNN-short-title branch from updated main, one writer/worktree. No direct main push/force push/auto merge. Read other code but do not edit it. Shared interface/deps only via Lead approved change. Small PRs: task, scoped files, actual test evidence, limitations, next checkpoint. Scope/layout + full CI + human review. Integration preview may combine unmerged branches for testing only; merge reviewed role PRs first. Keep handoffs in issue/PR, not scattered notes. No real data/weights in Git.
+## Gates
+Day ~7: each role independent deliverable; copy baseline/local fixtures and data protocol. Day ~14: freeze seed protocol, tracker/config, tool SHA, metric normalizer/tolerance, split and review instructions. Days 15–21: held-out audit, manual/assisted pilot when ready. No tuning on held-out, critical fix requires fresh independent validation. Actual sample counts, coverage, timing and blockers reported. Relative days, not daily attendance; new task needs Lead approval.
+
+## Git workflow
+One writer per task/worktree; read other modules, no cross-role edits without Lead approval. Own role path allowlist in .github/scope.json. Shared contracts/dependencies by Lead with affected owners. Targeted tests then applicable full CI, layout/scope and human review. Small PRs, no direct main, force push or auto-merge. Record task/checkpoint, actual evidence, known limits, next in issue/PR. Label-only tasks can hand off approved external files and non-sensitive aggregate notes without commits. No real video/labels in Git.

@@ -1,0 +1,29 @@
+# Member 4 — Tracking Algorithm & Recovery
+
+Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-046 → VF-051 → VF-056. Initial branch `tracking/VF-046-optical-flow` only after confirmed assignment. Scope: backend/app/tracking/, backend/tests/tracking/, research/tracking/. Check .github/scope.json.
+
+## Research question
+Làm sao hạn chế drift và xử lý mất dấu khi tracking landmark?
+
+## Labeling contribution
+Rapid motion, blur, lighting; label simple/medium clips to understand errors; member 2/3 cross-review. No real labels/images in Git. Benchmark coordinates independent QC; report actual time and case coverage.
+
+## 21-day checkpoints
+| Days | Task | Work and deliverable |
+|---|---|---|
+| 1–2 | VF-046 | Research LK optical flow and run synthetic motion fixture; agree image/point interface and dependencies with Lead. |
+| 3–4 | VF-046 | Implement pairwise tracking with original image pixels, status and correct semantic IDs. |
+| 5–7 | VF-046 | Test forward/backward consistency, out-of-bounds, no texture, loss and identity; report real baseline comparison on dev. |
+| 8–10 | VF-051 | Develop drift/loss detection, recovery or explicit stop/reseed; use case evidence from members 2/3. |
+| 11–14 | VF-051 | Compare configurations on same dev seeds/stride, report NME/coverage/runtime, freeze algorithm and config. |
+| 15–17 | VF-056 | Analyze frozen held-out aggregate failure categories from Benchmark; no tuning on hidden gold. |
+| 18–21 | VF-056 | Deliver tested independent runner, reproducible commands/config, CPU requirements and limitations. |
+
+## Acceptance
+Actual image-based tracking (not copy), status per point, missing/lost explicit, no guessed visibility, seed preserved, forward/back checks, recovery policy, test evidence and fair baseline comparison.
+
+## Fallback
+No approved OpenCV dependency/video: synthetic array/translation tests and interface, ask Lead before install. No gold: use known synthetic shifts and dev fixture; no claims about real accuracy. Stay within assigned scope; next VF task needs approval.
+
+## Handoff
+One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.

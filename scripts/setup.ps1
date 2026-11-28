@@ -1,14 +1,14 @@
 # Windows development setup; run from any directory. No system installs or agent tooling.
 [CmdletBinding()]
 param(
-    [ValidateSet('core','lead','inference','mapping','extension','benchmark','all')]
+    [ValidateSet('core','lead','geometry','hardcases','tracking','benchmark','all')]
     [string]$Role = 'core',
     [switch]$InstallOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$needBackend = $Role -in @('inference','extension','benchmark','all')
-$needFrontend = $Role -in @('extension','benchmark','all')
+$needBackend = $Role -in @('lead','tracking','benchmark','all')
+$needFrontend = $Role -in @('lead','all')
 
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
@@ -70,5 +70,5 @@ try {
         Invoke-Checked -Exe 'python' -Arguments @('scripts/check_scope.py','--layout')
     }
     if ($InstallOnly) { Write-Host 'Installation finished; tests were explicitly skipped.' }
-    else { Write-Host 'Setup and applicable baseline checks passed. Mock scaffold is not real inference or live CVAT integration.' }
+    else { Write-Host 'Setup and applicable baseline checks passed. Mock scaffold is not video tracking or live CVAT integration.' }
 } finally { Pop-Location }

@@ -1,49 +1,50 @@
-"""Offline WFLW paired NME and net change proxy, not a completed pilot."""
+"""Paired frame/face diagnostics, not measured pilot or actual correction events."""
 import argparse,json
 from pathlib import Path
 from statistics import mean
-from .metrics import Obj,nme,correction_proxy
-from .importers import parse_annotations
+from math import isfinite
+from .metrics import nme,correction_proxy
+from .importers import parse_annotations,identity
 
 def index(objects):
     out={}
     for o in objects:
-        key=(o.schema,o.image_id,o.object_id)
-        if key in out: raise ValueError(f"Duplicate object: {key}")
+        key=identity(o)
+        if key in out:raise ValueError(f"Duplicate identity: {key}")
         out[key]=o
     return out
 
-def evaluate_dataset(before:list[Obj],after:list[Obj],gold:list[Obj],tolerance_px:float):
-    from math import isfinite
-    if not isfinite(tolerance_px) or tolerance_px<0: raise ValueError("Invalid tolerance")
+def evaluate_dataset(before,after,gold,tolerance_px):
+    if not isfinite(tolerance_px) or tolerance_px<0:raise ValueError("Invalid tolerance")
     b,a,g=map(index,(before,after,gold))
-    if not g: raise ValueError("Gold dataset is empty")
-    if (b.keys()|a.keys())-g.keys(): raise ValueError("Predictions without matching gold")
+    if not g:raise ValueError("Gold dataset is empty")
+    if (b.keys()|a.keys())-g.keys():raise ValueError("Predictions without matching gold")
     rows=[]
     for key,ref in sorted(g.items()):
-        row={"schema":key[0],"image_id":key[1],"object_id":key[2]}
+        row={"sequence_id":ref.sequence_id,"frame_index":ref.frame_index,"object_id":ref.object_id}
         for name,source in (("before",b),("after",a)):
-            if key not in source:
-                row[name]={"status":"missing_object","nme":None,"coverage":0,"complete":False}
+            if key not in source:row[name]={"status":"missing_object","nme":None,"coverage":0,"complete":False}
             else:
-                try: row[name]={"status":"ok",**nme(source[key],ref)}
-                except ValueError as e: row[name]={"status":"invalid","error":str(e),"nme":None,"coverage":None,"complete":False}
-        row["correction_proxy"]=correction_proxy(b[key],a[key],tolerance_px) if key in b and key in a else None
+                try:row[name]={"status":"ok",**nme(source[key],ref)}
+                except ValueError as e:row[name]={"status":"invalid","error":str(e),"nme":None,"coverage":None,"complete":False}
+        row["correction_proxy"]=None
+        if key in b and key in a:
+            try:row["correction_proxy"]=correction_proxy(b[key],a[key],tolerance_px)
+            except ValueError:pass
         rows.append(row)
     paired=[r for r in rows if all(r[m]["complete"] and r[m]["nme"] is not None for m in ("before","after"))]
-    bm=mean(r["before"]["nme"] for r in paired) if paired else None
-    am=mean(r["after"]["nme"] for r in paired) if paired else None
-    changes=[r["correction_proxy"] for r in rows if r["correction_proxy"] is not None]
-    proposed=sum(c["proposed_points"] for c in changes)
-    changed=sum(c["net_changed_points"] for c in changes)
-    summary={"gold_objects":len(rows),"complete_pairs":len(paired),"excluded_pairs":len(rows)-len(paired),
-        "before_nme":bm,"after_nme":am,"delta_nme":am-bm if paired else None,
-        "before_incomplete":sum(not r["before"]["complete"] for r in rows),
-        "after_incomplete":sum(not r["after"]["complete"] for r in rows),
-        "proxy_pairs":len(changes),"proxy_excluded_objects":len(rows)-len(changes),
-        "proposed_points_in_proxy_pairs":proposed,"net_changed_points":changed,
-        "net_change_rate":changed/proposed if proposed else None,"tolerance_px":tolerance_px}
-    return {"schema_version":2,"note":"Paired complete NME; net coordinate change is a proxy, not reviewed point correction rate. Exclusions explicit; no causal claim.","summary":{"wflw98":summary},"objects":rows}
+    frame_groups={}
+    for r in rows:frame_groups.setdefault((r["sequence_id"],r["frame_index"]),[]).append(r)
+    complete_frames=[rs for rs in frame_groups.values() if all(r["correction_proxy"] is not None for r in rs)]
+    net_counts=[sum(r["correction_proxy"]["net_changed_points"] for r in rs) for rs in complete_frames]
+    summary={"gold_frame_faces":len(rows),"complete_pairs":len(paired),"excluded_pairs":len(rows)-len(paired),
+             "before_nme":mean(r["before"]["nme"] for r in paired) if paired else None,
+             "after_nme":mean(r["after"]["nme"] for r in paired) if paired else None,
+             "gold_frames":len(frame_groups),"proxy_complete_frames":len(complete_frames),
+             "proxy_excluded_frames":len(frame_groups)-len(complete_frames),
+             "net_changed_points_per_frame":mean(net_counts) if net_counts else None,
+             "actual_points_corrected_per_frame":None,"actual_time_per_sequence":None,"tolerance_px":tolerance_px}
+    return {"schema_version":3,"note":"NME paired complete frame-faces; net changes are diagnostic only, not reviewed corrections or time.","summary":summary,"objects":rows}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
