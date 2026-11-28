@@ -1,2 +1,2 @@
-# VF-046
-Synthetic translation, loss, forward/backward, recovery tests; real tests only with approved local data.
+# Optional Python research tests
+Synthetic or approved local tests; browser implementation tests in packages/qc-core/tests/tracking/.

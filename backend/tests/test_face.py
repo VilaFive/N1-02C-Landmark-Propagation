@@ -1,5 +1,4 @@
-from fastapi.testclient import TestClient
-from app.main import app
+from app.importers import parse_annotations
 from app.contracts import Obj,Point
 from app.metrics import nme,correction_proxy
 import pytest
@@ -21,8 +20,6 @@ def test_outside_and_changes():
     with pytest.raises(ValueError):Point(x=1,y=1,visibility="outside")
 def test_normalized_import():
     import json
-    c=TestClient(app)
     body=json.dumps([face().model_dump()])
-    assert c.post("/api/import",json={"format":"normalized","text":body}).status_code==200
-    assert c.post("/api/import",json={"format":"normalized","text":"bad"}).status_code==422
-    assert c.get("/api/health").json()["tracking"]=="unavailable"
+    assert len(parse_annotations("normalized",body))==1
+    with pytest.raises(ValueError):parse_annotations("normalized","bad")

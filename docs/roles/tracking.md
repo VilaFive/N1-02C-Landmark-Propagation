@@ -1,6 +1,6 @@
 # Member 4 — Tracking Algorithm & Recovery
 
-Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-046 → VF-051 → VF-056. Initial branch `tracking/VF-046-optical-flow` only after confirmed assignment. Scope: backend/app/tracking/, backend/tests/tracking/, research/tracking/. Check .github/scope.json.
+Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-046 → VF-051 → VF-056. Initial branch `tracking/VF-046-optical-flow` only after confirmed assignment. Scope: packages/qc-core/src/tracking/, packages/qc-core/tests/tracking/, backend/app/tracking/, backend/tests/tracking/, research/tracking/. Product browser implementation required; Python prototype optional. Check .github/scope.json.
 
 ## Research question
 Làm sao hạn chế drift và xử lý mất dấu khi tracking landmark?
@@ -11,16 +11,16 @@ Rapid motion, blur, lighting; label simple/medium clips to understand errors; me
 ## 21-day checkpoints
 | Days | Task | Work and deliverable |
 |---|---|---|
-| 1–2 | VF-046 | Research LK optical flow and run synthetic motion fixture; agree image/point interface and dependencies with Lead. |
-| 3–4 | VF-046 | Implement pairwise tracking with original image pixels, status and correct semantic IDs. |
+| 1–2 | VF-046 | Research LK optical flow and run synthetic motion fixture; read PairwiseTracker contract; verify LK browser API, CSP, license and dependencies with Lead. |
+| 3–4 | VF-046 | Implement browser-local pairwise tracking with original image pixels, status and correct semantic IDs. |
 | 5–7 | VF-046 | Test forward/backward consistency, out-of-bounds, no texture, loss and identity; report real baseline comparison on dev. |
 | 8–10 | VF-051 | Develop drift/loss detection, recovery or explicit stop/reseed; use case evidence from members 2/3. |
 | 11–14 | VF-051 | Compare configurations on same dev seeds/stride, report NME/coverage/runtime, freeze algorithm and config. |
 | 15–17 | VF-056 | Analyze frozen held-out aggregate failure categories from Benchmark; no tuning on hidden gold. |
-| 18–21 | VF-056 | Deliver tested independent runner, reproducible commands/config, CPU requirements and limitations. |
+| 18–21 | VF-056 | Deliver tested browser tracker module and reproducible runner/config, CPU/RAM, cancellation and limits; no server dependency. |
 
 ## Acceptance
-Actual image-based tracking (not copy), status per point, missing/lost explicit, no guessed visibility, seed preserved, forward/back checks, recovery policy, test evidence and fair baseline comparison.
+Actual browser-local image-based tracking (not copy), status per point, missing/lost explicit, no guessed visibility, seed preserved, forward/back checks, recovery policy, test evidence and fair baseline comparison.
 
 ## Fallback
 No approved OpenCV dependency/video: synthetic array/translation tests and interface, ask Lead before install. No gold: use known synthetic shifts and dev fixture; no claims about real accuracy. Stay within assigned scope; next VF task needs approval.

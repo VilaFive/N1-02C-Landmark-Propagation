@@ -6,7 +6,8 @@ Use only what your role needs; no mandatory installs. Check license and authoriz
 | tracking, lead | [OpenCV optical flow tutorial](https://docs.opencv.org/4.x/d4/dee/tutorial_optical_flow.html), [OpenCV](https://github.com/opencv/opencv) | Lucas–Kanade, forward/backward, frame motion; compare actual dev results |
 | tracking | [OpenCV video tracking API](https://docs.opencv.org/4.x/dc/d6b/group__video__track.html) | Status/error semantics, parameters |
 | geometry, hardcases | [CVAT docs](https://docs.cvat.ai/) | Skeleton, visibility; school guideline is authoritative, not public generic docs |
-| lead | [MDN video element](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/video), [React](https://react.dev/), [Konva](https://konvajs.org/) | Local video/frame review; exact frame identity needs validation |
+| lead | [Chrome extensions](https://developer.chrome.com/docs/extensions/) | MV3 packaging and authorized adapter |
+| tracking | [OpenCV.js optical flow](https://docs.opencv.org/4.x/db/d7f/tutorial_js_lucas_kanade.html), [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API) | Candidate browser-local runtime; verify API, CSP and license |
 | benchmark | [pytest](https://docs.pytest.org/), [Python time](https://docs.python.org/3/library/time.html) | Metric tests and timer |
 | all | [Agent Skills](https://github.com/agentskills/agentskills), [Superpowers](https://github.com/obra/superpowers) | Lean principles; optional tools in AGENT_TOOLING |
 References are not approved dependencies, permission, or verified performance.
