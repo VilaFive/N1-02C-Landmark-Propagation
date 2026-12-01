@@ -41,6 +41,16 @@ try{
  assert.equal(await p.locator('#vilafive-extension .tag').isVisible(),false);
  assert.equal((await p.locator('#vilafive-extension .ring').getAttribute('d'))||'','');
  pass('authorized job connects 7 skeletons/50 IDs; tracking disabled, no mock badge or duplicate native overlay');
+ const header=p.getByRole('button',{name:'Thu gọn VilaFive',exact:true}),headBox=await header.boundingBox();
+ await p.mouse.move(headBox.x+20,headBox.y+15);await p.mouse.down();await p.mouse.move(headBox.x-140,headBox.y+95,{steps:8});await p.mouse.up();
+ const moved=await header.boundingBox();assert(moved.x<headBox.x-100);assert.equal(await header.getAttribute('aria-expanded'),'true');
+ await header.click();await p.setViewportSize({width:900,height:700});await p.waitForTimeout(300);
+ const compact=await p.getByRole('button',{name:'Mở VilaFive',exact:true}).boundingBox();assert(compact.x>=0&&compact.x+compact.width<=900&&compact.y>=0&&compact.y+compact.height<=700);
+ await p.setViewportSize({width:1440,height:1000});await p.getByRole('button',{name:'Mở VilaFive',exact:true}).click();await p.waitForTimeout(300);
+ const idleMutations=await p.locator('#vilafive-extension').evaluate(root=>new Promise(resolve=>{
+  let count=0;const observer=new MutationObserver(m=>count+=m.length);observer.observe(root.firstElementChild.shadowRoot,{attributes:true,childList:true,subtree:true,characterData:true});
+  setTimeout(()=>{observer.disconnect();resolve(count);},750);
+ }));assert.equal(idleMutations,0);pass('V drags without toggling, collapses, stays within resized viewport and makes no idle DOM writes');
  const originalRevision=data.state.frame.key.revision;
  async function checkProjection(){
   const deadline=Date.now()+5000;let result;
