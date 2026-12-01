@@ -1,4 +1,5 @@
 import { CvatReadOnlyAdapter } from "./live.js";
+import { readViewport } from "./viewport.js";
 function readLabels(labels) {
     return labels.map(label => {
         const svg = label.structure?.svg;
@@ -21,24 +22,71 @@ function readSkeleton(s) {
  * This reads native unsaved edits through globalStateDidUpdate. It never invokes dispatch,
  * annotation mutation/save, private stores, cookies/tokens, or data exports.
  */
-export function installCvatPlugin(win, permission) {
+export function installCvatPlugin(win, permission, options = {}) {
     permission = structuredClone(permission);
     const adapter = new CvatReadOnlyAdapter(permission);
     let active = true;
     let registered = false;
     let version = "";
+    let canvas = null, canvasRoot = null, canvasJob = 0, viewportRaf = 0;
+    let resizeObserver = null;
+    const events = ["canvas.zoom", "canvas.moved", "canvas.fit", "canvas.setup"];
+    const refreshViewport = () => {
+        if (viewportRaf)
+            win.cancelAnimationFrame(viewportRaf);
+        viewportRaf = 0;
+        if (!active || !canvas)
+            return;
+        const current = /\/jobs\/(\d+)\/?$/.exec(win.location.pathname);
+        if (Number(current?.[1]) !== canvasJob) {
+            adapter.unavailable("Đang chuyển job");
+            bindCanvas(null, 0);
+            return;
+        }
+        adapter.setViewport(readViewport(canvas));
+    };
+    const scheduleViewport = () => { if (!viewportRaf && active)
+        viewportRaf = win.requestAnimationFrame(refreshViewport); };
+    const bindCanvas = (next, jobId) => {
+        if (next === canvas && jobId === canvasJob)
+            return;
+        if (viewportRaf)
+            win.cancelAnimationFrame(viewportRaf);
+        viewportRaf = 0;
+        events.forEach(e => canvasRoot?.removeEventListener(e, scheduleViewport));
+        resizeObserver?.disconnect();
+        resizeObserver = null;
+        win.removeEventListener("resize", scheduleViewport);
+        win.removeEventListener("scroll", scheduleViewport, true);
+        canvas = next;
+        canvasJob = jobId;
+        canvasRoot = next?.html() ?? null;
+        if (!canvasRoot)
+            return;
+        events.forEach(e => canvasRoot.addEventListener(e, scheduleViewport));
+        const Resize = win.ResizeObserver;
+        if (Resize) {
+            resizeObserver = new Resize(scheduleViewport);
+            resizeObserver.observe(canvasRoot);
+        }
+        win.addEventListener("resize", scheduleViewport);
+        win.addEventListener("scroll", scheduleViewport, true);
+    };
     const update = (state) => {
         if (!active)
             return;
         try {
+            options.onRoute?.(win.location.pathname);
             const route = /^\/tasks\/(\d+)\/jobs\/(\d+)\/?$/.exec(win.location.pathname);
             if (!route || !permission.jobs[Number(route[2])]) {
+                bindCanvas(null, 0);
                 adapter.unavailable("Job chưa được phép (gold không được đọc)");
                 return;
             }
             const a = state.annotation;
             const job = a.job.instance;
             if (!job || job.id !== Number(route[2]) || job.taskId !== Number(route[1])) {
+                bindCanvas(null, 0);
                 adapter.unavailable("Đang chuyển job");
                 return;
             }
@@ -51,8 +99,15 @@ export function installCvatPlugin(win, permission) {
                 deleted: Boolean(a.job.meta?.deletedFrames[frame.number]),
                 labels: readLabels(job.labels), skeletons: a.annotations.states.map(readSkeleton) };
             adapter.update(win.location.origin, snapshot);
+            bindCanvas(a.canvas?.instance ?? null, job.id);
+            // Measure after CVAT has committed layout, not in its state-dispatch callback.
+            if (canvas)
+                scheduleViewport();
+            else
+                adapter.setViewport(null);
         }
         catch {
+            bindCanvas(null, 0);
             adapter.unavailable("Giao diện CVAT không khớp phiên bản đã kiểm chứng");
         }
     };
@@ -68,6 +123,7 @@ export function installCvatPlugin(win, permission) {
     const dispose = () => {
         if (!active)
             return;
+        bindCanvas(null, 0);
         active = false;
         win.document.removeEventListener("plugins.ready", register);
         win.removeEventListener("pagehide", dispose);

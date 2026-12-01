@@ -23,6 +23,15 @@ export class CvatReadOnlyAdapter {
     constructor(permission) { this.permission = freeze(structuredClone(permission)); }
     getState() { return this.state; }
     getMetadata() { return this.metadata; }
+    setViewport(viewport) {
+        if (this.disposed || this.state.status !== "ready")
+            return;
+        if (viewport && (!Object.values(viewport).every(Number.isFinite) || Math.abs(viewport.a * viewport.d - viewport.b * viewport.c) < 1e-12))
+            viewport = null;
+        if (JSON.stringify(this.state.viewport) === JSON.stringify(viewport))
+            return;
+        this.publish({ ...this.state, viewport: viewport ? { ...viewport } : null }, this.metadata);
+    }
     subscribe(listener) {
         if (this.disposed)
             throw new Error("Adapter disposed");

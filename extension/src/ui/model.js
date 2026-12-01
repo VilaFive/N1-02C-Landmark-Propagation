@@ -10,8 +10,10 @@ export function sameViewport(a, b) {
 export function derive(adapter, mode, session, simulated, overlayCount) {
     const mock = mode === "mock" || simulated;
     let meta = "";
+    if (session?.jobId !== undefined)
+        meta = `Job ${session.jobId} · `;
     if (adapter.status === "ready")
-        meta = `Frame ${adapter.frame.key.frameIndex}`;
+        meta += `Frame ${session?.currentFrame ?? adapter.frame.key.frameIndex}`;
     if (session?.range)
         meta += `${meta ? " · " : ""}${session.range.first}–${session.range.last}`;
     const proposal = overlayCount > 0 ? `Đề xuất ${overlayCount} điểm · chưa duyệt` : "";
@@ -22,6 +24,8 @@ export function derive(adapter, mode, session, simulated, overlayCount) {
     }
     const reason = session.reason ?? "";
     switch (session.phase) {
+        case "blocked":
+            return { status: "Đã kết nối CVAT", meta, progress: null, mock, action: { id: "start", label: "Bắt đầu tracking", enabled: false }, why: reason || "Chưa có thuật toán tracking", note: proposal };
         case "detecting":
             return { status: "Đang nhận diện", meta, progress: null, mock, action: { id: "start", label: "Bắt đầu tracking", enabled: false }, why: "Đang nhận diện job", note: proposal };
         case "unsupported":

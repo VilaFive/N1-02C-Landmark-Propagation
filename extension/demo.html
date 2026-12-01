@@ -1,1 +1,10 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VilaFive N1-02C · Mock</title><style>body{font:14px system-ui;background:#222831;color:#eee;min-width:260px;padding:12px}h1{font-size:16px}p{margin:8px 0}</style></head><body><h1>VilaFive N1-02C · Mock</h1><p>Extension CVAT-first, fixture tổng hợp. Chưa có quyền đọc job và chưa tracking.</p><main id="qc-root"></main><script type="module" src="./src/demo.js"></script></body></html>
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><title>Quyền VilaFive local</title>
+<style>body{font:14px/1.5 system-ui;max-width:480px;min-width:300px;margin:20px;color:#1d222c}h1{font-size:18px}button,input{margin:8px 0}button{padding:6px 12px}#status{white-space:pre-wrap}</style>
+<h1>Quyền CVAT local</h1>
+<p>Chọn tệp cấp quyền do Lead chuẩn bị một lần. Quyền được giữ khi cập nhật extension; dữ liệu và nhãn không được lưu ở đây.</p>
+<label>Tệp cấp quyền <input id="grant" type="file" accept=".json,application/json"></label>
+<div><button id="save" type="button">Cấp quyền</button> <button id="revoke" type="button">Thu hồi quyền</button></div>
+<p id="status" role="status"></p>
+<script type="module" src="src/integration/permissions-page.js"></script>
+</html>
