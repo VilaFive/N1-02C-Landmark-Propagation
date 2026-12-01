@@ -21,4 +21,3 @@ VF-048 checkpoint 1 (sau review/merge và CI publish): icon V chạy trực ti�
 Cấp quyền một lần: bấm icon VilaFive trên thanh extension → chọn tệp quyền local do Lead chuẩn bị từ inventory được phép → Cấp quyền → refresh tab CVAT. Tệp chỉ có origin local, job/driver identity và mapping frame; không chứa credentials hay nhãn. Quyền lưu trong extension qua Git Pull/Reload, không cần build/script/server phụ mỗi lần cập nhật. Khi đổi quyền hoặc thu hồi, phiên đang mở dừng ngay; refresh tab để nạp quyền mới. Gold phải ở tài khoản/job riêng, ngoài allowlist. Không chia sẻ tệp local hay mở proxy ra mạng khi chưa được phép.
 
 Chỉ localhost/127.0.0.1:8080 được hỗ trợ; không CVAT Online, không auto-apply/save. Developer làm source trong worktree khác; npm build chỉ dành cho dev/CI.
-
