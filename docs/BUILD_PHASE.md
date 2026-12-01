@@ -7,7 +7,7 @@ Theo báo cáo kiểm tra local của Codex do Lead cung cấp: 3 archive Gaze t
 Sau đó Codex tạo 4 job local, tách tracker/gold. 2 seed và 8 gold vẫn chưa gán theo báo cáo cuối.
    
 ## Cập nhật tối 01/12
-Theo báo cáo local: VF-043 adapter đọc CVAT 2.83.0, 39/39 test + 9/9 browser check; 4 job tracking/gold, tracker 403 với gold; proxy loopback-only. VF-060 mock UI 28/28 test sau capability guard. PR24/25/26 đã merge, main 6dfa80d CI pass, extension-build 032cba6 publish khớp source. Manifest/runtime hiện vẫn popup mock; chưa có tracking, viewport/pixels/apply thật hoặc NME. Lead đã giao Claude VF-048 checkpoint 1 (INTEGRATION.md); Codex dừng để tránh xung đột. Gán nhãn ngày 02/12, phân 4 gold/người cho 2 và 3, người 4 thử thuật toán, 5 review độc lập. Dữ liệu qua Drive riêng nếu được phép, xem DATA_HANDOFF; chưa upload.
+Theo báo cáo local: VF-043 adapter đọc CVAT 2.83.0, 39/39 test + 9/9 browser check; 4 job tracking/gold, tracker 403 với gold; proxy loopback-only. VF-060 mock UI 28/28 test sau capability guard. PR24/25/26 đã merge, main 6dfa80d CI pass, extension-build 032cba6 publish khớp source. Manifest/runtime hiện vẫn popup mock; chưa có tracking, viewport/pixels/apply thật hoặc NME. Lead đã giao Codex VF-048 checkpoint 1 (INTEGRATION.md); Claude dừng để tránh xung đột. Gán nhãn ngày 02/12, phân 4 gold/người cho 2 và 3, người 4 thử thuật toán, 5 review độc lập. Dữ liệu qua Drive riêng nếu được phép, xem DATA_HANDOFF; chưa upload.
  
 ## Input / Output
 Input sản phẩm: chuỗi frame theo đúng thứ tự thời gian thuộc job CVAT được phép, frame đầu có landmark VF-50 do người gán/duyệt; taxonomy 7 skeleton/50 semantic ID, native label/element IDs, visibility, driver identity, frame index/timestamp/stride, original image dimensions và revision. Không suy ra ảnh rời của lab là video. 
@@ -21,7 +21,7 @@ Dữ liệu thật/label/ảnh/chứng cứ định danh không đưa lên Git h
 ## Chia việc trước báo cáo
 | Thành viên / task | Bắt đầu ngay | Bàn giao tối thứ 5 |
 |---|---|---|
-| 1 Lead VF-048 | Claude ghép adapter + UI, Lead gán 2 seed và kiểm thử bản build. Codex paused. | Prototype extension, demo đúng trạng thái mock/approved CVAT, 2 clip seed/gold, blockers. |
+| 1 Lead VF-048 | Codex ghép adapter + UI, Lead gán 2 seed và kiểm thử bản build. Claude paused. | Prototype extension, demo đúng trạng thái mock/approved CVAT, 2 clip seed/gold, blockers. |
 | 2 Geometry VF-044 | Xác minh VF50, gán 4 gold đã phân, cross-review với 3/1. | Gold đã review, rule/ambiguities và mapping evidence; không cần code. |
 | 3 Hardcases VF-045 | Dùng inventory đã có; 4 gold được phân, tìm thêm ca khó theo evidence sau; không tải thêm ngay. | Inventory local, source/permissions/frame order/condition, gold và failure examples; không cần code. |
 | 4 Tracking VF-046 | Bắt đầu synthetic fixture và thử copy + pyramidal LK; MediaPipe model-only comparator nếu runtime/permission sẵn; gán 1 clip. | Algorithm PoC với same seed/stride, prediction, status, latency, comparison trên dev; Python research runner được chấp nhận tại milestone, browser runtime vẫn là mục tiêu sản phẩm. |

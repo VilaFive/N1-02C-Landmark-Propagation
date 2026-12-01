@@ -1,6 +1,6 @@
 # VF-060 — giao diện VilaFive
 
-VF-060 mock đã merge PR24, 28/28 test báo cáo. VF-048 checkpoint 1 Claude ghép UI vào CVAT local theo INTEGRATION.md. Đây là yêu cầu giao diện của sản phẩm, không phải bằng chứng tính năng thật đã chạy. Mục tiêu duy nhất: annotator bớt thời gian căn từng điểm; review/sửa trực tiếp bằng CVAT. Không làm lại CVAT hay Vin-ER.
+VF-060 mock đã merge PR24, 28/28 test báo cáo. VF-048 checkpoint 1 Codex ghép UI vào CVAT local theo INTEGRATION.md. Đây là yêu cầu giao diện của sản phẩm, không phải bằng chứng tính năng thật đã chạy. Mục tiêu duy nhất: annotator bớt thời gian căn từng điểm; review/sửa trực tiếp bằng CVAT. Không làm lại CVAT hay Vin-ER.
 
 ## Giao diện
 - Khi thu gọn chỉ icon V nhỏ. Kéo thả, click mở/thu gọn; phân biệt drag và click. Giữ panel trong viewport khi resize, không che điều khiển quan trọng. Tối giản, một panel, không tab, không dashboard QC, không settings kỹ thuật, không đoạn hướng dẫn dài.
