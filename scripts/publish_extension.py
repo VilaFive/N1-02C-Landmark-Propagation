@@ -12,7 +12,7 @@ import uuid
 BRANCH = "extension-build"
 REPOSITORY = "VilaFive/N1-02C-Landmark-Propagation"
 SHA = re.compile(r"[0-9a-f]{40}")
-ROOT_FILES = {"manifest.json", "build-info.json", "extension/demo.html", "extension/permissions.html", "extension/bootstrap.js"}
+ROOT_FILES = {"manifest.json", "build-info.json", "extension/demo.html"}
 
 def git(*args, cwd=None):
     return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
@@ -49,9 +49,6 @@ def validate_package(package, source):
     if info.get("repository") != REPOSITORY or info.get("commit") != source:
         raise ValueError("Build identity does not match main source")
     references = []
-    options = manifest.get("options_ui", {}).get("page")
-    if options:
-        references.append(options)
     popup = manifest.get("action", {}).get("default_popup")
     if popup:
         references.append(popup)

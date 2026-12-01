@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {parsePermission,noPermission} from '../../../dist/extension/src/integration/permission.js';
@@ -54,8 +54,8 @@ test('distribution manifest injects into localhost only; storage survives update
  const m=JSON.parse(await readFile('dist/manifest.json','utf8'));
  assert.deepEqual(m.permissions,['storage']);assert.equal(m.host_permissions,undefined);
  for(const item of [...m.content_scripts,...m.web_accessible_resources])assert.deepEqual(item.matches,['http://localhost:8080/*','http://127.0.0.1:8080/*']);
- assert.deepEqual(m.content_scripts[0].js,['extension/bootstrap.js']);
- assert.equal(m.action.default_popup,'extension/permissions.html');
- for(const file of ['extension/bootstrap.js','extension/permissions.html','extension/src/integration/entry.js'])assert((await readFile('dist/'+file)).length>0);
- const loader=await readFile('dist/extension/bootstrap.js','utf8');assert(!/\.storage\.local\.(set|clear|remove)/.test(loader));
+ assert.deepEqual(m.content_scripts[0].js,['extension/src/integration/bootstrap.js']);
+ assert.equal(m.action.default_popup,'extension/demo.html');
+ for(const file of ['extension/src/integration/bootstrap.js','extension/demo.html','extension/src/integration/entry.js'])assert((await readFile('dist/'+file)).length>0);
+ const loader=await readFile('dist/extension/src/integration/bootstrap.js','utf8');assert(!/\.storage\.local\.(set|clear|remove)/.test(loader));
 });

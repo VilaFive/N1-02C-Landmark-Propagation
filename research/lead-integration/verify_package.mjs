@@ -29,7 +29,7 @@ try{
  assert.equal(await p.getByRole('button',{name:'Bắt đầu tracking',exact:true}).isDisabled(),true);
  pass('packaged MV3 shows V inside CVAT; no grant fails closed with disabled action');
  const entry=await p.locator('#vilafive-extension').getAttribute('data-vf-entry'),extensionId=new URL(entry).host;
- const options=await context.newPage();await options.goto(`chrome-extension://${extensionId}/extension/permissions.html`);
+ const options=await context.newPage();await options.goto(`chrome-extension://${extensionId}/extension/demo.html`);
  await options.locator('#grant').setInputFiles({name:'online.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...grant,origin:'https://app.cvat.ai'}))});
  await options.locator('#save').click();await options.getByRole('status').filter({hasText:'Tệp không hợp lệ'}).waitFor();
  pass('permission UI rejects CVAT Online');
@@ -96,9 +96,9 @@ try{
  const extensions=await context.newPage();await extensions.goto('chrome://extensions');
  const devMode=extensions.locator('#devMode');if(!await devMode.evaluate(el=>el.checked))await devMode.click();
  await extensions.locator(`extensions-item[id="${extensionId}"]`).locator('#dev-reload-button').click();
- const reloadOptions=await context.newPage();await reloadOptions.goto(`chrome-extension://${extensionId}/extension/permissions.html`);await reloadOptions.getByRole('status').filter({hasText:grant.origin}).waitFor();await p.reload();await ready();
+ const reloadOptions=await context.newPage();await reloadOptions.goto(`chrome-extension://${extensionId}/extension/demo.html`);await reloadOptions.getByRole('status').filter({hasText:grant.origin}).waitFor();await p.reload();await ready();
  pass('extension Reload plus CVAT refresh preserves the one-time job grant');
- const options2=await context.newPage();await options2.goto(`chrome-extension://${extensionId}/extension/permissions.html`);await options2.locator('#revoke').click();
+ const options2=await context.newPage();await options2.goto(`chrome-extension://${extensionId}/extension/demo.html`);await options2.locator('#revoke').click();
  await p.locator('#vilafive-extension').waitFor({state:'detached'});await p.reload();await p.locator('#vilafive-extension').waitFor({state:'attached'});assert.equal((await snapshot()).state.status,'unavailable');
  pass('revocation disposes running UI/adapter and refreshed tab remains fail closed');
  assert.deepEqual(pageErrors,[]);pass('no browser JavaScript errors');

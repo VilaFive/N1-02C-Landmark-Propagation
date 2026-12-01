@@ -1,6 +1,6 @@
 # Member 1 — CVAT Tracking Pipeline & Extension
 
-Read PRODUCT_SPEC.md and VF50_GUIDELINE.md. VF-043 automatic job detection/adapter / VF-060 minimal V UI in parallel (Codex and Claude separate exclusive scopes in PLAN); VF-048 integration; VF-053 release. Shared files only through separate Lead task. VF-043 and VF-060 approved by Lead for kickoff 01/12. Other tasks need separate approval. Read UI_SPEC.md for UI lane; no shared changes.
+Read PRODUCT_SPEC.md and VF50_GUIDELINE.md. VF-043 automatic job detection/adapter / VF-060 minimal V UI in parallel (Codex and Claude separate exclusive scopes in PLAN); VF-048 integration; VF-053 release. Shared files only through separate Lead task. VF-043/060/063 completed and merged. Lead assigns Codex VF-048 checkpoint 1, branch lead/VF-048-integration; read INTEGRATION.md, UI_SPEC.md. Approved shared integration surfaces only, no tracker algorithm. Claude paused/read-only review.
 Research: reduce manual landmark work inside CVAT without extra job transfer or quality loss.
 Label: ordinary motion, speech/expression; manually label authorized dev batch natively, independently cross-review.
 
@@ -14,8 +14,8 @@ Label: ordinary motion, speech/expression; manually label authorized dev batch n
 | 15–17 | VF-053 | Integrated regression and approved manual/assisted pilot. |
 | 18–21 | VF-053 | Fix verified release defects, package extension, actual performance and limits. |
 
-Acceptance: authorized adapter, identity, viewport, no stale/fake points, compact V, native CVAT edits/undo/save, no transfer/server, actual evidence. Read-only fallback if write denied; local/synthetic CVAT only if read denied, never claim Online support. No separate editor. Benchmark busy: independent dev fixtures, approved backup review. Separate VF-063 compiled Git Pull distribution task proposed; do not add to adapter/UI scope. One writer/worktree; actual tests/blocker/next in PR.
+Acceptance: authorized adapter, identity, viewport, no stale/fake points, compact V, native CVAT edits/undo/save, no transfer/server, actual evidence. Read-only fallback if write denied; local/synthetic CVAT only if read denied, never claim Online support. No separate editor. Benchmark busy: independent dev fixtures, approved backup review. VF-063 Git Pull distribution complete; preserve publisher allowlist and workflow. One writer/worktree; actual tests/blocker/next in PR.
 
 
 ## Immediate Build Phase 03/12
-Read BUILD_PHASE.md and DATA_PROTOCOL.md. Parallel adapter/UI lanes, synthetic/approved local fixture first; S01/S02 approved dev, target 2 seed + 8 independently reviewed gold frames, actual prototype/blockers by Thursday. VF-063 separate nonblocking. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.
+Read BUILD_PHASE.md and DATA_PROTOCOL.md. VF-048 integrate adapter/UI now on approved local/synthetic; S01/S02 approved dev, target 2 seed + 8 independently reviewed gold frames, actual prototype/blockers by Thursday. Distribution ready; runtime tracking not ready. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.

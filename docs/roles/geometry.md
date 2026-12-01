@@ -31,4 +31,4 @@ Missing job-specific clarification: only verified subset or mark unknown and ask
 One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.
 
 ## Immediate Build Phase 03/12
-Read BUILD_PHASE.md and DATA_PROTOCOL.md. Target 3 clips, verify VF50 semantics and job taxonomy, cross-reviewed seed/gold; coordinate with member 3. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.
+Read BUILD_PHASE.md, DATA_PROTOCOL.md and DATA_HANDOFF.md. First batch 02/12: four independently annotated target frames (2 S01 + 2 S02) from M2 Drive folder if authorized, no tracker suggestion. Verify shared taxonomy/mapping, return annotations in own output folder and cross-review member 3. Do not wait for extension; native CVAT local or authorized shared environment. Actual counts/limits, no mandatory quota. Follow assigned branch/scope; handle/task still needs Lead confirmation.

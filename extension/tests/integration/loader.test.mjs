@@ -1,8 +1,8 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
-const loader=await readFile('extension/bootstrap.js','utf8');
+const loader=await readFile('extension/src/integration/bootstrap.js','utf8');
 function setup(){
  let resolve,change;const scripts=[],events=[];
  const document={head:{append:s=>scripts.push(s)},createElement:()=>({dataset:{},remove(){}}),dispatchEvent:e=>events.push(e)};

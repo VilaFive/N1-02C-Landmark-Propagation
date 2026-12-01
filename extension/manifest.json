@@ -5,9 +5,9 @@
   "description": "Read-only annotation assistant for approved CVAT local 2.83.0 jobs.",
   "permissions": ["storage"],
   "action": {
-    "default_popup": "extension/permissions.html"
+    "default_popup": "extension/demo.html"
   },
-  "options_ui": {"page": "extension/permissions.html", "open_in_tab": true},
-  "content_scripts": [{"matches": ["http://localhost:8080/*", "http://127.0.0.1:8080/*"], "js": ["extension/bootstrap.js"], "run_at": "document_idle"}],
+  "options_ui": {"page": "extension/demo.html", "open_in_tab": true},
+  "content_scripts": [{"matches": ["http://localhost:8080/*", "http://127.0.0.1:8080/*"], "js": ["extension/src/integration/bootstrap.js"], "run_at": "document_idle"}],
   "web_accessible_resources": [{"resources": ["extension/src/adapter/*.js", "extension/src/ui/*.js", "extension/src/integration/entry.js", "extension/src/integration/session.js", "extension/src/integration/permission.js"], "matches": ["http://localhost:8080/*", "http://127.0.0.1:8080/*"]}]
 }

@@ -29,6 +29,12 @@ class LayoutTests(unittest.TestCase):
                  "research/geometry/raw.zip", "docs/Thumbs.db"]
         self.assertEqual(len(layout_violations([("100644", p) for p in paths])), len(paths))
 
+    def test_data_and_media_rejected_anywhere(self):
+        paths = ["data/a.json", "research/geometry/data/annotation.json", "docs/sample.JPG",
+                 "extension/src/ui/driver.mp4", "benchmark/hardcases/frame.png",
+                 "docs/original.pdf", "research/tracking/frames.MOV"]
+        self.assertEqual(len(layout_violations([("100644", p) for p in paths])), len(paths))
+
     def test_gitlink_and_null_paths(self):
         entries = parse_entries(b"160000 commit deadbeef\tresearch/geometry/vendor\0"
                                 b"100644 blob deadbeef\tdocs/with space.md\0")
@@ -56,4 +62,5 @@ class LeadLaneTests(unittest.TestCase):
         self.assertTrue(violations("lead/VF-043-cvat-adapter",["extension/src/ui/index.ts"],policy))
         self.assertFalse(violations("lead/VF-060-overlay-ui",["extension/src/ui/index.ts"],policy))
         self.assertTrue(violations("lead/VF-060-overlay-ui",["extension/src/adapter/cvat.ts","extension/manifest.json","packages/qc-core/src/contracts/types.ts"],policy))
-        self.assertFalse(violations("lead/VF-048-integration",["extension/manifest.json"],policy))
+        self.assertFalse(violations("lead/VF-048-integration",["extension/manifest.json","extension/src/entry.ts","packages/qc-core/src/contracts/types.ts","scripts/build_extension.mjs"],policy))
+        self.assertEqual(len(violations("lead/VF-048-integration",["packages/qc-core/src/tracking/lk.ts","backend/app/tracking/flow.py",".github/workflows/ci.yml","scripts/publish_extension.py","package.json","research/hardcases/sample.md"],policy)),6)
