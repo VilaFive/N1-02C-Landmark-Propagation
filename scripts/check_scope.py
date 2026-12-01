@@ -12,6 +12,11 @@ def allowed(path, patterns):
 LEAD_LANES = {
     "VF-043": ("extension/src/adapter/", "extension/tests/adapter.test.mjs", "extension/tests/adapter/", "research/lead-adapter/"),
     "VF-060": ("extension/src/ui/", "extension/tests/ui/", "research/lead-ui/"),
+    "VF-048": ("extension/src/", "extension/tests/", "extension/manifest.json",
+               "extension/demo.html", "scripts/build_extension.mjs",
+               "packages/qc-core/src/contracts/", "packages/qc-core/tests/contracts.test.mjs",
+               "research/lead-integration/", "docs/INTEGRATION.md", "docs/CONTRACTS.md",
+               "docs/INSTALL_EXTENSION.md"),
 }
 
 def violations(branch, paths, policy):
@@ -40,7 +45,7 @@ ROOT_DIRS = frozenset({
 LOCAL_DIRS = frozenset({
     ".git", ".local", ".cache", ".venv", "venv", "node_modules", "__pycache__",
     ".pytest_cache", ".ruff_cache", ".mypy_cache", "dist", "build", "coverage",
-    "graphify-out", ".graphify_cache", "datasets", "checkpoints", "private",
+    "graphify-out", ".graphify_cache", "data", "datasets", "checkpoints", "private",
     "worktrees", "results", ".claude", ".codex", ".gemini", ".cursor", ".agents",
     ".agent", ".vscode", ".idea",
 })
@@ -54,6 +59,8 @@ AGENT_ENTRYPOINTS = frozenset({
 })
 ARTIFACT_SUFFIXES = (
     ".zip", ".7z", ".rar", ".tar", ".gz", ".pt", ".pth", ".onnx", ".safetensors",
+    ".mp4", ".avi", ".mov", ".mkv", ".webm", ".mpeg", ".mpg", ".m4v",
+    ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp", ".gif", ".pdf", ".docx",
     ".db", ".sqlite", ".sqlite3", ".log", ".bak", ".orig", ".rej", ".tmp", ".pyc", "~",
 )
 
@@ -77,7 +84,7 @@ def layout_violations(entries):
         elif (name == ".env" or name.startswith(".env.")) and name != ".env.example":
             reason = "environment/secret file"
         elif name in {"graph.json", ".graphify_learning.json", ".ds_store", "thumbs.db"} or name.endswith(ARTIFACT_SUFFIXES):
-            reason = "generated artifact, archive, model, log or backup"
+            reason = "generated artifact, media, document, archive, model, log or backup"
         if reason:
             errors.append(f"Layout: {path!r}: {reason}")
     return errors

@@ -1,6 +1,6 @@
 # Agent tooling — optional, local-first
 
-Goal: less repeated context and less terminal noise, without adding runtime dependencies or mandatory setup. Do not install tools just because this file exists. Ask the human before any install or configuration; do not enable hooks, cloud indexing, MCP, telemetry or provider proxies automatically. Keep tool-specific config outside Git. Tools may be used only on permitted code/data. No school annotation, guideline originals, screenshots, credentials, private repo content or identifiers in external services. Normal approved coding-agent use is separate from third-party indexing.
+Goal: less repeated context and less terminal noise, without adding runtime dependencies or mandatory setup. Do not install tools just because this file exists. Ask the human before any install or configuration; do not enable hooks, cloud indexing, MCP, telemetry or provider proxies automatically. Keep tool-specific config outside Git. Tools may be used only on permitted code/data. No school/DMD annotation, guideline originals, screenshots, credentials, private repo content or identifiers in third-party tooling/indexing. Restricted Drive data handoff is separate and only if permitted per DATA_HANDOFF. Normal approved coding-agent use is separate from third-party indexing.
 
 ## Default: no installation
 - `git ls-files` (or `git ls-files <owned path>`), `git grep -n "symbol" -- <path>`, `git diff --stat`, then targeted diffs/reads; use rg/symbol tools if already available.
