@@ -29,3 +29,6 @@ No approved OpenCV dependency/video: synthetic array/translation tests and inter
 
 ## Handoff
 One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.
+
+## Immediate Build Phase 03/12
+Read BUILD_PHASE.md and DATA_PROTOCOL.md. Start copy and LK on synthetic/first approved clip immediately; model-only MediaPipe if feasible; target 1 clip labeling; Python research PoC okay at milestone, browser product still required. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.

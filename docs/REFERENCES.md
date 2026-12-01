@@ -13,3 +13,5 @@ Use only what your role needs; no mandatory installs. Check license and authoriz
 References are not approved dependencies, permission, or verified performance.
 
 Reference audit: Quang's public repository https://github.com/ThanhQuangPK03714/Tool_Cua_Quang_2A202603083 — see TRACKING_RESEARCH.md; no code/weight reuse until permission/license verified. School VF-50 V1 source supplied by Lead; technical summary VF50_GUIDELINE.md, original kept in authorized storage, not Git.
+
+DMD current download portals verified from official site 01/12/2026: see DATA_PROTOCOL.md (Gaze & Hands, Drowsiness, Distraction). Portal JS required; direct file listing/download not verified. 2026 RGB-only revision and terms in official README.
