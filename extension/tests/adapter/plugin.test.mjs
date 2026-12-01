@@ -46,3 +46,20 @@ test('unsupported version fails closed',async()=>{
 test('native plugin destructor stops callbacks and pagehide disposes',async()=>{
  const p=port(),live=installCvatPlugin(p.win,permission);await live.ready;p.win.dispatchEvent(new Event('pagehide'));p.callback.globalStateDidUpdate(state());assert.equal(live.adapter.getState().status,'unavailable');p.callback.destructor();
 });
+test('canvas viewport events coalesce, keep revision stable and detach on job switch/dispose',async()=>{
+ const p=port(),queue=new Map();let nextId=0,disconnected=0,matrix={a:1,b:0,c:0,d:1,e:0,f:0};
+ p.win.requestAnimationFrame=fn=>{queue.set(++nextId,fn);return nextId;};p.win.cancelAnimationFrame=id=>queue.delete(id);
+ p.win.ResizeObserver=class{observe(){}disconnect(){disconnected++;}};
+ const root=new EventTarget(),listeners=new Map();const add=root.addEventListener.bind(root),remove=root.removeEventListener.bind(root);
+ root.addEventListener=(type,fn)=>{if(!listeners.has(type))listeners.set(type,new Set());listeners.get(type).add(fn);add(type,fn);};
+ root.removeEventListener=(type,fn)=>{listeners.get(type)?.delete(fn);remove(type,fn);};
+ root.querySelector=()=>({getScreenCTM:()=>matrix});const canvas={html:()=>root,geometry:{offset:10}};
+ const live=installCvatPlugin(p.win,permission);await live.ready;const s=state();s.annotation.canvas={instance:canvas};p.callback.globalStateDidUpdate(s);
+ const revision=live.adapter.getState().frame.key.revision;
+ for(const [id,fn] of [...queue]){queue.delete(id);fn();}assert.equal(live.adapter.getState().viewport.e,10);
+ matrix={a:2,b:0,c:0,d:2,e:50,f:40};for(let i=0;i<3;i++)root.dispatchEvent(new Event('canvas.zoom'));assert.equal(queue.size,1);
+ for(const [id,fn] of [...queue]){queue.delete(id);fn();}assert.equal(live.adapter.getState().viewport.e,70);assert.equal(live.adapter.getState().frame.key.revision,revision);
+ root.dispatchEvent(new Event('canvas.moved'));assert.equal(queue.size,1);p.win.location.pathname='/tasks/9/jobs/99';p.callback.globalStateDidUpdate({});
+ assert.equal(queue.size,0);assert([...listeners.values()].every(s=>s.size===0));assert.equal(disconnected,1);
+ p.win.location.pathname='/tasks/2/jobs/1';p.callback.globalStateDidUpdate(s);root.dispatchEvent(new Event('canvas.zoom'));live.dispose();assert.equal(queue.size,0);assert([...listeners.values()].every(s=>s.size===0));assert.equal(disconnected,2);
+});
