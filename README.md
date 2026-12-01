@@ -8,6 +8,9 @@ VinUni AI in Action · Trung bình · Giảm thao tác tay. Đặt landmark ở 
 ## Nguồn chung cho agent
 [Đề bài & product spec](docs/PRODUCT_SPEC.md) · [VF-50 guideline](docs/VF50_GUIDELINE.md) · [Tracking research](docs/TRACKING_RESEARCH.md). Đọc trước khi sửa. Product là hỗ trợ gán nhãn, không phải QC dashboard; target 10× chỉ là ví dụ cần đo.
 
+## Build Phase — tối thứ Năm 03/12/2026
+[Việc cần làm ngay](docs/BUILD_PHASE.md) · [Link tải DMD và cách chuẩn bị dữ liệu](docs/DATA_PROTOCOL.md). Mục tiêu 10 clip ngắn, bắt đầu 1–2, 1 seed + 4 gold/clip, chạy thuật toán và extension song song. Không cần 200 video hay train model.
+
 ## Thành viên dùng tool (không cần code)
 Hướng cập nhật Git Pull branch compiled đã được chốt nhưng VF-063 chưa triển khai; hiện fallback: tải artifact đã build từ [GitHub Actions — QC checks](https://github.com/VilaFive/N1-02C-Landmark-Propagation/actions/workflows/ci.yml), run main thành công. Giải nén/cài bằng script vào thư mục cố định, Load unpacked một lần; cập nhật ZIP rồi Reload và refresh CVAT. [Hướng dẫn đầy đủ](docs/INSTALL_EXTENSION.md). Chưa có live CVAT; bản hiện tại mock.
 

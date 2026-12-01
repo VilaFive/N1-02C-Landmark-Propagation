@@ -29,3 +29,6 @@ Missing job-specific clarification: only verified subset or mark unknown and ask
 
 ## Handoff
 One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.
+
+## Immediate Build Phase 03/12
+Read BUILD_PHASE.md and DATA_PROTOCOL.md. Target 3 clips, verify VF50 semantics and job taxonomy, cross-reviewed seed/gold; coordinate with member 3. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.

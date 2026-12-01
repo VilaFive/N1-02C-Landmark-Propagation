@@ -29,3 +29,6 @@ No tracker: classify/label authorized clips, build failure checklist and reviewe
 
 ## Handoff
 One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.
+
+## Immediate Build Phase 03/12
+Read BUILD_PHASE.md and DATA_PROTOCOL.md. First priority acquire DMD through official links in DATA_PROTOCOL, dispatch 1–2 clips ASAP to tracking, inventory 10 if feasible, target 3 difficult clips annotated. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.

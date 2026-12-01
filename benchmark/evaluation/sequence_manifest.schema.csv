@@ -1,0 +1,1 @@
+sequence_id,source_portal,source_file_ref,subject_session_key,camera,modality,width,height,fps,start_frame,end_frame,start_time_s,end_time_s,stride,frame_count,seed_frame,gold_frames,conditions,split,annotator,reviewer,review_status,permission_note

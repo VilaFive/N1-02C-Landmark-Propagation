@@ -2,6 +2,9 @@
 
 Read PRODUCT_SPEC, VF50_GUIDELINE and TRACKING_RESEARCH as applicable; five members, two main engineering streams and three data/validation streams. Each owns a research question and labels/reviews authorized video. Do not force all five to code. Member numbers are confirmed role preferences; actual handles and active tasks need assignment. No personal background/availability details in Git beyond workload protocol.
 
+## Immediate milestone — evening 03/12/2026
+Follow BUILD_PHASE.md and DATA_PROTOCOL.md for first tasks and 10-clip target (start 1–2, 1 seed + 4 gold per clip). 2/3/3/1/1 clip allocation supersedes older example for this milestone only. Member 3 owns acquisition and dispatch; member 2 gold/taxonomy, member 4 copy/LK/model comparison, Lead adapter/UI, member 5 flexible QC. No mandatory 200-video dataset, no waiting for full data. Pilot separate from sampled NME. Report actual results/blocked metrics; no claim of live integration from mock. Existing 21-day plan continues after milestone. No role assignment activated by this doc.
+ 
 ## Assignment roster (Lead-owned)
 | Member | Role | Confirmed GitHub handle | Active VF task | Assigned branch / issue | Proposed first task |
 |---|---|---|---|---|---|
