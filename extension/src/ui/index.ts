@@ -79,10 +79,13 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  };
  const drawOverlay=(s:AdapterState)=>{
   if(s.status!=="ready"||!s.viewport){clearOverlay();return;}
-  if(s.frame===drawnFrame&&sameViewport(s.viewport,drawnVp))return; // duplicate update
-  const {d,count}=overlayPath(s.frame,s.viewport);
+  // Native annotations belong to CVAT; they are not tracker proposals.
+  const overlay=s.proposals??(s.frame.source==="mock"?s.frame:null);
+  if(!overlay||!sameKey(overlay.key,s.frame.key)){clearOverlay();return;}
+  if(overlay===drawnFrame&&sameViewport(s.viewport,drawnVp))return;
+  const {d,count}=overlayPath(overlay,s.viewport);
   halo.setAttribute("d",d);ring.setAttribute("d",d);
-  drawnKey=s.frame.key;drawnFrame=s.frame;drawnVp=s.viewport;overlayCount=count;
+  drawnKey=s.frame.key;drawnFrame=overlay;drawnVp=s.viewport;overlayCount=count;
  };
  const renderView=(s:AdapterState)=>{
   vm=derive(s,adapter.mode,controls?sessionOf(controls):null,controls?.simulated===true,overlayCount);

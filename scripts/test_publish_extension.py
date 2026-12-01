@@ -31,6 +31,8 @@ class DistributionTests(unittest.TestCase):
             (package / "extension" / "src").mkdir(parents=True)
             (package / "manifest.json").write_text(json.dumps({"manifest_version":3,"name":"VilaFive N1-02C Test","action":{"default_popup":"extension/demo.html"}}), encoding="utf-8")
             (package / "extension" / "demo.html").write_text("synthetic", encoding="utf-8")
+            (package / "extension" / "permissions.html").write_text("synthetic", encoding="utf-8")
+            (package / "extension" / "bootstrap.js").write_text("// test", encoding="utf-8")
             (package / "extension" / "src" / "demo.js").write_text("// test", encoding="utf-8")
             old = package / "extension" / "src" / "old.js"
             old.write_text("// stale file", encoding="utf-8")

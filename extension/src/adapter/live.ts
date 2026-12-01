@@ -1,4 +1,4 @@
-import type {AdapterState, ReadOnlyAdapter} from "./types.js";
+import type {AdapterState, ReadOnlyAdapter,Viewport} from "./types.js";
 import type {Face, Landmark} from "../../../packages/qc-core/src/contracts/types.js";
 import {validateTaxonomy, type LabelInfo, type SkeletonBinding} from "./vf50.js";
 
@@ -58,6 +58,12 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
   constructor(permission: LivePermission) {this.permission=freeze(structuredClone(permission));}
   getState(): AdapterState {return this.state;}
   getMetadata(): LiveMetadata|null {return this.metadata;}
+  setViewport(viewport:Viewport|null):void {
+    if(this.disposed||this.state.status!=="ready")return;
+    if(viewport&&(!Object.values(viewport).every(Number.isFinite)||Math.abs(viewport.a*viewport.d-viewport.b*viewport.c)<1e-12))viewport=null;
+    if(JSON.stringify(this.state.viewport)===JSON.stringify(viewport))return;
+    this.publish({...this.state,viewport:viewport?{...viewport}:null},this.metadata);
+  }
   subscribe(listener: (state: AdapterState) => void): () => void {
     if (this.disposed) throw new Error("Adapter disposed");
     this.listeners.add(listener); return () => {this.listeners.delete(listener);};
