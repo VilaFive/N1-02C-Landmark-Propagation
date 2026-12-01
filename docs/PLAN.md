@@ -3,12 +3,12 @@
 Read PRODUCT_SPEC, VF50_GUIDELINE and TRACKING_RESEARCH as applicable; five members, two main engineering streams and three data/validation streams. Each owns a research question and labels/reviews authorized video. Do not force all five to code. Member numbers are confirmed role preferences; actual handles and active tasks need assignment. No personal background/availability details in Git beyond workload protocol.
 
 ## Immediate milestone — evening 03/12/2026
-Follow BUILD_PHASE.md and DATA_PROTOCOL.md for first tasks and 10-clip target (start 1–2, 1 seed + 4 gold per clip). 2/3/3/1/1 clip allocation supersedes older example for this milestone only. Member 3 owns acquisition and dispatch; member 2 gold/taxonomy, member 4 copy/LK/model comparison, Lead adapter/UI, member 5 flexible QC. No mandatory 200-video dataset, no waiting for full data. Pilot separate from sampled NME. Report actual results/blocked metrics; no claim of live integration from mock. Existing 21-day plan continues after milestone. No role assignment activated by this doc.
+Follow BUILD_PHASE.md and DATA_PROTOCOL.md for first tasks and 10-clip target (start 1–2, 1 seed + 4 gold per clip). 2/3/3/1/1 clip allocation supersedes older example for this milestone only. Member 3 owns acquisition and dispatch; member 2 gold/taxonomy, member 4 copy/LK/model comparison, Lead adapter/UI, member 5 flexible QC. No mandatory 200-video dataset, no waiting for full data. Pilot separate from sampled NME. Report actual results/blocked metrics; no claim of live integration from mock. Existing 21-day plan continues after milestone. Lead has approved initial VF-043 and VF-060 lanes (01/12); other roles still require confirmed handle/assignment. S01/S02 selected dev; start from existing data, no further downloads now.
  
 ## Assignment roster (Lead-owned)
 | Member | Role | Confirmed GitHub handle | Active VF task | Assigned branch / issue | Proposed first task |
 |---|---|---|---|---|---|
-| 1 | lead | PHai237 | — | — | VF-043 |
+| 1 | lead | PHai237 | VF-043 + VF-060 | lead/VF-043-cvat-adapter; lead/VF-060-overlay-ui | VF-048 after review |
 | 2 | geometry | unassigned | — | — | VF-044 |
 | 3 | hardcases | unassigned | — | — | VF-045 |
 | 4 | tracking | unassigned | — | — | VF-046 |
@@ -37,11 +37,11 @@ Day ~7: each role independent deliverable; adapter authorization evidence/blocke
 One writer per task/worktree; read other modules, no cross-role edits without Lead approval. Own role path allowlist in .github/scope.json. Shared contracts/dependencies by Lead with affected owners. Targeted tests then applicable full CI, layout/scope and human review. Small PRs, no direct main, force push or auto-merge. Record task/checkpoint, actual evidence, known limits, next in issue/PR. Label-only tasks can hand off approved external files and non-sensitive aggregate notes without commits. No real video/labels in Git.
 
 ## Lead parallel lanes (Codex + Claude)
-Proposed assignments, activate after merge and explicit Lead approval. Both assist member 1, not extra team roles.
+Lead approved these two tasks for kickoff 01/12; agents create/use the exact branch in a separate worktree, after checking local and remote status. Approval is not proof that branches/code exist. Both assist member 1, not extra team roles.
 | Agent | Task / branch | Exclusive write paths |
 |---|---|---|
 | Codex | VF-043 / lead/VF-043-cvat-adapter | extension/src/adapter/, extension/tests/adapter.test.mjs, extension/tests/adapter/, research/lead-adapter/ |
 | Claude | VF-060 / lead/VF-060-overlay-ui | extension/src/ui/, extension/tests/ui/, research/lead-ui/ |
-Codex verifies exact CVAT version/permissions and builds fail-closed adapter on approved local/mock. Claude builds V/panel/passive proposal overlay from mock/shared adapter contract; no CVAT DOM access or QC dashboard. See PRODUCT_SPEC. Separate worktrees, one writer each. Shared contract, manifest, build, demo entry, dependencies, worker and integration owned by human Lead via separate approved task. Scope CI rejects cross-lane files for VF-043/060. Merge reviewed lane PRs, then VF-048 integration. No live permissions by default.
+Codex verifies exact CVAT version/permissions and builds fail-closed adapter on approved local/mock. Claude builds V/panel/passive proposal overlay from mock/shared adapter contract; no CVAT DOM access or QC dashboard. Read UI_SPEC.md and PRODUCT_SPEC. Separate worktrees, one writer each. Shared contract, manifest, build, demo entry, dependencies, worker and integration owned by human Lead via separate approved task. Scope CI rejects cross-lane files for VF-043/060. Merge reviewed lane PRs, then VF-048 integration. No live permissions by default.
 
 VF-063 proposed separate Lead task for Codex: compiled branch publishing (not active; current ZIP fallback). Do not edit CI in VF-043 or VF-060. VF-048 shared interface/batch proposal lineage and recompute integration. Quang reference repo is member 4's prior work according to Lead; GitHub handle-to-role assignment remains pending explicit roster confirmation. Do not infer authorization from ownership of reference repo.
