@@ -1,0 +1,107 @@
+import {CvatReadOnlyAdapter, type CvatSnapshot, type LivePermission, type NativeSkeleton} from "./live.js";
+import type {LabelInfo} from "./vf50.js";
+
+/** Boundary for CVAT 2.83.0's public plugin entrypoint. No React/Redux private hooks. */
+type NativeLabel = {id: number; name: string; type: string; structure: null|{
+  sublabels: {id:number; name:string; type:string}[]; svg: SVGSVGElement;
+}};
+type ObjectState = {label: {id:number}; clientID:number; serverID:number|null;
+  group: {id:number}|null; frame:number; shapeType:string; objectType:string;
+  outside:boolean; occluded:boolean; hidden:boolean; points:number[]; elements:ObjectState[]};
+type PageState = {annotation: {
+  job: {instance: null|{id:number; taskId:number; startFrame:number; stopFrame:number; labels:NativeLabel[]};
+    fetching:boolean; frameNumbers:number[]; meta:null|{deletedFrames:Record<number,boolean>}};
+  player: {frame: {number:number; filename:string; fetching:boolean; data:null|{width:number; height:number}}};
+  annotations: {initialized:boolean; states:ObjectState[]; filters:unknown[]};
+}};
+interface PluginAPI {
+  registerComponent(builder: (args:{store:{getState():PageState}})=>{
+    name:string; destructor:()=>void; globalStateDidUpdate:(state:PageState)=>void;
+  }): void;
+}
+export type CvatWindow = Window & {cvatUI?:PluginAPI};
+
+function readLabels(labels: NativeLabel[]): LabelInfo[] {
+  return labels.map(label => {
+    const svg = label.structure?.svg;
+    return {id:label.id, name:label.name, type:label.type,
+      children:(label.structure?.sublabels ?? []).map(c=>({id:c.id,name:c.name,type:c.type})),
+      nodes:svg ? Array.from(svg.querySelectorAll("circle")).map(n=>({nodeId:n.getAttribute("data-node-id") ?? "",
+        labelId:Number(n.getAttribute("data-label-id"))})) : [],
+      edges:svg ? Array.from(svg.querySelectorAll("line")).map(n=>[
+        n.getAttribute("data-node-from") ?? "",n.getAttribute("data-node-to") ?? ""] as [string,string]) : []};
+  });
+}
+function readSkeleton(s: ObjectState): NativeSkeleton {
+  return {labelId:s.label.id, clientId:s.clientID, serverId:s.serverID ?? null, groupId:s.group?.id ?? 0,
+    frame:s.frame, shapeType:s.shapeType, objectType:s.objectType, outside:s.outside,
+    elements:(s.elements ?? []).map(p=>({labelId:p.label.id,clientId:p.clientID,serverId:p.serverID ?? null,
+      points:[...p.points],outside:p.outside,occluded:p.occluded,hidden:p.hidden}))};
+}
+
+/** Install in the page MAIN world with an explicit localhost/job allowlist.
+ * This reads native unsaved edits through globalStateDidUpdate. It never invokes dispatch,
+ * annotation mutation/save, private stores, cookies/tokens, or data exports.
+ */
+export function installCvatPlugin(win: CvatWindow, permission: LivePermission): {
+  adapter:CvatReadOnlyAdapter; dispose:()=>void; ready:Promise<void>;
+} {
+  permission=structuredClone(permission);
+  const adapter = new CvatReadOnlyAdapter(permission);
+  let active = true;
+  let registered = false;
+  let version = "";
+  const update = (state:PageState): void => {
+    if (!active) return;
+    try {
+      const route = /^\/tasks\/(\d+)\/jobs\/(\d+)\/?$/.exec(win.location.pathname);
+      if (!route || !permission.jobs[Number(route[2])]) {
+        adapter.unavailable("Job chưa được phép (gold không được đọc)"); return;
+      }
+      const a = state.annotation;
+      const job = a.job.instance;
+      if (!job || job.id!==Number(route[2]) || job.taskId!==Number(route[1])) {
+        adapter.unavailable("Đang chuyển job"); return;
+      }
+      const frame = a.player.frame;
+      const snapshot:CvatSnapshot = {version,jobId:job.id,taskId:job.taskId,
+        startFrame:job.startFrame,stopFrame:job.stopFrame,frame:frame.number,
+        frameNumbers:[...a.job.frameNumbers],width:frame.data?.width ?? 0,height:frame.data?.height ?? 0,
+        filename:frame.filename,loading:a.job.fetching || frame.fetching,
+        annotationsReady:a.annotations.initialized,filtersActive:a.annotations.filters.length>0,
+        deleted:Boolean(a.job.meta?.deletedFrames[frame.number]),
+        labels:readLabels(job.labels), skeletons:a.annotations.states.map(readSkeleton)};
+      adapter.update(win.location.origin,snapshot);
+    } catch {adapter.unavailable("Giao diện CVAT không khớp phiên bản đã kiểm chứng");}
+  };
+  const register = ():void => {
+    if (!active || registered || !version || !win.cvatUI) return;
+    registered = true;
+    win.cvatUI.registerComponent(({store})=>{
+      update(store.getState());
+      return {name:"VilaFive VF-043 read-only",destructor:()=>dispose(),globalStateDidUpdate:update};
+    });
+  };
+  const dispose = ():void => {
+    if (!active) return;
+    active=false; win.document.removeEventListener("plugins.ready",register);
+    win.removeEventListener("pagehide",dispose); adapter.dispose();
+  };
+  win.document.addEventListener("plugins.ready",register);
+  win.addEventListener("pagehide",dispose);
+  const ready = (async()=>{
+    if (win.location.origin!==permission.origin || !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(permission.origin)) {
+      adapter.unavailable("CVAT origin chưa được phép"); return;
+    }
+    try {
+      const response = await win.fetch(new URL("/api/server/about",permission.origin),{credentials:"same-origin",redirect:"error"});
+      if (!active) return;
+      if (!response.ok) throw new Error();
+      const about = await response.json() as {version?:string};
+      if (about.version!==permission.version) {adapter.unavailable("Phiên bản CVAT chưa hỗ trợ");return;}
+      version=about.version; register();
+      if (!registered) adapter.unavailable("Đang chờ CVAT plugin entrypoint");
+    } catch {if (active) adapter.unavailable("Không xác minh được phiên bản CVAT");}
+  })();
+  return {adapter,dispose,ready};
+}
