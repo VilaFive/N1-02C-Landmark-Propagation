@@ -1,6 +1,6 @@
 # Member 1 — CVAT Tracking Pipeline & Extension
 
-Read PRODUCT_SPEC.md and VF50_GUIDELINE.md. VF-043 automatic job detection/adapter / VF-060 minimal V UI in parallel (Codex and Claude separate exclusive scopes in PLAN); VF-048 integration; VF-053 release. Shared files only through separate Lead task. All assignments require explicit approval.
+Read PRODUCT_SPEC.md and VF50_GUIDELINE.md. VF-043 automatic job detection/adapter / VF-060 minimal V UI in parallel (Codex and Claude separate exclusive scopes in PLAN); VF-048 integration; VF-053 release. Shared files only through separate Lead task. VF-043 and VF-060 approved by Lead for kickoff 01/12. Other tasks need separate approval. Read UI_SPEC.md for UI lane; no shared changes.
 Research: reduce manual landmark work inside CVAT without extra job transfer or quality loss.
 Label: ordinary motion, speech/expression; manually label authorized dev batch natively, independently cross-review.
 
@@ -18,4 +18,4 @@ Acceptance: authorized adapter, identity, viewport, no stale/fake points, compac
 
 
 ## Immediate Build Phase 03/12
-Read BUILD_PHASE.md and DATA_PROTOCOL.md. Parallel adapter/UI lanes, synthetic/approved local fixture first; target 2 clips seed/gold, actual prototype/blockers by Thursday. VF-063 separate nonblocking. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.
+Read BUILD_PHASE.md and DATA_PROTOCOL.md. Parallel adapter/UI lanes, synthetic/approved local fixture first; S01/S02 approved dev, target 2 seed + 8 independently reviewed gold frames, actual prototype/blockers by Thursday. VF-063 separate nonblocking. Actual counts/limits, no mandatory quota. Follow assigned branch/scope.

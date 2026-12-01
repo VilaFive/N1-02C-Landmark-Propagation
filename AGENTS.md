@@ -5,7 +5,7 @@ Propagate facial landmarks from human seed frame through DMD video; annotator co
 ## Required product context
 Read docs/PRODUCT_SPEC.md at startup/resume (current product decisions, N1-02C official requirement, no QC dashboard). For any landmark/adapter/tracking/metrics task read docs/VF50_GUIDELINE.md in full. Tracking/mapping/preprocessing: also docs/TRACKING_RESEARCH.md. These are the canonical technical requirements; resolve conflicts with Lead, do not follow obsolete chat or older UI. Do not copy original school guideline/images or third-party code/weights without permission.
 
-For current Build Phase milestone (03/12/2026), read docs/BUILD_PHASE.md and docs/DATA_PROTOCOL.md for assigned first deliverables, input/output, data and benchmark. Do not wait for all clips; synthetic/approved local fixtures first. No data downloads/annotation uploads without permission.
+For current Build Phase milestone (03/12/2026), read docs/BUILD_PHASE.md and docs/DATA_PROTOCOL.md for assigned first deliverables, input/output, data and benchmark. S01/S02 approved dev; actual data under ignored data/ local only. No more downloads now. VF-043/VF-060 approved Lead lanes; UI read docs/UI_SPEC.md and use mock, no new framework or fake active controls. Do not wait for all clips; synthetic/approved local fixtures first. No data downloads/annotation uploads without permission.
 
 ## First contact
 Follow docs/START_HERE.md. Resolve GitHub handle against Lead-approved PLAN roster/issue, read full own role card, brief in Vietnamese. Unassigned: available roles and preference only, read-only. Do not list tools or other implementation.
