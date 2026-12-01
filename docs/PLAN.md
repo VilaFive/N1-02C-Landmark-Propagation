@@ -18,7 +18,7 @@ Canonical cards in docs/roles/<role>.md. No write permission until Lead confirms
 
 | Member | Days 1–7 | Days 8–14 | Days 15–21 |
 |---|---|---|---|
-| 1 Lead | VF-043 auto job/adapter + VF-060 minimal V UI/mock + separate proposed VF-063 compiled branch publishing | VF-048 browser worker integration, authorized apply/reseed/logging | VF-053 integrated regression, pilot, release |
+| 1 Lead | VF-043 auto job/adapter + VF-060 minimal V UI/mock + separate VF-063 compiled branch publishing | VF-048 browser worker integration, authorized apply/reseed/logging | VF-053 integrated regression, pilot, release |
 | 2 Geometry | VF-044 verify VF50 job applicability, per-ID mapping/gold | VF-049 geometry consistency cases, reviewed rule evidence | VF-054 audit frozen geometry, limitations |
 | 3 Hard cases | VF-045 taxonomy, label grayscale/IR, low/high light and occlusion clips | VF-050 analyze first loss/recovery and dev failures | VF-055 frozen hard-case audit/report |
 | 4 Tracking | VF-046 LK vs model-only browser candidates, optional Python prototype | VF-051 drift/loss/recovery and dev comparison | VF-056 frozen algorithm audit/regression |
@@ -44,4 +44,4 @@ Lead approved these two tasks for kickoff 01/12; agents create/use the exact bra
 | Claude | VF-060 / lead/VF-060-overlay-ui | extension/src/ui/, extension/tests/ui/, research/lead-ui/ |
 Codex verifies exact CVAT version/permissions and builds fail-closed adapter on approved local/mock. Claude builds V/panel/passive proposal overlay from mock/shared adapter contract; no CVAT DOM access or QC dashboard. Read UI_SPEC.md and PRODUCT_SPEC. Separate worktrees, one writer each. Shared contract, manifest, build, demo entry, dependencies, worker and integration owned by human Lead via separate approved task. Scope CI rejects cross-lane files for VF-043/060. Merge reviewed lane PRs, then VF-048 integration. No live permissions by default.
 
-VF-063 proposed separate Lead task for Codex: compiled branch publishing (not active; current ZIP fallback). Do not edit CI in VF-043 or VF-060. VF-048 shared interface/batch proposal lineage and recompute integration. Quang reference repo is member 4's prior work according to Lead; GitHub handle-to-role assignment remains pending explicit roster confirmation. Do not infer authorization from ownership of reference repo.
+VF-063 separate Lead task: compiled branch publishing implementation; verify PR/CI/main branch creation before use. No edits to source in generated branch. Do not edit CI in VF-043 or VF-060. VF-048 shared interface/batch proposal lineage and recompute integration. Quang reference repo is member 4's prior work according to Lead; GitHub handle-to-role assignment remains pending explicit roster confirmation. Do not infer authorization from ownership of reference repo.

@@ -22,7 +22,7 @@ npm run build
 
 Mở `chrome://extensions` (hoặc `edge://extensions`), bật Developer mode, Load unpacked thư mục `dist`. Hiện mới có popup mô phỏng; chưa chạy trực tiếp trên job CVAT. Sau khi build lại chỉ cần Reload extension.
 
-Thành viên không code xem [cách cài tool](docs/INSTALL_EXTENSION.md). Cập nhật bằng Git Pull là hướng dự kiến, chưa triển khai; hiện có ZIP build từ CI.
+Thành viên dùng bản build ở branch `extension-build`: clone và Load unpacked một lần, sau đó Pull → Reload → refresh CVAT. Không cần build hay ZIP. [Cách cài tool](docs/INSTALL_EXTENSION.md) (chỉ clone khi CI đã xuất branch).
 
 ## Phân công
 
