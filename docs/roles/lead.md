@@ -1,6 +1,6 @@
 # Member 1 — CVAT Tracking Pipeline & Extension
 
-Read PRODUCT_SPEC.md and VF50_GUIDELINE.md. VF-043 automatic job detection/adapter / VF-060 minimal V UI in parallel (Codex and Claude separate exclusive scopes in PLAN); VF-048 integration; VF-053 release. Shared files only through separate Lead task. VF-043/060/063 completed and merged. Lead assigns Claude VF-048 checkpoint 1, branch lead/VF-048-integration; read INTEGRATION.md, UI_SPEC.md. Approved shared integration surfaces only, no tracker algorithm. Codex paused/read-only review.
+Read PRODUCT_SPEC.md and VF50_GUIDELINE.md. VF-043 automatic job detection/adapter / VF-060 minimal V UI in parallel (Codex and Claude separate exclusive scopes in PLAN); VF-048 integration; VF-053 release. Shared files only through separate Lead task. VF-043/060/063 completed and merged. Lead assigns Codex VF-048 checkpoint 1, branch lead/VF-048-integration; read INTEGRATION.md, UI_SPEC.md. Approved shared integration surfaces only, no tracker algorithm. Claude paused/read-only review.
 Research: reduce manual landmark work inside CVAT without extra job transfer or quality loss.
 Label: ordinary motion, speech/expression; manually label authorized dev batch natively, independently cross-review.
 

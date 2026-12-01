@@ -11,7 +11,7 @@ Input: authorized ordered DMD face video/CVAT sequence, human-reviewed first-fra
 Sản phẩm hỗ trợ GÁN NHÃN, không phải dashboard QC. Cho annotator landmark đủ sát biên để review và chỉnh nhẹ bằng CVAT native, giảm việc căn từng điểm. Ví dụ kỳ vọng 10 phút/ảnh xuống khoảng 1 phút/frame sau seed, gần 10× throughput; chỉ là mục tiêu minh họa, không phải kết quả hay SLA. Tính cả seed, inference, waiting, reseed, review/save trong time/sequence; không giảm bước review bắt buộc của guideline để đạt số đẹp. Chất lượng cuối do người review. Member 5 QC/benchmark độc lập phía sau, không biến UI thành QC suite.
 
 ## Trải nghiệm bắt buộc
-UI implementation and performance acceptance: [UI_SPEC.md](UI_SPEC.md). VF-060 mock UI merged; VF-048 Claude tích hợp theo INTEGRATION.md; no extra UI feature/dependencies without Lead review.
+UI implementation and performance acceptance: [UI_SPEC.md](UI_SPEC.md). VF-060 mock UI merged; VF-048 Codex tích hợp theo INTEGRATION.md; no extra UI feature/dependencies without Lead review.
 - Extension Chrome/Edge MV3 chạy trực tiếp job CVAT được phép, không mở web riêng, không tải/export/import/chuyển job, không server/GPU/model install bắt buộc, không cloud inference.
 - Tự phát hiện khi vào/đổi job/frame; đọc metadata taxonomy, loại skeleton, các label/child ID, actual frame range/stride, trạng thái và tất cả skeleton thuộc driver/face đã xác định, kể cả job trống chưa gán. Không dựa vào số skeleton có sẵn để nhận diện job; không bỏ ID hoặc tự chọn largest face. Nếu unsupported/không được phép thì báo ngắn và fail closed. Không giả lập live.
 - Tự đồng bộ sau chỉnh sửa bằng CVAT; không nút Đọc frame, không dropdown chọn task, không reload trang mỗi thao tác. Không can thiệp nút native, không tự lưu.
