@@ -32,9 +32,9 @@ test("derive: every phase has a short Vietnamese status and disabled actions exp
   assert.equal(v.status,text);
   if(v.action&&!v.action.enabled)assert.ok(v.why.length>0,phase);
  }
- assert.equal(derive(a,"live",{phase:"ready"},false,0).action.enabled,true);
+ assert.equal(derive(a,"live",{phase:"ready",canStart:true},false,0).action.enabled,true);
  assert.equal(derive(a,"live",{phase:"ready",canStart:false},false,0).action.enabled,false);
- assert.equal(derive(gone,"live",{phase:"ready"},false,0).action.enabled,false);
+ assert.equal(derive(gone,"live",{phase:"ready",canStart:true},false,0).action.enabled,false);
 });
 test("derive: Stop always available; resume needs capability; apply only when allowed", () => {
  assert.deepEqual(derive(gone,"live",{phase:"running",progress:{done:3,total:10}},false,0).action,{id:"stop",label:"Dừng",enabled:true});
@@ -65,4 +65,13 @@ test("DragTracker: click vs drag threshold", () => {
 test("sameKey compares identity not reference", () => {
  const k={sequenceId:"s",frameIndex:1,revision:"1"};
  assert.ok(sameKey(k,{...k}));assert.ok(!sameKey(k,{...k,revision:"2"}));assert.ok(!sameKey(k,null));
+});
+test("regression: capabilities must be explicitly true; undefined/false/truthy-non-true never enable", () => {
+ const a=ready(frame([]));
+ for(const v of [undefined,false,null,0,1,"true"]){
+  assert.equal(derive(a,"live",{phase:"ready",canStart:v},false,0).action.enabled,false,`start ${v}`);
+  assert.equal(derive(a,"live",{phase:"needs-seed",canResume:v},false,0).action.enabled,false,`resume ${v}`);
+  const d=derive(a,"live",{phase:"done",canApply:v},false,0);assert.equal(d.action,null,`apply ${v}`);
+ }
+ assert.ok(derive(a,"live",{phase:"ready"},false,0).why.length>0);
 });

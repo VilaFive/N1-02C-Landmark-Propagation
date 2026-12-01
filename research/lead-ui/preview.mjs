@@ -9,12 +9,12 @@ const frame=(i,state="proposed")=>({key:{sequenceId:"synthetic",frameIndex:i,rev
 const vp={a:S,b:0,c:0,d:S,e:120+1,f:90+1};               // image px -> client px (stage origin + border)
 const adapter=new MockAdapter(frame(0));
 adapter.setState({status:"ready",frame:frame(0),viewport:vp});
-const subs=new Set();let st={phase:q.get("phase")||"ready",range:{first:0,last:49},progress:{done:12,total:49}};let timer=0;
+const subs=new Set();let st={phase:q.get("phase")||"ready",canStart:true,canResume:true,range:{first:0,last:49},progress:{done:12,total:49}};let timer=0;
 const set=n=>{st=n;subs.forEach(f=>f());};
 const controls={simulated:true,getState:()=>st,subscribe:f=>(subs.add(f),()=>subs.delete(f)),
  start(){set({...st,phase:"running",progress:{done:0,total:49}});timer=setInterval(()=>{const d=st.progress.done+1;
   if(d>=49){clearInterval(timer);set({phase:"done",range:st.range});}else set({...st,progress:{done:d,total:49}});},120);},
- stop(){clearInterval(timer);set({phase:"needs-seed",range:st.range,reason:"Đã dừng — đặt/duyệt seed mới để tiếp tục"});},
+ stop(){clearInterval(timer);set({phase:"needs-seed",canResume:true,range:st.range,reason:"Đã dừng — đặt/duyệt seed mới để tiếp tục"});},
  resume(){this.start();}};
 mountUi(document.getElementById("qc-root"),adapter,{controls});
 window.__vf={adapter,frame,vp,set};

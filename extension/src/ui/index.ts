@@ -14,6 +14,9 @@ const D_VIEW=1,D_OVERLAY=2,D_PLACE=4;
  * DOM is built once; updates touch only changed text/attributes, coalesced in one rAF.
  * Never reads CVAT DOM/state; consumes ReadOnlyAdapter (+ optional injected TrackingControls).
  */
+/** apply is only offered when the controls really implement it. */
+const sessionOf=(c:TrackingControls)=>{const s=c.getState();return s.canApply===true&&typeof c.apply!=="function"?{...s,canApply:false}:s;};
+
 export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOptions={}):()=>void{
  const doc=root.ownerDocument,win=doc.defaultView!;
  const controls:TrackingControls|undefined=options.controls;
@@ -82,7 +85,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
   drawnKey=s.frame.key;drawnFrame=s.frame;drawnVp=s.viewport;overlayCount=count;
  };
  const renderView=(s:AdapterState)=>{
-  vm=derive(s,adapter.mode,controls?controls.getState():null,controls?.simulated===true,overlayCount);
+  vm=derive(s,adapter.mode,controls?sessionOf(controls):null,controls?.simulated===true,overlayCount);
   if(cache.status!==vm.status){cache.status=vm.status;st.textContent=vm.status;}
   if(cache.meta!==vm.meta){cache.meta=vm.meta;meta.textContent=vm.meta;meta.hidden=!vm.meta;}
   if(cache.mock!==vm.mock){cache.mock=vm.mock;tag.hidden=!vm.mock;}

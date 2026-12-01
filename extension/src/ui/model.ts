@@ -43,8 +43,8 @@ export function derive(adapter:AdapterState,mode:"mock"|"saved"|"live",session:S
   case "no-seed":
    return {status:"Chưa có seed",meta,progress:null,mock,action:{id:"start",label:"Bắt đầu tracking",enabled:false},why:reason||"Cần seed người đã duyệt trong CVAT",note:proposal};
   case "ready":{
-   const ok=adapter.status==="ready"&&session.canStart!==false;
-   return {status:"Sẵn sàng",meta,progress:null,mock,action:{id:"start",label:"Bắt đầu tracking",enabled:ok},why:ok?"":(frameReason||reason||"Chưa thể bắt đầu"),note:proposal};
+   const ok=adapter.status==="ready"&&session.canStart===true; // explicit capability only
+   return {status:"Sẵn sàng",meta,progress:null,mock,action:{id:"start",label:"Bắt đầu tracking",enabled:ok},why:ok?"":(frameReason||reason||"Chưa đủ điều kiện bắt đầu"),note:proposal};
   }
   case "running":{ // Stop is always allowed: it is the safe action.
    const p=session.progress;

@@ -93,7 +93,8 @@ test("idle: no rAF, no timers after settle", () => {
 test("controls drive the single main action; disabled never fires; fake labelled mock", () => {
  const c=fakeControls({phase:"detecting"});const t=setup({controls:c});
  t.act.dispatch("click",{});assert.deepEqual(c.calls,[]);assert.equal(t.st.textContent,"Đang nhận diện");
- c.set({phase:"ready"});t.env.win.runFrame();assert.equal(t.act.disabled,false);
+ c.set({phase:"ready"});t.env.win.runFrame();assert.equal(t.act.disabled,true); // canStart undefined => off
+ c.set({phase:"ready",canStart:true});t.env.win.runFrame();assert.equal(t.act.disabled,false);
  t.act.dispatch("click",{});assert.deepEqual(c.calls,["start"]);
  c.set({phase:"running",progress:{done:2,total:4}});t.env.win.runFrame();
  assert.equal(t.act.textContent,"Dừng");assert.equal(t.sh.find("bar").hidden,false);
@@ -121,4 +122,8 @@ test("cleanup removes DOM, unsubscribes everything, cancels rAF; idempotent", ()
  assert.equal(env.root.children.length,0);
  a.setState(ready(frame(2)));assert.equal(env.win.rafQueue.length,0);
  t.unmount();
+});
+test("apply is not offered when controls lack an apply implementation", () => {
+ const c=fakeControls({phase:"done",canApply:true});delete c.apply;
+ const t=setup({controls:c});assert.equal(t.act.hidden,true);
 });
