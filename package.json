@@ -8,7 +8,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build_extension.mjs",
-    "test": "npm run build && node --test"
+    "test": "npm run build && node scripts/test_extension.mjs"
   },
   "devDependencies": {
     "typescript": "5.7.3"
