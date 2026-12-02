@@ -11,6 +11,7 @@ export {
   createLucasKanadeTracker,
   trackPairWithDiagnostics,
   type PointTrackingDiagnostic,
+  type TrackingExperimentOptions,
   type TrackingRun,
 } from "./pairwise.js";
 export {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";

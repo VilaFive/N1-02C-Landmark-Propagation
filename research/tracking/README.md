@@ -2,7 +2,7 @@
 
 ## Phạm vi và khả năng tái lập
 
-Đây là PoC browser-local bằng TypeScript thuần; nghiên cứu và benchmark trong báo cáo chạy bằng Node, không phải browser. Không cần Python/OpenCV, model, weights hay dependency mới. Chỉ dùng synthetic pixels được sinh trong `synthetic-fixtures.mjs`; không đọc video DMD, gold/hidden labels, dữ liệu trường học hoặc dữ liệu riêng tư. Không có benchmark CVAT/browser, và kết quả không phải xác nhận chất lượng khuôn mặt thực.
+Đây là PoC browser-local bằng TypeScript thuần; benchmark ban đầu chạy bằng Node, không phải browser. Checkpoint 2026-12-02 bổ sung benchmark synthetic chạy trong browser tích hợp, không phải CVAT. Không cần model, weights hay dependency mới. Chỉ dùng synthetic pixels; không đọc video DMD, gold/hidden labels, dữ liệu trường học hoặc dữ liệu riêng tư. Kết quả không xác nhận chất lượng khuôn mặt thực.
 
 Tái lập bằng:
 
@@ -11,7 +11,11 @@ npm run build
 npm test
 python -m unittest discover -s scripts -p "test_*.py"
 node research/tracking/run-synthetic.mjs
+node research/tracking/run-generalization.mjs
+node research/tracking/run-multiframe.mjs
 ```
+
+Browser benchmark: sau `npm run build`, chạy `node research/tracking/serve-browser-benchmark.mjs`, mở URL loopback được in ra và chờ JSON kết quả trên trang; dừng server bằng Ctrl+C. Server chỉ bind `127.0.0.1`, chỉ phục vụ research tracking và compiled qc-core source allowlist; không phải server sản phẩm.
 
 Benchmark paired trước/sau dùng seed `42046`, ảnh `512×384`, 50 semantic ID, 2 warm-up và 30 phép đo cho từng method/tình huống; các method được chạy xen kẽ. Tám transform là `(0,0)`, `(4,-3)`, `(20,10)`, `(24,12)`, `(-24,-12)`, `(32,-16)`, `(-12,7)` và `(1.5,-2.25)`. Môi trường đo: Node v22.17.1, Windows x64, Intel Core i5-12500H. Error tính bằng pixel trên các prediction còn tọa độ; điểm mất không được tính là error 0. `false >5px` là prediction có error Euclid lớn hơn 5 px, chỉ là thống kê synthetic, không phải ngưỡng đã được duyệt. Không tính NME từ fixture này.
 
@@ -137,6 +141,113 @@ Không tuyên bố Node là browser benchmark. Không gồm decode/capture/rende
 
 ## Kiểm thử, giới hạn và kết luận
 
-Kết quả lần chạy cuối: `npm run build` pass; `npm test` **106/106 pass**; `python -m unittest discover -s scripts -p "test_*.py"` **13/13 pass**; `node research/tracking/run-synthetic.mjs` hoàn tất đủ tám case/30 phép đo; `git diff --check` pass. Kiểm tra scope `python scripts/check_scope.py --layout` pass.
+Kết quả baseline trước generalization: `npm run build` pass; `npm test` **106/106 pass**; `python -m unittest discover -s scripts -p "test_*.py"` **13/13 pass**; `node research/tracking/run-synthetic.mjs` hoàn tất đủ tám case/30 phép đo; `git diff --check` pass. Kiểm tra scope `python scripts/check_scope.py --layout` pass.
 
 Coarse patch margin hiện là heuristic thực nghiệm, không phải confidence đã calibration. Patch SSD có thể nhạy với biến dạng, thay đổi chiếu sáng, blur và occlusion; texture lặp bị M2 fail-closed nhưng M1 vẫn chỉ là forward proposal. Fixture translation không đại diện chuyển động phi cứng của mặt, thay đổi biểu cảm, visibility, hoặc chất lượng nhãn. Chưa có NME/coverage trên dữ liệu được review, points corrected/frame hay thời gian/sequence người dùng. Không tuning trên gold/held-out. Kết quả không đủ để gọi production-ready hoặc promote method.
+
+## Checkpoint 2026-12-02 — kiểm định tổng quát hóa, ablation và multi-frame
+
+### Baseline đã khóa và giao thức
+
+- HEAD dùng cho baseline và các run khóa: `af88c51116d26b7b8ea26bbe59631c4328484632`; branch `tracking/VF-046-optical-flow`. Worktree đã dirty trước checkpoint; không reset/stash và không chạm `VilaFive-Extension/`. Không stage/commit/push.
+- Windows x64, Node `v22.17.1`, TypeScript `5.7.3`, Python `3.11.9`, Intel Core i5-12500H. Default LK: cửa sổ `21×21`, max level `3`, 30 iterations, epsilon `0.01`, min eigenvalue `1e-5`, FB threshold `2 px`; coarse radius `4`, minimum margin `1e-5`; cooperative scheduler budget `8 ms`.
+- Existing paired baseline: seed `42046`, 8 synthetic transforms, 2 warm-up + 30 đo/case, 50 ID, ảnh `512×384`. File `baseline-2026-12-02.json`; `(24,12)` hiện tại giữ `50/50`, mean/median/max `0.00003486 / 0.00003693 / 0.00010406 px`, không có prediction sai `>5 px`.
+- Generalization configuration được đóng băng trước khi chạy: 35 điều kiện × 3 texture seeds (`73149`, `146117`, `230209`) × 8 variants = **840 method-runs**. SHA-256 config `fec86cdd26d382ca7c5e7399e553b93a001ba7d8e1bc083a278747faffa5abaa`; mỗi điều kiện/seed dùng cùng synthetic input cho các method. Không tune trên kết quả này.
+- Bao gồm translation nhiều hướng/độ lớn và subpixel; rotation, scale, affine, local non-rigid; blur/noise/ánh sáng/contrast/exposure/occlusion; low/repeated texture, aperture; edge/out-of-frame, odd/even/small và 512×384, 640×480, 1280×720; partial/complete landmark loss, duplicate coordinates, semantic ID bị đảo thứ tự; synthetic proxy brow/eye/mouth. Proxy không phải khuôn mặt thật hay đánh giá biểu cảm.
+- Error chỉ tính trên prediction có tọa độ; lost không được đổi thành error 0. Coverage = predicted/eligible; unobservable points không thuộc mẫu eligible. `>5 px` là chỉ số gross-localization proxy của thí nghiệm, không phải semantic classifier hay ngưỡng sản phẩm. p95 dùng nearest-rank; mọi tọa độ và error tính bằng pixel ảnh gốc.
+
+### Generalization tổng hợp và phân tích lỗi
+
+| Variant | Có prediction / eligible | Coverage | Mean / p95 / max error (px) | Gross error >5 px |
+|---|---:|---:|---:|---:|
+| M0 copy | 4284/4284 | 100% | 8.618 / 23.324 / 180.000 | 1005 |
+| M1 nguyên bản | 3345/4284 | 78.1% | 1.932 / 2.653 / 204.601 | 106 |
+| M1 coarse | 3337/4284 | 77.9% | 2.428 / 2.925 / 226.862 | 126 |
+| M1 coarse + pyramid fallback | 3637/4284 | 84.9% | 2.236 / 2.846 / 226.862 | 129 |
+| M1 + FB | 3363/4284 | 78.5% | 0.176 / 0.394 / 184.640 | 8 |
+| M2 hiện tại | 3400/4284 | 79.4% | 0.364 / 0.382 / 226.862 | 16 |
+
+Mọi method đều có chung valid set 3043 observation; M2 trên set này: mean/median/p95/max `0.185 / 0.0023 / 0.398 / 184.640 px`. Max lớn là có thật và không bị loại khỏi thống kê. Có 3 điều kiện invalid seed bị từ chối, không tính là điểm eligible.
+
+| Nhóm | M2 pred / eligible (lost) | Coverage | Mean / median / p95 / max (px) | Gross >5 px | Unsupported pred |
+|---|---:|---:|---:|---:|---:|
+| Motion | 1350/1350 (0) | 100% | 0.075 / 0.019 / 0.294 / 0.807 | 0 | 0 |
+| Image quality | 622/1182 (560) | 52.6% | 0.842 / 0.120 / 2.358 / 53.343 | 13 | 0 |
+| Geometry/data | 1191/1302 (111) | 91.5% | 0.494 / 0.0008 / 0.0028 / 226.862 | 3 | 3 |
+| Synthetic face proxy | 237/450 (213) | 52.7% | 0.102 / 0.0012 / 0.665 / 0.967 | 0 | 0 |
+
+Per-condition × seed × method and every group's eligible/predicted/lost, coverage, mean/median/p95/max, gross-error and unsupported counts are retained in `generalization-results-2026-12-02.json`; the table above is not a substitute for those strata.
+
+#### Phân tích 16 false match M2
+
+Biểu mẫu dưới tái lập lại từng prediction M2 có lỗi Euclid >5 px. Đây là thống kê synthetic, không phải ngưỡng confidence hoặc guideline. `FB` và `margin` là giá trị chẩn đoán; trạng thái hai chiều đều pass vì prediction này chưa bị FB từ chối.
+
+| Scenario | Seed | Semantic ID | GT (x,y) | Prediction (x,y) | Error px | FB px | Coarse margin | Forward/Backward iterations |
+|---|---:|---:|---|---|---:|---:|---:|---|
+| quality-brightness | 73149 | 2 | 199.429,124.000 | 203.799,131.083 | 8.323 | 1.490 | 0.004635 | [14,8,2,1] / [16,5,3,5] |
+| quality-brightness | 146117 | 4 | 274.857,124.000 | 269.080,122.958 | 5.871 | 1.455 | 0.002799 | [18,4,3,5] / [12,3,3,4] |
+| quality-brightness | 146117 | 36 | 274.857,214.667 | 275.134,209.446 | 5.228 | 1.871 | 0.003241 | [15,3,3,4] / [13,3,3,5] |
+| quality-brightness | 230209 | 30 | 350.286,192.000 | 357.356,192.347 | 7.079 | 1.728 | 0.004683 | [15,3,3,2] / [9,3,3,5] |
+| quality-contrast | 146117 | 48 | 124.000,260.000 | 118.875,260.196 | 5.128 | 1.717 | 0.002759 | [30,3,3,2] / [11,4,4,10] |
+| quality-contrast | 230209 | 15 | 388.000,146.667 | 385.602,142.068 | 5.186 | 0.130 | 0.002904 | [30,5,3,2] / [17,6,7,10] |
+| quality-exposure | 73149 | 25 | 161.714,192.000 | 164.065,200.712 | 9.023 | 0.482 | 0.004296 | [20,5,6,5] / [26,5,4,4] |
+| quality-partial-occlusion | 73149 | 45 | 312.571,237.333 | 351.571,260.424 | 45.323 | 0.376 | 0.006227 | [6,11,5,8] / [8,7,7,12] |
+| quality-partial-occlusion | 73149 | 46 | 350.286,237.333 | 389.011,253.983 | 42.153 | 0.533 | 0.001438 | [24,8,5,11] / [23,8,5,5] |
+| quality-partial-occlusion | 146117 | 46 | 350.286,237.333 | 392.824,254.342 | 45.813 | 0.989 | 0.001062 | [14,25,12,7] / [10,9,13,8] |
+| quality-partial-occlusion | 230209 | 9 | 161.714,146.667 | 124.654,125.507 | 42.675 | 1.540 | 0.001175 | [11,9,7,13] / [21,10,7,5] |
+| quality-partial-occlusion | 230209 | 17 | 161.714,169.333 | 121.481,157.344 | 41.982 | 0.664 | 0.001328 | [14,17,9,13] / [12,24,7,13] |
+| quality-partial-occlusion | 230209 | 46 | 350.286,237.333 | 370.118,286.853 | 53.343 | 0.229 | 0.001949 | [11,4,5,11] / [15,12,7,15] |
+| geometry-leaves-frame | 73149 | 20 | 454.857,169.333 | 272.016,143.620 | 184.640 | 1.596 | 0.000118 | [15,11,16,12] / [16,21,21,15] |
+| geometry-leaves-frame | 146117 | 45 | 492.571,237.333 | 273.086,294.714 | 226.862 | 1.650 | 0.000651 | [13,7,5,12] / [11,6,7,0] |
+| geometry-leaves-frame | 230209 | 21 | 492.571,169.333 | 324.287,219.335 | 175.556 | 0.892 | 0.000815 | [24,10,5,6] / [22,14,11,11] |
+
+**Maximum error `226.862 px` — seed 146117, semantic ID 45.** Ground truth nằm gần cạnh phải `(492.571,237.333)`; prediction drift sang `(273.086,294.714)`, tức chưa là điều kiện target-out-of-frame nhưng là điểm gần biên. Forward/BACKWARD đều pass FB (`1.650 px`), coarse margin rất nhỏ (`0.000651`) và LK dùng 61 forward/backward iterations. Nguyên nhân được hỗ trợ bằng fixture là sai correspondence ở coarse/pyramid trong texture random và edge region, không phải lỗi ground-truth hoặc metric. Cycle consistency thấp vẫn có thể pass trong hai-bước LK vì cả hai trajectory hội tụ về cùng một feature sai. Không thay đổi tọa độ/visibility để che lỗi; với config hiện chưa đủ bằng chứng để đặt lại ngưỡng FB hoặc chấp nhận coarse margin này làm confidence.
+
+Nhóm 7 false match ở brightness/contrast/exposure là tail nhỏ 5.128–9.023 px. Chúng pass FB 0.130–1.871 px; giả thuyết chính là brightness constancy và giảm tương phản làm LK lấy local minimum, với backward cycle vẫn trùng nhau. Nhóm 6 partial-occlusion có tail 41.982–53.343 px; patch che khuất làm target tương ứng không còn quan sát, trong khi FB 0.229–1.540 px vẫn pass. Ba trường leaves-frame có tail 175.556–226.862 px và margin coarse rất thấp; đây là sai correspondence near-boundary mà cycle consistency không phát hiện.
+
+Đọc kết quả: coarse initialization xóa 19 gross errors của M1 trong nhóm motion và đạt 1350/1350, nhưng không thắng toàn cục; nhóm image quality còn 92 gross errors với M1 coarse. Pyramid fallback tăng tổng coverage từ 77.9% lên 84.9% (300 điểm bổ sung), nhưng không giảm số gross errors tổng thể và trong geometry/data có một số dự đoán xa. Forward–backward làm gross errors giảm mạnh từ 106 xuống 8, đổi lại coverage chỉ 78.5%; đó là reject/coverage trade-off, không phải cải thiện mọi trường hợp. Trên repeated texture, M2 từ chối 50/50 với `ambiguous-coarse-match`; ablation tắt ambiguity rejection cũng mất 50/50 do `low-texture-or-singular-gradient`. Vì vậy không thấy chênh lệch accuracy tổng trên matrix này, nhưng lý do fail-closed thay đổi rõ.
+
+Backward initialization là độc lập trong research controls; trong partial occlusion, biến thể bật nó giữ 15/44 thay vì 13/44 của `M1+FB`, nhưng có 2 gross errors (max `45.32 px`) so với 0; aggregate M2 giữ 3400/4284 nhưng max `226.86 px`. Không có căn cứ promote lựa chọn này. Geometry `leaves-frame` có 1 gross false localization trong mỗi texture seed ở M2 (max `184.64–226.86 px`) dù nhiều điểm đúng bị lost; điều này bắt buộc phải được xem như lỗi, không được che bởi mean thấp hoặc coverage. Low-texture/aperture và repeated texture có trường hợp không quan sát được; reject hợp lệ hơn ép coverage. Synthetic proxy chỉ đạt 237/450; 23 điểm bị lost, chủ yếu do gradient/texture không đủ.
+
+### Ablation — kết luận theo từng thành phần
+
+- **M0 copy:** giữ 100% prediction nhưng 1005 gross errors trên held-out synthetic set; minh họa vì sao coverage đơn lẻ không đủ.
+- **M1 → coarse initialization:** tốt rõ trong motion lớn (0 gross errors ở nhóm motion so với 19 của M1), nhưng toàn cục coverage 77.9% và 126 gross errors; không phải cải thiện phổ quát.
+- **Coarse → pyramid fallback:** coverage toàn cục +7.0 điểm phần trăm; giữ nguyên 129 gross errors. Fallback hữu ích để khôi phục proposal ở mức pyramid phù hợp, không chứng minh match đúng.
+- **Forward–backward:** biến thể `M1+FB` có 8 gross errors và 78.5% coverage. Tổ hợp hiện tại M2 có 16 gross errors và 79.4% coverage. Không kết luận một cấu hình thắng tuyệt đối; false-match tail vẫn tồn tại.
+- **Ambiguity rejection:** bật/tắt không đổi aggregate trên bộ này; repeated-texture case cho thấy nó đổi failure reason từ singular-gradient thành explicit ambiguity rejection, không làm mất điểm biến thành prediction.
+- **Backward initialization:** có tác động theo case, nhưng trade-off xấu ở occlusion trên fixture này; không có bằng chứng đủ để đổi default.
+
+Research controls chỉ thêm các cờ ablation cho fallback, ambiguity rejection và backward initialization; default tracker vẫn giữ hành vi mặc định. Các fixture có kiểm tra rằng toggles thật sự tác động đường thực thi, không chỉ đổi tên method.
+
+### Multi-frame và drift
+
+Run độc lập: 2 seeds × 4 sequence × 20 transitions × 50 semantic ID = 480 pairwise method-runs và 8000 point-observations/method. Config SHA-256 `b7b590178728cd4278492c6ed87b3f8a3c3f91a8d290c6ed98165e5df10dd26a`. M1/M2 đều đạt 8000/8000 synthetic predictions; mean/median/p95/max error `0.053 / 0.0328 / 0.179 / 0.598 px`, không có gross error `>5 px`. Endpoint mean error qua 8 sequence là `0.081 px` (max `0.214 px`). M0 đạt coverage 100% nhưng error mean `5.918 px`, p95 `21.836 px`, max `27.295 px`, 3112 gross errors; endpoint mean qua sequence `11.279 px`.
+
+Đây là open-loop pairwise simulation, không phải tracking session production: harness đặt trạng thái trung gian thành `seed` để thỏa validator pairwise hiện có; không biểu thị human review hay cho phép chuyển prediction thành seed. Sequence synthetic dễ quan sát, ngắn 21 frame và không mô phỏng nhãn reviewer/visibility thực; không suy rộng sang DMD hoặc drift dài hạn thực tế.
+
+### Browser benchmark
+
+Chạy trang `browser-benchmark.html` trong browser tích hợp (Electron 43.8.10/Chrome 150), chỉ với synthetic RGBA; 2 warm-up + 8 lần đo/method/case, 50 điểm/cặp (44 ở occlusion), median số học chuẩn và p95 nearest-rank. Với 8 mẫu, p95 bằng maximum. Không gồm decode, render, CVAT hay DMD.
+
+| Case | M1 median / p95 (ms) | M2 median / p95 (ms) |
+|---|---:|---:|
+| 512×384 translation | 237.05 / 251.5 | 290.65 / 301.5 |
+| 512×384 partial occlusion | 339.95 / 364.3 | 393.90 / 404.7 |
+| 1280×720 | 814.80 / 844.3 | 873.15 / 1607.8 |
+
+M0 median dưới độ phân giải timer (`0 ms`, p95 tối đa `0.1 ms`). Thiết bị báo 16 logical cores/16 GB, viewport `1084×593`; đây là thông tin môi trường trình duyệt báo cáo, không phải benchmark phần cứng độc lập. Một lần đo chạy khi tab bị background ghi M2 `598399.2 ms` và bị loại khỏi thống kê; lần chạy foreground hoàn tất được báo cáo ở bảng. Điều này thể hiện scheduler/browser có thể làm nhiễu latency; với 8 mẫu, p95 nhạy với một outlier. Raw successful run và quan sát bị loại được giữ trong `browser-results-2026-12-02.json`. Server chỉ bind loopback và allowlist file nghiên cứu + compiled qc-core.
+
+### Repro, artifacts và giới hạn
+
+Raw output: `baseline-2026-12-02.json`, `generalization-results-2026-12-02.json`, `multiframe-results-2026-12-02.json`, và `browser-results-2026-12-02.json`. Các file JSON là output đo; config hash và seeds khóa giao thức. Chỉ dữ liệu synthetic được lưu.
+
+Không có reviewed DMD seed hoặc quyền truy cập batch trong checkpoint này; do đó không tuyên bố NME DMD, points corrected/frame, thời gian/sequence, hoặc chất lượng trên nhãn con người. Các kết quả synthetic này cũng chưa đủ để promote method hay gọi tracker production-ready. Mọi thay đổi trong checkpoint cần build/test/scope validation lại; worktree dirty pre-existing và giữ nguyên, không stage/commit/push.
+
+### Verification của checkpoint
+
+- `npm test` — PASS, build TypeScript và 108/108 tests.
+- `python -m unittest discover -s scripts -p "test_*.py"` — PASS, 13/13.
+- `python scripts/check_scope.py --layout` — PASS (`Layout OK: Git index`); không stage file để ép checker nhận untracked artifacts.
+- `git diff --check` — PASS trên diff được Git theo dõi; JSON artifacts đã parse lại thành công sau khi chuẩn hóa UTF-8.
+- `run-generalization.mjs` — hoàn tất 840 method-runs; `run-multiframe.mjs` — hoàn tất 480 pairwise method-runs; browser page — foreground run hoàn tất 3 case. Tất cả bằng chứng synthetic.

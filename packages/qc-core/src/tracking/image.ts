@@ -27,12 +27,31 @@ export type CoarseMatch =
     }>;
 
 const GAUSSIAN = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
-const YIELD_MASK = 0x3ffff;
+export const DEFAULT_SCHEDULER_BUDGET_MS = 8;
 
-async function checkpoint(signal: AbortSignal): Promise<boolean> {
-  if (signal.aborted) return false;
-  await new Promise<void>(resolve => setTimeout(resolve, 0));
-  return !signal.aborted;
+export class CooperativeScheduler {
+  private readonly budgetMs: number;
+  private startedAt: number;
+
+  constructor(budgetMs = DEFAULT_SCHEDULER_BUDGET_MS) {
+    if (!Number.isFinite(budgetMs) || budgetMs <= 0) {
+      throw new RangeError("scheduler budget must be a finite positive number");
+    }
+    this.budgetMs = budgetMs;
+    this.startedAt = performance.now();
+  }
+
+  shouldYield(): boolean {
+    return performance.now() - this.startedAt >= this.budgetMs;
+  }
+
+  async checkpoint(signal: AbortSignal): Promise<boolean> {
+    if (signal.aborted) return false;
+    if (performance.now() - this.startedAt < this.budgetMs) return true;
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    this.startedAt = performance.now();
+    return !signal.aborted;
+  }
 }
 
 export async function rgbaToGray(
@@ -42,8 +61,9 @@ export async function rgbaToGray(
   signal: AbortSignal,
 ): Promise<GrayImage | null> {
   const data = new Float32Array(width * height);
+  const scheduler = new CooperativeScheduler();
   for (let i = 0; i < data.length; i++) {
-    if ((i & YIELD_MASK) === 0 && !(await checkpoint(signal))) return null;
+    if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
     const offset = i * 4;
     data[i] = (0.299 * pixels[offset] + 0.587 * pixels[offset + 1] + 0.114 * pixels[offset + 2]) / 255;
   }
@@ -60,13 +80,14 @@ function reflected(index: number, size: number): number {
 async function downsampleGaussian(image: GrayImage, signal: AbortSignal): Promise<GrayImage | null> {
   const width = Math.floor(image.width / 2);
   const height = Math.floor(image.height / 2);
+  const scheduler = new CooperativeScheduler();
   const horizontal = new Float32Array(width * image.height);
   for (let y = 0; y < image.height; y++) {
     const row = y * image.width;
     for (let x = 0; x < width; x++) {
       const sourceX = 2 * x;
       const index = y * width + x;
-      if ((index & YIELD_MASK) === 0 && !(await checkpoint(signal))) return null;
+      if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
       let value = 0;
       for (let k = -2; k <= 2; k++) {
         value += image.data[row + reflected(sourceX + k, image.width)] * GAUSSIAN[k + 2];
@@ -79,7 +100,7 @@ async function downsampleGaussian(image: GrayImage, signal: AbortSignal): Promis
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const index = y * width + x;
-      if ((index & YIELD_MASK) === 0 && !(await checkpoint(signal))) return null;
+      if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
       const sourceX = 2 * x;
       const sourceY = 2 * y;
       let value = 0;
@@ -148,18 +169,22 @@ function patchFits(image: GrayImage, x: number, y: number, radius: number, gradi
     x + margin <= image.width - 1 && y + margin <= image.height - 1;
 }
 
-export function estimateCoarseDisplacement(
+export async function estimateCoarseDisplacement(
   sourcePyramid: readonly GrayImage[],
   targetPyramid: readonly GrayImage[],
   point: Point,
   windowSize: number,
   searchRadius: number,
   minMargin: number,
-): CoarseMatch {
+  signal: AbortSignal,
+  allowLevelFallback = true,
+): Promise<CoarseMatch | null> {
   const radius = Math.floor(windowSize / 2);
   const levels = Math.min(sourcePyramid.length, targetPyramid.length);
+  const scheduler = new CooperativeScheduler();
   let ambiguousLevel: number | null = null;
-  for (let level = levels - 1; level >= 0; level--) {
+  for (let level = levels - 1; level >= (allowLevelFallback ? 0 : levels - 1); level--) {
+    if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
     const source = sourcePyramid[level];
     const target = targetPyramid[level];
     const scale = 2 ** level;
@@ -186,6 +211,7 @@ export function estimateCoarseDisplacement(
     let candidateIndex = 0;
     for (let dy = -scaledSearchRadius; dy <= scaledSearchRadius; dy++) {
       for (let dx = -scaledSearchRadius; dx <= scaledSearchRadius; dx++) {
+        if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
         if (patchFits(target, centerX + dx, centerY + dy, radius, false)) {
           let score = 0;
           patchIndex = 0;
@@ -273,6 +299,7 @@ export async function trackPointLK(
   let iterations = 0;
   const levelsUsed = startLevel + 1;
   const iterationsByLevel = Array<number>(levels).fill(0);
+  const scheduler = new CooperativeScheduler();
   const area = windowSize * windowSize;
   const sourceValues = new Float32Array(area);
   const gradientX = new Float32Array(area);
@@ -301,6 +328,9 @@ export async function trackPointLK(
     let patchIndex = 0;
     for (let oy = -radius; oy <= radius; oy++) {
       for (let ox = -radius; ox <= radius; ox++) {
+        if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) {
+          return {ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
+        }
         const x = centerX + ox;
         const y = centerY + oy;
         const value = sampleBilinearUnchecked(sourceImage, x, y);
@@ -329,7 +359,7 @@ export async function trackPointLK(
 
     let converged = false;
     for (let iteration = 0; iteration < maxIterations; iteration++) {
-      if (signal.aborted) {
+      if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) {
         return {ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
       }
       if (!patchFits(targetImage, centerX + dx, centerY + dy, radius, false)) {
@@ -341,6 +371,9 @@ export async function trackPointLK(
       patchIndex = 0;
       for (let oy = -radius; oy <= radius; oy++) {
         for (let ox = -radius; ox <= radius; ox++) {
+          if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) {
+            return {ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
+          }
           const targetValue = sampleBilinearUnchecked(targetImage, centerX + dx + ox, centerY + dy + oy);
           const gx = gradientX[patchIndex];
           const gy = gradientY[patchIndex];
@@ -362,6 +395,9 @@ export async function trackPointLK(
       iterationsByLevel[level]++;
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
         return {ok: false, reason: "non-finite-flow", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
+      }
+      if (!patchFits(targetImage, centerX + dx, centerY + dy, radius, false)) {
+        return {ok: false, reason: "target-window-out-of-bounds", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
       }
       if (Math.hypot(stepX, stepY) <= epsilon) {
         converged = true;

@@ -8,8 +8,9 @@ import {
   passesForwardBackwardCheck,
   trackPairWithDiagnostics,
 } from "../../../../dist/packages/qc-core/src/tracking/index.js";
-import {buildPyramid, centralGradient, rgbaToGray, sampleBilinear} from "../../../../dist/packages/qc-core/src/tracking/image.js";
+import {buildPyramid, centralGradient, estimateCoarseDisplacement, rgbaToGray, sampleBilinear} from "../../../../dist/packages/qc-core/src/tracking/image.js";
 import {blurTexture, makePair, makeTexture, transformTexture} from "../../../../research/tracking/synthetic-fixtures.mjs";
+import {makeValidationPair} from "../../../../research/tracking/validation-fixtures.mjs";
 
 const config = {windowSize: 21, maxLevel: 2, maxIterations: 30, epsilon: 0.01, minEigenvalue: 1e-5, fbThreshold: 2};
 const signal = () => new AbortController().signal;
@@ -127,6 +128,60 @@ test("M2 falls back from an edge-limited coarse level without losing large-motio
   assert.ok(edgePoint);
   assert.equal(edgePoint.backwardIterationsByLevel[3], 0);
   assert.ok(edgePoint.backwardIterationsByLevel[2] > 0);
+});
+
+test("research ablation switches isolate coarse, pyramid fallback, ambiguity and backward initialization", async () => {
+  const edgeMotion = makePair({width: 512, height: 384, transform: {dx: 32, dy: -16}});
+  const coarseOnly = await trackPairWithDiagnostics(edgeMotion.input, signal(), "m2", {
+    ...config,
+    maxLevel: 3,
+    pyramidFallbackEnabled: false,
+  });
+  const coarseWithFallback = await trackPairWithDiagnostics(edgeMotion.input, signal(), "m2", {
+    ...config,
+    maxLevel: 3,
+    pyramidFallbackEnabled: true,
+  });
+  assert.ok(validPoints(coarseOnly.result.frame).length < 50);
+  assert.equal(validPoints(coarseWithFallback.result.frame).length, 50);
+
+  const width = 256;
+  const height = 192;
+  const repeated = makePair({width, height, transform: {dx: 4, dy: -2}});
+  const checker = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const value = (Math.floor(x / 8) + Math.floor(y / 8)) % 2 ? 220 : 30;
+      const offset = (y * width + x) * 4;
+      checker[offset] = checker[offset + 1] = checker[offset + 2] = value;
+      checker[offset + 3] = 255;
+    }
+  }
+  repeated.input.previous.rgba.set(checker);
+  repeated.input.next.rgba.set(transformTexture(checker, width, height, {dx: 4, dy: -2}));
+  const ambiguityRejected = await trackPairWithDiagnostics(repeated.input, signal(), "m2", config);
+  const ambiguityAllowed = await trackPairWithDiagnostics(repeated.input, signal(), "m2", {
+    ...config,
+    ambiguityRejectionEnabled: false,
+  });
+  assert.equal(validPoints(ambiguityRejected.result.frame).length, 0);
+  assert.ok(validPoints(ambiguityAllowed.result.frame).length > 0);
+
+  const translation = makePair({width: 512, height: 384, transform: {dx: 24, dy: 12}});
+  const backwardInitialized = await trackPairWithDiagnostics(translation.input, signal(), "m2", {
+    ...config,
+    maxLevel: 3,
+    backwardInitializationEnabled: true,
+  });
+  const backwardUninitialized = await trackPairWithDiagnostics(translation.input, signal(), "m2", {
+    ...config,
+    maxLevel: 3,
+    backwardInitializationEnabled: false,
+  });
+  assert.equal(backwardInitialized.result.status, "available");
+  assert.equal(backwardUninitialized.result.status, "available");
+  assert.ok(backwardInitialized.diagnostics.some((item, index) =>
+    item.backwardIterationsByLevel.join(",") !== backwardUninitialized.diagnostics[index].backwardIterationsByLevel.join(",")));
 });
 
 test("M2 accepts consistent forward-backward tracks with the same LK configuration", async () => {
@@ -334,11 +389,96 @@ test("missing and duplicate-coordinate landmarks preserve their semantic IDs", a
   assert.deepEqual(run.result.frame.faces[0].points.map(point => point.position === null), [false, false, true]);
 });
 
+test("generalization fixtures separate eligibility, observability, missing seeds and shuffled semantic IDs", async () => {
+  const shuffled = makeValidationPair({
+    name: "fixture-shuffled",
+    group: "geometry-data",
+    shufflePoints: true,
+    transform: {dx: 2, dy: -1},
+  }, 73149);
+  assert.deepEqual(
+    shuffled.input.seed.faces[0].points.map(point => point.semanticId),
+    Array.from({length: 50}, (_, index) => 49 - index),
+  );
+  assert.equal(shuffled.eligible.length, 50);
+  const shuffledRun = await trackPairWithDiagnostics(shuffled.input, signal(), "m1", {
+    ...config,
+    maxLevel: 3,
+  });
+  assert.equal(shuffledRun.result.status, "available");
+  assert.deepEqual(
+    shuffledRun.result.frame.faces[0].points.map(point => point.semanticId),
+    shuffled.input.seed.faces[0].points.map(point => point.semanticId),
+  );
+  for (const point of shuffledRun.result.frame.faces[0].points) {
+    const expected = shuffled.expected.find(target => target.semanticId === point.semanticId).position;
+    assert.ok(point.position);
+    assert.ok(Math.hypot(point.position.x - expected.x, point.position.y - expected.y) < 0.5);
+  }
+
+  const partialLoss = makeValidationPair({
+    name: "fixture-partial-loss",
+    group: "geometry-data",
+    missingIds: [1, 8, 17, 26, 35, 44],
+  }, 73149);
+  assert.equal(partialLoss.eligible.length, 44);
+  assert.equal(partialLoss.missingSeed.length, 6);
+
+  const fullLoss = makeValidationPair({
+    name: "fixture-complete-loss",
+    group: "geometry-data",
+    effects: {completeLoss: true},
+    observable: false,
+  }, 73149);
+  assert.equal(fullLoss.eligible.length, 0);
+  assert.equal(fullLoss.unobservable.length, 50);
+  const unsupported = await createCopyTracker().track(fullLoss.input, signal());
+  assert.equal(unsupported.status, "available");
+  assert.equal(validPoints(unsupported.frame).length, 50);
+
+  const leavingFrame = makeValidationPair({
+    name: "fixture-out-of-frame",
+    group: "geometry-data",
+    transform: {dx: 180, dy: 0},
+  }, 73149);
+  assert.ok(leavingFrame.outsideFrame.length > 0);
+  assert.equal(leavingFrame.eligible.length + leavingFrame.outsideFrame.length, 50);
+
+  const invalidSeed = makeValidationPair({
+    name: "fixture-invalid-seed",
+    group: "geometry-data",
+    points: "outside-seed",
+  }, 73149);
+  assert.equal((await createCopyTracker().track(invalidSeed.input, signal())).status, "unavailable");
+});
+
 test("pre-cancelled and in-flight work never returns a successful frame", async () => {
   const pair = makePair();
   const aborted = new AbortController();
   aborted.abort();
   assert.equal((await createLucasKanadeTracker(config).track(pair.input, aborted.signal)).status, "unavailable");
+
+  const previous = await rgbaToGray(pair.input.previous.rgba, pair.input.previous.width, pair.input.previous.height, signal());
+  const next = await rgbaToGray(pair.input.next.rgba, pair.input.next.width, pair.input.next.height, signal());
+  const previousPyramid = await buildPyramid(previous, 3, 21, signal());
+  const nextPyramid = await buildPyramid(next, 3, 21, signal());
+  const coarseController = new AbortController();
+  const coarseLarge = makePair({width: 1280, height: 720});
+  const coarsePrevious = await rgbaToGray(coarseLarge.input.previous.rgba, 1280, 720, signal());
+  const coarseNext = await rgbaToGray(coarseLarge.input.next.rgba, 1280, 720, signal());
+  const coarsePreviousPyramid = await buildPyramid(coarsePrevious, 3, 21, signal());
+  const coarseNextPyramid = await buildPyramid(coarseNext, 3, 21, signal());
+  coarseController.abort();
+  const coarse = estimateCoarseDisplacement(
+    coarsePreviousPyramid,
+    coarseNextPyramid,
+    {x: 640, y: 360},
+    21,
+    20,
+    0.00001,
+    coarseController.signal,
+  );
+  assert.equal(await coarse, null);
 
   const large = makePair({width: 512, height: 512});
   const controller = new AbortController();

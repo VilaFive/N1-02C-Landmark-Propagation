@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VF-046 synthetic browser benchmark</title>
+    <style>
+      body { background: #101820; color: #e8eef2; font: 14px/1.5 system-ui, sans-serif; margin: 24px; }
+      h1 { font-size: 20px; }
+      pre { background: #17232c; border-radius: 6px; overflow: auto; padding: 16px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>VF-046 — synthetic browser benchmark</h1>
+    <p>Chỉ dùng pixel tổng hợp. Đo tracker trong trình duyệt này; không đo giải mã video, CVAT hay DMD.</p>
+    <pre id="result">Đang chạy benchmark…</pre>
+    <script type="module">
+      import {
+        createCopyTracker,
+        createForwardBackwardTracker,
+        createLucasKanadeTracker,
+      } from "/dist/packages/qc-core/src/tracking/index.js";
+      import {makeValidationPair} from "/research/tracking/validation-fixtures.mjs";
+
+      const output = document.querySelector("#result");
+      const percentile = (values, fraction) => {
+        const sorted = [...values].sort((a, b) => a - b);
+        return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)];
+      };
+      const summarize = values => {
+        const sorted = [...values].sort((a, b) => a - b);
+        const middle = Math.floor(sorted.length / 2);
+        return {
+          samples: values.length,
+          median_ms: sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2,
+          p95_ms: percentile(values, 0.95),
+          minimum_ms: sorted[0],
+          maximum_ms: sorted[sorted.length - 1],
+        };
+      };
+
+      try {
+        const configResponse = await fetch("/research/tracking/validation-config.json");
+        if (!configResponse.ok) throw new Error(`Cannot load locked config: HTTP ${configResponse.status}`);
+        const config = await configResponse.json();
+        const scenarios = ["motion-translation-diagonal", "quality-partial-occlusion", "geometry-1280x720"]
+          .map(name => config.cases.find(item => item.name === name));
+        if (scenarios.some(scenario => !scenario)) throw new Error("A browser benchmark scenario is missing");
+        const methods = [
+          {name: "M0-copy", tracker: createCopyTracker()},
+          {name: "M1-current", tracker: createLucasKanadeTracker(config.locked_lk)},
+          {name: "M2-current", tracker: createForwardBackwardTracker(config.locked_lk)},
+        ];
+        const warmups = 2;
+        const measuredRuns = 8;
+        const results = [];
+
+        for (const scenario of scenarios) {
+          const fixture = makeValidationPair(scenario, config.validation_seeds[0]);
+          const times = new Map(methods.map(method => [method.name, []]));
+          for (let i = 0; i < warmups; i++) {
+            for (const method of methods) {
+              const result = await method.tracker.track(fixture.input, new AbortController().signal);
+              if (result.status !== "available") throw new Error(`${scenario.name}/${method.name}: ${result.reason}`);
+            }
+          }
+          for (let run = 0; run < measuredRuns; run++) {
+            const orderOffset = run % methods.length;
+            for (let offset = 0; offset < methods.length; offset++) {
+              const method = methods[(offset + orderOffset) % methods.length];
+              const start = performance.now();
+              const result = await method.tracker.track(fixture.input, new AbortController().signal);
+              const elapsed = performance.now() - start;
+              if (result.status !== "available") throw new Error(`${scenario.name}/${method.name}: ${result.reason}`);
+              times.get(method.name).push(elapsed);
+            }
+          }
+          results.push({
+            scenario: scenario.name,
+            size: `${fixture.metadata.width}x${fixture.metadata.height}`,
+            eligible_points: fixture.eligible.length,
+            warmup_runs_per_method: warmups,
+            measured_runs_per_method: measuredRuns,
+            rgba_input_bytes: fixture.input.previous.rgba.byteLength + fixture.input.next.rgba.byteLength,
+            methods: methods.map(method => ({name: method.name, ...summarize(times.get(method.name))})),
+          });
+        }
+
+        output.textContent = JSON.stringify({
+          evidence: "synthetic-only; browser-local tracker timing, not DMD/CVAT end-to-end",
+          browser: {
+            user_agent: navigator.userAgent,
+            hardware_concurrency: navigator.hardwareConcurrency ?? null,
+            device_memory_gb: navigator.deviceMemory ?? null,
+            viewport: `${innerWidth}x${innerHeight}`,
+          },
+          node_equivalent_config: config.locked_lk,
+          scheduler_budget_ms: config.scheduler_budget_ms,
+          random_seed: config.validation_seeds[0],
+          results,
+        }, null, 2);
+      } catch (error) {
+        output.textContent = JSON.stringify({error: String(error)}, null, 2);
+        throw error;
+      }
+    </script>
+  </body>
+</html>
