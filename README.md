@@ -1,54 +1,36 @@
 # VilaFive — N1-02C
 
-**Propagate landmark qua frame video** — AI in Action, VinUniversity.
+**Lan truyền landmark khuôn mặt qua các frame video** — AI in Action, VinUniversity.
 
-Nhóm làm extension hỗ trợ gán nhãn khuôn mặt trên CVAT. Người gán nhãn đặt 50 điểm ở frame đầu, tool đề xuất landmark ở các frame sau, người dùng kiểm tra và sửa những điểm lệch. Mục tiêu là giảm thời gian gán nhãn mà vẫn đúng guideline VF-50.
+Người gán nhãn đặt 50 điểm ở frame đầu (seed), extension đề xuất điểm ở các frame tiếp theo, người dùng kiểm tra và sửa trên CVAT. Mục tiêu giảm công sửa và thời gian mà vẫn đúng VF50. Không bắt buộc huấn luyện model.
+
+## Thành viên và việc đầu tiên
+| Thành viên | Phụ trách | Việc đầu tiên |
+|---|---|---|
+| Phạm Hải (TV1, Lead) | Tích hợp CVAT | 2 seed, pixel capture và tích hợp |
+| Phạm Văn Dương (TV2) | Dữ liệu và hình học | 4 ảnh gold + nghiên cứu kiểm tra hình học |
+| Lê Trần Phi Hùng (TV3) | Dữ liệu và ca khó | 4 ảnh gold + quản lý clip, nghiên cứu chất lượng ảnh |
+| Nguyễn Thanh Quang (TV4) | Thuật toán tracking | Copy, Lucas–Kanade, kiểm tra thuận–ngược |
+| Nguyễn Nhật Hạ (TV5) | QC và đánh giá | Kiểm tra nhãn theo batch nhỏ, NME/coverage |
+
+**Bắt đầu tại [PLAN.md](docs/PLAN.md)** — phân công, task và sản phẩm bàn giao. Agent đọc [AGENTS.md](AGENTS.md), [START_HERE.md](docs/START_HERE.md), sau đó role card tương ứng. Bốn ảnh/người chỉ là batch đầu, không phải toàn bộ công việc.
+
+## Phương pháp
+Copy (M0) → LK tháp ảnh (M1) → kiểm tra thuận–ngược (M2) → kiểm tra hình học (M3) → xử lý thích nghi/khôi phục (M4). Đây là hướng thử nghiệm, chưa có kết quả chứng minh cải tiến. MediaPipe là đối chứng tùy chọn.
+- [Phương pháp và thiết kế thí nghiệm](docs/METHODOLOGY.md) · [Lý thuyết, công thức, nguồn và slide](docs/ALGORITHM_THEORY.md).
+- [Quy tắc VF50](docs/VF50_GUIDELINE.md) · [Dữ liệu và bàn giao Drive](docs/DATA_HANDOFF.md) · [Đánh giá](docs/BENCHMARK.md).
+- [Mốc 03/12](docs/BUILD_PHASE.md) · [Yêu cầu sản phẩm](docs/PRODUCT_SPEC.md) · [Tích hợp](docs/INTEGRATION.md).
 
 ## Tiến độ
+PR30 đã ghép nút V và adapter CVAT local có cấp quyền; chưa có pipeline lấy pixel ảnh gốc, tracking và áp dụng kết quả hoàn chỉnh. Hai chuỗi S01/S02 dùng thử nghiệm dev, không phải tập kiểm thử độc lập. Chưa có NME, số điểm sửa và thời gian đo thực tế được xác nhận. PR32/33 đã bổ sung kế hoạch và lý thuyết.
 
-- Đã chốt đề tài và guideline.
-- Đã có dữ liệu DMD Gaze và chọn hai chuỗi đầu để thử nghiệm.
-- Adapter đọc CVAT local 2.83.0 và UI tối giản đã merge, chưa ghép vào cùng runtime.
-- Branch `extension-build` đã chạy CI; VF-048 đang chờ tích hợp, thuật toán chưa có.
-- Chưa có kết quả NME, số điểm sửa hay thời gian thực nghiệm.
-
-## Cài extension
-
+## Cài đặt
+Người dùng extension:
 ```powershell
 git clone --single-branch --branch extension-build https://github.com/VilaFive/N1-02C-Landmark-Propagation.git VilaFive-Extension
 ```
+Load unpacked thư mục clone một lần ở Chrome/Edge; sau đó Pull → Reload → refresh CVAT. [Hướng dẫn](docs/INSTALL_EXTENSION.md). Không cần Node/Python cho người dùng. Bản hiện tại chưa tracking thật.
 
-Load unpacked thư mục VilaFive-Extension một lần trong Chrome/Edge. Sau đó chỉ Pull → Reload → refresh CVAT. Bản hiện tại là demo, chưa tracking thật. [Hướng dẫn](docs/INSTALL_EXTENSION.md).
+Người phát triển: Git, Node.js 22+, Python 3.11+ khi cần; clone main riêng, chạy `./scripts/setup.ps1 -Role <role>` (lead/geometry/hardcases/tracking/benchmark), `npm run build` nếu phát triển extension, Load unpacked dist. Người làm data/QC không bắt buộc cài môi trường code.
 
-## Cài bản dev
-
-Cần Git, Node.js 22+ và Python 3.11+.
-
-```powershell
-.\scripts\setup.ps1 -Role lead
-npm run build
-```
-
-Mở `chrome://extensions` (hoặc `edge://extensions`), bật Developer mode, Load unpacked thư mục `dist`. Hiện mới có popup mô phỏng; chưa chạy trực tiếp trên job CVAT. Sau khi build lại chỉ cần Reload extension.
-
-Người chỉ dùng tool không cần Node/Python.
-
-## Phân công
-
-| Phần việc | Nội dung |
-|---|---|
-| Lead | Extension và tích hợp CVAT |
-| Geometry | Guideline, ground truth |
-| Hard cases | Chọn dữ liệu và phân tích ca khó |
-| Tracking | Optical Flow, model landmark |
-| Benchmark | Kiểm tra chéo và đo hiệu quả |
-
-## Tài liệu
-
-- [Việc cần làm ngay — Build Phase 03/12](docs/BUILD_PHASE.md)
-- [Đề bài và yêu cầu tool](docs/PRODUCT_SPEC.md) · [UI](docs/UI_SPEC.md)
-- [Guideline VF-50](docs/VF50_GUIDELINE.md) · [Dữ liệu DMD](docs/DATA_PROTOCOL.md) · [Bàn giao qua Drive](docs/DATA_HANDOFF.md)
-- [Phân công](docs/PLAN.md) · [Bắt đầu làm việc](docs/START_HERE.md)
-- [Thuật toán](docs/TRACKING_RESEARCH.md) · [Benchmark](docs/BENCHMARK.md)
-
-GitHub chỉ chứa code/tài liệu kỹ thuật. Dữ liệu và nhãn để local trong `data/`, trao đổi qua Drive riêng khi được phép; không đưa lên Git. Mỗi người làm đúng phần được giao, tạo PR để nhóm review.
+GitHub chỉ chứa code/tài liệu; ảnh, nhãn, dữ liệu thật ở local/Drive riêng được phép. Không push main; tạo PR theo task và phạm vi trong PLAN.

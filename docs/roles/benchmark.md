@@ -1,42 +1,18 @@
-# Member 5 — Independent Evaluation & Benchmark
+# TV5 — Nguyễn Nhật Hạ: QC và đánh giá độc lập
 
-Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-047 → VF-052 → VF-057. Initial branch `benchmark/VF-047-eval-protocol` only after confirmed assignment. Scope: backend/app/metrics.py, backend/app/benchmark.py, backend/tests/test_face.py, backend/tests/test_benchmark.py, benchmark/evaluation/, docs/BENCHMARK.md; no mandatory coding. Check .github/scope.json.
+Task đầu VF-047, branch `benchmark/VF-047-eval-protocol`. Phạm vi: backend/app/metrics.py, backend/app/benchmark.py, backend/tests/test_face.py, backend/tests/test_benchmark.py, benchmark/evaluation/, docs/BENCHMARK.md. Danh tính/quyền ghi theo PLAN.
 
-Read PRODUCT_SPEC, VF50_GUIDELINE and BENCHMARK. 10× is an illustrative goal, not observed. Report seed/processing/review/save, position/state and missing coverage, independent gold and per-condition results. No QC dashboard required.
+**Câu hỏi nghiên cứu:** Tool có thực sự giảm thời gian và số điểm phải sửa mà vẫn đảm bảo chất lượng?
 
-## Research question
-Tool có thực sự tiết kiệm thời gian và công sửa mà vẫn đảm bảo chất lượng?
+## Hôm nay và trước tối 03/12
+- Nhận folder 05_evaluation riêng, kiểm README/mapping/taxonomy/status. Nhận seed/gold/prediction đã đóng băng theo quyền; không mặc định đã có.
+- QC từng batch nhỏ: 2 seed Hải (100 ID), 4 gold Dương (200 ID), 4 gold Hùng (200 ID). Có thể tách từng ảnh, ghi người kiểm, lỗi ID/tọa độ/visibility, đạt/cần sửa/chưa rõ. Nếu chưa có nhãn thì chuẩn hóa công thức trước; Hải có thể chỉ định reviewer độc lập khác, không chặn dev.
+- Thống nhất tập điểm hợp lệ, mẫu số NME, coverage, sai trạng thái, tolerance và aggregation; thử ví dụ tổng hợp gồm điểm thiếu, mẫu số không xác định, common-support. Không suy số điểm sửa/thời gian từ NME. Bàn giao batch đã QC, protocol và số liệu thật nếu đủ; thiếu thì báo pending.
+## Ba tuần
+- VF-047 (ngày 1–7): QC/kiểm tra protocol theo batch linh hoạt, độc lập. Không tự duyệt nhãn mình, không chuyển gold cho tracker.
+- VF-052 (ngày 8–14, sau duyệt): kiểm version/config/split và normalizer, so M0–M4 cùng input, MP riêng; NME cùng tập điểm hợp lệ, coverage, số lượng, lỗi/latency nếu đo, khóa trước held-out.
+- VF-057 (ngày 15–21): kiểm toán tập độc lập/pilot gán tay vs hỗ trợ, đo sự kiện sửa thực tế và thời gian seed+tracking+review+reseed+save, speedup; không dùng cùng clip đã xem gold để pilot annotator. Tổng hợp giới hạn, báo việc chưa làm. Không claim 10× chưa đo.
+Đọc PRODUCT_SPEC, VF50_GUIDELINE, BENCHMARK, METHODOLOGY §§2,6,7, ALGORITHM_THEORY §§9–10. Không bắt buộc code, không dashboard QC; nếu cần script metric chỉ trong scope.
 
-## Labeling contribution
-Small mixed held-out batches, independent labeling or QC; never see same clip's gold while acting as pilot annotator. Other four continue dev; no daily availability needed. No real labels/images in Git. Benchmark coordinates independent QC; report actual time and case coverage.
-
-## 21-day checkpoints
-| Days | Task | Work and deliverable |
-|---|---|---|
-| 1–2 | VF-047 | Agree metric definitions, normalizer, tolerance, seed/stride, privacy and receive one small independent QC batch. |
-| 3–4 | VF-047 | Label or QC a short mixed batch when available; record reviewed/unresolved and return via approved channel. |
-| 5–7 | VF-047 | Cross-review next queued batch or audit independent gold; Lead assigns substitute independent reviewer if unavailable. |
-| 8–10 | VF-052 | Dry-run metric and timing protocol on synthetic data; validate denominator/exclusions, use prepared script if desired. |
-| 11–14 | VF-052 | Verify frozen SHA/config, independent split and batch status; choose manageable pilot units. |
-| 15–17 | VF-057 | Run independent manual/assisted trial or audit completed paired batches when available, verify actual times and corrections. |
-| 18–21 | VF-057 | Summarize completed QC, NME, corrections/frame, time/sequence, missing coverage and limitations; mark unfinished explicitly. |
-
-## Acceptance
-Independent gold or review, batch status and reviewer, correct NME normalizer, reviewed correction count and timer provenance, seed/reseed policy, exclusions and coverage, reproducible summary. No proxy as measured correction/time.
-
-## Fallback
-If unavailable, queue self-contained batches and hand off status; Lead arranges independent backup reviewer. Other four develop on dev without waiting. If tool late, validate gold/protocol and mark actual pilot blocked. No mandatory code. Stay within assigned scope; next VF task needs approval.
-
-## Handoff
-One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.
-
-## Immediate Build Phase 03/12
-Read BUILD_PHASE.md, DATA_PROTOCOL.md and DATA_HANDOFF.md. First batch 02/12: receive eight target gold labels and two seed review tasks through restricted Drive, independent QC when available. Receive frozen predictions separately from M4, never share gold with tracker; audit metric definitions, coverage and actual corrections/time if measured. No dev gate. Actual counts/limits, no mandatory quota. Follow assigned branch/scope; handle/task still needs Lead confirmation.
-
-## Kickoff thực thi VF-047 — QC độc lập, không chặn dev
-Input riêng `05_evaluation` (link Restricted Lead gửi); kiểm README/mapping/taxonomy/status và số ảnh, chưa coi output đã có. Nhận seed reference qua Lead, gold M2/M3 và frozen predictions M4 qua evaluator-only paths khi sẵn. Chia batch QC: 2 seed/100 ID, 4 gold M2/200 ID, 4 gold M3/200 ID; có thể tách từng ảnh, ghi reviewer, lỗi ID/coordinate/visibility, pass/needs fix/unresolved, không tự duyệt nhãn mình. Nếu chưa có label/prediction, chuẩn bị protocol NME normalizer/denominator/exclusions, coverage, state errors, correction count thực đo, time/sequence, synthetic dry-run trong scope; không đợi M4. Khi bận báo batch pending, Lead chỉ định independent backup. Không chia sẻ gold với tracker; không dùng cùng clip gold đã xem để làm pilot annotator. Bàn giao 03/12 các batch đã QC + metric protocol/actual measured results nếu đủ, nêu rõ chưa đo/blocker. Không suy số điểm sửa hoặc thời gian từ NME; không mandatory code. Không truy cập batch người khác trừ được chỉ định reviewer, không thay tracker/geometry/UI.
-
-## Research implementation reference
-Read METHODOLOGY §§2,6,7 and BENCHMARK. VF-047: QC small batches and agree eligibility/normalizer/tolerance/aggregation, synthetic examples of coverage/missing/undefined and common-support error; no wait for tracker. VF-052 after assignment: audit frozen configs, staged ablation M0–M4 and separate MP, per-method coverage/error on common support, false-warning/latency only with evidence, split/freeze. VF-057 independent held-out and manual/assisted actual pilot audit. No unmeasured correction/time or self-approved gold. Async small queue and backup reviewer preserve workload and independent evidence; report actual pending batches.
-
-Read ALGORITHM_THEORY §§9–10 and BENCHMARK for numerical examples and common-support/coverage comparison. Agree normalization before evaluation; synthetic numbers are not results.
+## Quy tắc chung
+Chỉ ghi repo sau khi Lead xác nhận username và quyền; task sau cần duyệt. Theo PLAN/AGENTS, .github/scope.json. Dữ liệu/nhãn thật chỉ Drive riêng/local được phép, không Git. Ghi phương pháp, cấu hình, test thật, kết quả hoặc blocker, giới hạn và bước tiếp; không tự duyệt nhãn mình. Không chờ việc người khác nếu có thể làm mẫu tổng hợp. Không sửa ngoài phạm vi, không tự merge/push main.

@@ -1,43 +1,18 @@
-# Member 2 — Ground Truth & Landmark Geometry
+# TV2 — Phạm Văn Dương: Dữ liệu và hình học landmark
 
-Assignment: Lead-owned roster in PLAN.md or approved issue. Proposed tasks VF-044 → VF-049 → VF-054. Initial branch `geometry/VF-044-guideline-gold` only after confirmed assignment. Scope: research/geometry/, packages/qc-core/src/geometry/, packages/qc-core/tests/geometry/; no mandatory code. Check .github/scope.json.
+Task đầu VF-044, branch `geometry/VF-044-guideline-gold`. Phạm vi: research/geometry/, packages/qc-core/src/geometry/, packages/qc-core/tests/geometry/. Danh tính/quyền ghi theo PLAN.
 
-VF50_GUIDELINE.md is verified V1 semantic summary. Verify actual job taxonomy/mentor applicability and mapping 478→50 per ID using reviewed gold; upper eyebrow boundary, correct nose endpoint, lips and valid coincident points. No blanket drift threshold or model confidence as state.
+**Câu hỏi nghiên cứu:** Làm sao nhận biết điểm bị lệch hoặc đảo ID mà không đánh nhầm biểu cảm tự nhiên?
 
-## Research question
-Làm sao biết điểm vẫn đúng vị trí và đúng ngữ nghĩa qua thời gian?
+## Hôm nay và trước tối 03/12
+- Nhận folder 02_gold_m2 riêng từ Hải. Kiểm README/mapping/taxonomy/status. Gán tay 4 ảnh: S01 gốc 3930/3960, S02 720/750; đối chiếu index CVAT. Shape, 7 skeleton/50 ID, đúng VF50, không dùng model làm gold. Export CVAT XML vào output; ghi điểm khó, kiểm chéo Hùng nếu được phép.
+- Lập bảng quy tắc hình học theo vùng (mắt/môi/mũi/mày/contour), phân biệt biến dạng hợp lệ và lỗi. Thử mẫu 50 điểm tổng hợp: tịnh tiến/xoay/scale, nhắm mắt/mở miệng, đảo ID, outlier, drift, thiếu điểm neo.
+- Đọc lý thuyết khoảng cách chuẩn hóa, Procrustes/similarity transform, affine/RANSAC; thử ví dụ có kết quả hoặc blocker. Không mặc định mặt cứng, không tự sửa tọa độ/visibility. Bàn giao 4 nhãn, trạng thái review, bảng quy tắc và ít nhất một ví dụ hợp lệ/một lỗi.
+## Ba tuần
+- VF-044 (ngày 1–7): mở rộng gold theo batch Hùng phân phối, đo thời gian, kiểm tra guideline/side/visibility; lập bảng ánh xạ MediaPipe 478→VF50 theo từng ID (khớp trực tiếp/suy ra/không khớp), bằng chứng được phép, không ép mapping.
+- VF-049 (ngày 8–14, sau duyệt): bộ kiểm tra hình học độc lập nhận tọa độ/ID/status, trả cảnh báo/lý do/unknown, thử false warning và lỗi bỏ sót; Quang kết hợp M2→M3, Dương không sửa tracker/UI. So sánh cùng dữ liệu dev qua evaluator, không đưa gold cho Quang.
+- VF-054 (ngày 15–21): kiểm tra bản đã khóa, tổng hợp theo vùng, hạn chế, ví dụ bảo vệ. Không chỉnh trên gold ẩn.
+Đọc VF50_GUIDELINE, METHODOLOGY §§2,4,6,7, ALGORITHM_THEORY §§6,9–10 (R5/R7/R10), DATA_HANDOFF. Có thể nhờ agent làm script trong scope; nghiên cứu có bằng chứng là bắt buộc, không bắt buộc code production hôm nay.
 
-## Labeling contribution
-Head turns, bow/raise, expression and normal sequences; independent manual landmarks, cross-review with member 3. Label counts adjusted after timed sample. No real labels/images in Git. Benchmark coordinates independent QC; report actual time and case coverage.
-
-## 21-day checkpoints
-| Days | Task | Work and deliverable |
-|---|---|---|
-| 1–2 | VF-044 | Read VF50_GUIDELINE and authorized original/diagram; record job applicability and unclear rules and ask Lead about ambiguous visibility. |
-| 3–4 | VF-044 | Select authorized dev clips, manually label seed and subsequent chosen frames, record identity and sampling. |
-| 5–7 | VF-044 | Cross-review labels, identify contour/eye/lip/nose/brow changes; establish valid vs invalid examples. |
-| 8–10 | VF-049 | Create reviewed geometry criteria and synthetic examples (optional scripts) for drift, shape and semantic swaps. |
-| 11–14 | VF-049 | Apply criteria to dev tracker output, file reproducible failures for member 4, freeze rule evidence. |
-| 15–17 | VF-054 | Review frozen results using assigned independent batch; report aggregate geometry failures without revealing held-out gold for tuning. |
-| 18–21 | VF-054 | Deliver reviewed labels through approved channel, geometry checklist, rule limitations and examples for defense. |
-
-## Acceptance
-Verified IDs/side/visibility, independent labels and cross-review record, normal and unusual valid cases, false-warning counterexamples, no geometry rule claimed as absolute; optional scripts have tests.
-
-## Fallback
-Missing job-specific clarification: only verified subset or mark unknown and ask Lead; prepare case matrix and synthetic examples. Tracker late: independent labeling and manual consistency QC. No need to code to finish core deliverable. Stay within assigned scope; next VF task needs approval.
-
-## Handoff
-One issue/PR per assigned task; record checkpoint, actual evidence/test or approved artifact reference, unresolved cases and next. Data-only work may remain outside Git, use sanitized status. Explain input/output, research question and one real or clearly synthetic example. Lean/Guided per START_HERE. No claim that an unreviewed batch passed.
-
-## Immediate Build Phase 03/12
-Read BUILD_PHASE.md, DATA_PROTOCOL.md and DATA_HANDOFF.md. First batch 02/12: four independently annotated target frames (2 S01 + 2 S02) from M2 Drive folder if authorized, no tracker suggestion. Verify shared taxonomy/mapping, return annotations in own output folder and cross-review member 3. Do not wait for extension; native CVAT local or authorized shared environment. Actual counts/limits, no mandatory quota. Follow assigned branch/scope; handle/task still needs Lead confirmation.
-
-## Kickoff thực thi VF-044 — không chỉ gán bốn ảnh
-Input riêng: `02_gold_m2` (link Restricted Lead gửi), S01 frame gốc 3930/3960, S02 720/750; CVAT local index đối chiếu mapping. Mở README/mapping/taxonomy/status, kiểm đủ 4 PNG; tự gán Shape 7 skeleton/50 ID, không model làm gold, export CVAT XML vào output được phép, ghi ambiguity và cross-review M3. Không cần đợi seed/tracker.
-Cùng ngày: lập checklist đúng/sai về khoảng cách tương đối, thứ tự semantic ID, mắt/môi/contour và trạng thái; tạo synthetic 50-point fixtures gồm chuyển động hợp lệ (quay/scale, biểu cảm, nhắm mắt) và lỗi (swap ID, outlier, drift cục bộ). Thử distance ratio, similarity/Procrustes hoặc affine/RANSAC như giả thuyết, không ép mọi mặt rigid. Ghi false positives/counterexamples; không suy ra visibility hoặc sửa tọa độ tự động. Có thể thử mapping MediaPipe 478→VF50 trên synthetic/authorized dev, per-ID evidence, đánh dấu unmatched; không lấy model làm gold. VF-044 chỉ checklist, nghiên cứu/fixture độc lập trong scope; module Geometry Check và dev comparison ở VF-049 sau khi Lead giao. Không sửa tracker/adapter/UI. Bàn giao ngày 03/12: 4 annotation + review status, checklist/ambiguities, ít nhất một ví dụ hợp lệ và một lỗi synthetic có lý giải (không bịa số liệu). Tuần sau module nhận point IDs/coordinates/status, trả warning+reason, thử false-warning và gửi evidence M4; M4 quyết định triển khai recovery, Lead tích hợp.
-
-## Research implementation reference
-Read METHODOLOGY §§2,4,6,7. VF-044: 4 independent gold + per-region rule table + synthetic valid/invalid fixture set + draft VF50↔MP mapping evidence (mark unmatched); explain normalized distance/similarity-fit residual and limitations. Work now without tracker. VF-049 after assignment: independent geometry checker with warnings/reasons, stable IDs, missing-anchor handling and false-positive tests; TV4 owns composition for M2→M3. VF-054 frozen audit. No forced shape correction, gold disclosure, tracker changes or hidden-gold tuning. Provide method/config, reproducible test and evidence even when negative.
-
-Required study: ALGORITHM_THEORY §§6,9–10 (R5/R7/R10). Explain similarity fit, normalized distance/residual, nonrigid counterexamples and warning quality before checker implementation.
+## Quy tắc chung
+Chỉ ghi repo sau khi Lead xác nhận username và quyền; task sau cần duyệt. Theo PLAN/AGENTS, .github/scope.json. Dữ liệu/nhãn thật chỉ Drive riêng/local được phép, không Git. Ghi phương pháp, cấu hình, test thật, kết quả hoặc blocker, giới hạn và bước tiếp; không tự duyệt nhãn mình. Không chờ việc người khác nếu có thể làm mẫu tổng hợp. Không sửa ngoài phạm vi, không tự merge/push main.
