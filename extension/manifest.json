@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VilaFive N1-02C — CVAT Assistant (Dev)",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Read-only annotation assistant for approved CVAT local 2.83.0 jobs.",
   "permissions": ["storage"],
   "action": {

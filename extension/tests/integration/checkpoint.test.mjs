@@ -37,7 +37,7 @@ test('checkpoint controls always disable tracking/apply and expose actual job/fr
  s={status:'ready',frame:{key:{sequenceId:'synthetic',frameIndex:1,revision:'a'}}};
  assert.deepEqual(c.getState().range,{first:0,last:2});assert.equal(c.getState().currentFrame,1);assert.equal(c.getState().phase,'blocked');
  assert.equal(c.getState().canStart,false);assert.equal(c.getState().canApply,false);c.start();c.resume();c.stop();assert.equal(c.getState().phase,'blocked');
- const off=c.subscribe(()=>{});assert.equal(ls.size,1);off();assert.equal(ls.size,0);
+ const off=c.subscribe(()=>{});assert.equal(ls.size,1);off();assert.equal(ls.size,1);c.dispose();assert.equal(ls.size,0);
 });
 
 test('native review points never appear as tracker proposals; stale explicit proposals are dropped',()=>{

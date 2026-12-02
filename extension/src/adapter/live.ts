@@ -20,6 +20,8 @@ export interface CvatSnapshot {
 }
 export interface JobPermission {
   sequenceId: string;
+  /** Separate, explicit permission for original-pixel reads; older grants remain metadata-only. */
+  readPixels?: boolean;
   /** Explicitly confirmed single driver for ungrouped skeletons, never largest face. */
   ungroupedDriverId?: string;
   groupFaces?: Readonly<Record<number, string>>;
