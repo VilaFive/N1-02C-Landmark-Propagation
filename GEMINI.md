@@ -1,4 +1,4 @@
 # Gemini / Antigravity
 @./AGENTS.md
 
-Read docs/START_HERE.md at session startup and resume. If imports are unavailable, read AGENTS.md directly. Follow shared policy; do not invent assignments or competing rules.
+Đọc docs/START_HERE.md khi bắt đầu hoặc tiếp tục phiên. Nếu không hỗ trợ import, đọc AGENTS.md trực tiếp. Tuân thủ quy tắc chung; không tự nhận việc hoặc tạo quy tắc cạnh tranh.

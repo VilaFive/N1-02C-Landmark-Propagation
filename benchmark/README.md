@@ -1,2 +1,2 @@
-# N1-02C benchmark
-See docs/BENCHMARK.md. Actual data and results in approved restricted Drive/local storage (DATA_HANDOFF.md), not Git. Separate hardcases and evaluation scopes.
+# Đánh giá N1-02C
+Xem docs/BENCHMARK.md. Dữ liệu và kết quả thật chỉ lưu Drive riêng/local được phép (DATA_HANDOFF.md), không Git. Phạm vi hardcases và evaluation tách riêng.

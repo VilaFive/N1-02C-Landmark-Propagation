@@ -1,4 +1,4 @@
 # Claude Code
 @AGENTS.md
 
-Read docs/START_HERE.md at session startup and resume. If import is unavailable, read AGENTS.md directly. Verify the assignment before edits.
+Đọc docs/START_HERE.md khi bắt đầu hoặc tiếp tục phiên. Nếu không hỗ trợ import, đọc AGENTS.md trực tiếp. Xác minh phân công trước khi sửa.

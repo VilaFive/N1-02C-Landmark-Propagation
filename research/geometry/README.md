@@ -1,2 +1,2 @@
 # VF-044 / VF-049 / VF-054
-Verified semantic/geometry criteria, synthetic examples and optional scripts. No actual labels, images or private guidelines in Git. Use role card and approved external storage. No code required for labeling/QC.
+Tiêu chí ngữ nghĩa/hình học đã xác minh, ví dụ tổng hợp và script tùy chọn. Không nhãn, ảnh hoặc guideline riêng tư thật trong Git. Theo role card và nơi lưu trữ được phép. Không buộc code khi gán nhãn/QC.

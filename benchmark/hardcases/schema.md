@@ -1,2 +1,2 @@
-# Hard-case evidence template (synthetic only in Git)
-Case category, condition, severity, seed/stride, expected point visibility (verified/unknown), first failed frame, lost point IDs, recovery frame or unresolved, evidence reference and reviewer. Actual clip IDs/labels kept in approved storage. Suggested categories: pose/profile, bow/raise, glasses/reflection, occlusion, exit/re-entry, blur, lighting, expression. Multiple categories allowed. Distinguish tracker failure from ambiguous gold.
+# Mẫu bằng chứng ca khó (Git chỉ chứa ví dụ tổng hợp)
+Loại ca, điều kiện, mức độ, seed/stride, visibility kỳ vọng (đã xác minh/chưa rõ), frame lỗi đầu, ID điểm mất dấu, frame hồi phục hoặc chưa giải quyết, tham chiếu bằng chứng và người kiểm. ID clip/nhãn thật chỉ ở nơi lưu trữ được phép. Nhóm gợi ý: góc mặt/nghiêng, cúi/ngẩng, kính/phản chiếu, che khuất, ra/vào khung, mờ, ánh sáng, biểu cảm. Có thể nhiều nhóm. Phân biệt lỗi tracker với gold chưa rõ.
