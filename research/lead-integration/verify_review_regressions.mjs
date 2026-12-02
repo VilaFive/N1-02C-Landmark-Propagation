@@ -51,6 +51,10 @@ try{
  assert(copied.points.every(p=>p.visibility==='unknown'&&['review','lost'].includes(p.state)));
  assert.deepEqual(copied.points.filter(p=>p.state==='lost').map(p=>p.semanticId),copied.outside);
  pass('packaged MAIN world imports actual copyBaseline/core contract; its real output and seed Outside handling are accepted');
+ const cachedAccess=await page.evaluate(()=>{
+  const current=location.pathname;history.pushState({},'', '/tasks/999999/jobs/999999');
+  const denied=window.__review.getDraft()===null&&window.__review.getState().phase==='blocked';history.replaceState({},'',current);return denied;
+ });assert(cachedAccess);pass('cached draft fails closed on a route mismatch before native adapter dispatch');
  const changeFrame=async n=>{const input=page.getByRole('spinbutton').first();await input.fill(String(n));await input.press('Enter');return ready(n);};
  await changeFrame(1);await page.waitForFunction(()=>{const s=window.__vf().adapter.getState();return s.status==='ready'&&s.proposals&&s.proposals.key.revision===s.frame.key.revision;});
  await page.waitForFunction(()=>!!document.querySelector('#vilafive-extension').firstElementChild.shadowRoot.querySelector('.ring').getAttribute('d'));

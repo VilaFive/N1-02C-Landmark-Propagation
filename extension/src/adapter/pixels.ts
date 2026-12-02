@@ -3,7 +3,7 @@ import type {FramePixels} from "../../../packages/qc-core/src/contracts/tracking
 import type {CvatReadOnlyAdapter,LivePermission} from "./live.js";
 
 export interface PixelPair {readonly previous:FramePixels;readonly next:FramePixels;}
-export interface PairReader {reason():string|null;readPair(signal:AbortSignal):Promise<PixelPair>;}
+export interface PairReader {reason():string|null;accessReason?():string|null;readPair(signal:AbortSignal):Promise<PixelPair>;}
 export type PixelPort=Readonly<{
   origin:()=>string; path:()=>string;
   fetch:(url:string,options:RequestInit)=>Promise<Response>;
@@ -28,7 +28,7 @@ export class CvatPixelReader implements PairReader {
       this.key=next;
     });
   }
-  private context(){
+  private context(requirePair=true){
     if(!this.active)throw Error("Pixel reader đã đóng");
     const state=this.adapter.getState(),meta=this.adapter.getMetadata();
     if(state.status!=="ready"||!meta)throw Error("Chưa xác minh job/frame");
@@ -38,13 +38,15 @@ export class CvatPixelReader implements PairReader {
     if(grant?.readPixels!==true)throw Error("Chưa cấp quyền đọc pixel gốc");
     if(grant.sequenceId!==state.frame.key.sequenceId)throw Error("Danh tính chuỗi pixel không khớp");
     const i=state.frame.key.frameIndex,numbers=meta.frameNumbers;
-    if(numbers[i]!==meta.currentCvatFrame||i+1>=numbers.length)throw Error("Không có frame liền kề tiếp theo");
+    if(numbers[i]!==meta.currentCvatFrame||requirePair&&i+1>=numbers.length)throw Error("Không có frame liền kề tiếp theo");
     const previous=numbers[i],next=numbers[i+1];
-    if(meta.deletedCvatFrames?.some(n=>n===previous||n===next))throw Error("Frame trong cặp đã bị xóa; không tự bỏ qua");
-    if(next!==previous+1||grant.originalFrames[next]!==grant.originalFrames[previous]+1)throw Error("Hai frame không liên tiếp trong nguồn gốc");
+    if(meta.deletedCvatFrames?.some(n=>n===previous||requirePair&&n===next))throw Error("Frame trong cặp đã bị xóa; không tự bỏ qua");
+    if(requirePair&&(next!==previous+1||grant.originalFrames[next]!==grant.originalFrames[previous]+1))throw Error("Hai frame không liên tiếp trong nguồn gốc");
     return {state,meta,previous,next};
   }
   reason():string|null{try{this.context();return null;}catch(e){return e instanceof Error?e.message:"Pixel không khả dụng";}}
+  /** Access check for a cached display, independent of whether another pair exists. */
+  accessReason():string|null{try{this.context(false);return null;}catch(e){return e instanceof Error?e.message:"Pixel không khả dụng";}}
   async readPair(signal:AbortSignal):Promise<PixelPair>{
     const context=this.context(),controller=new AbortController();
     const cancel=()=>controller.abort();signal.addEventListener("abort",cancel,{once:true});

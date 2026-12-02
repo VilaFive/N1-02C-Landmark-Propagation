@@ -33,6 +33,12 @@ test('last frame, nonadjacent native range and corrupt decoded buffer fail close
  s.frame.key.frameIndex=0;f.set(s,{...f.adapter.getMetadata(),currentCvatFrame:0,frameNumbers:[0,2]});await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.requests.length,0);
  f.set(s,{...f.adapter.getMetadata(),frameNumbers:[0,1,2]});f.port.decode=async()=>new Uint8ClampedArray(1);await assert.rejects(f.reader.readPair(new AbortController().signal),/Buffer/);f.reader.dispose();
 });
+test('cached-display access checks route/permission even at the final frame without an adjacent pair',()=>{
+ const f=setup(),s=structuredClone(f.adapter.getState());s.frame.key.frameIndex=2;f.set(s,{...f.adapter.getMetadata(),currentCvatFrame:2});
+ assert.match(f.reader.reason(),/liền kề/);assert.equal(f.reader.accessReason(),null);
+ f.path('/tasks/9/jobs/99');assert.match(f.reader.accessReason(),/CVAT/);assert.equal(f.requests.length,0);f.reader.dispose();
+ const denied=setup(p=>p.jobs[7].readPixels=false);assert.match(denied.reader.accessReason(),/quyền/);denied.reader.dispose();
+});
 for(const code of [403,404])test('HTTP '+code+' never retries compressed/other job',async()=>{
  const f=setup();let calls=0;f.port.fetch=async()=>{calls++;return new Response('',{status:code});};await assert.rejects(f.reader.readPair(new AbortController().signal),new RegExp(String(code)));assert.equal(calls,1);assert.equal(f.decodes.length,0);f.reader.dispose();
 });

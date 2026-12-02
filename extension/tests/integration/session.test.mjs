@@ -52,3 +52,7 @@ test('partial loss remains null/unknown and is never inferred as human occluded 
 test('pixel pair with a skipped target never reaches tracker',async()=>{const f=setup();f.dependencies.pixels.readPair=async()=>{const p=f.pair();p.next.key.frameIndex=2;return p;};f.controls.start();await tick();assert.equal(f.calls(),0);assert.equal(f.controls.getDraft(),null);f.controls.dispose();});
 test('tracker cannot infer Occluded from tracking failure',async()=>{const f=setup();f.dependencies.tracker.track=async()=>{const r=f.response();r.frame.faces[0].points[0].visibility='occluded';return r;};f.controls.start();await tick();assert.equal(f.controls.getDraft(),null);assert.match(f.controls.getState().reason,/visibility/);f.controls.dispose();});
 test('pixel pair with stale target revision or ordinary array is rejected',async()=>{for(const corrupt of [p=>p.next.key.revision='stale',p=>p.previous.rgba=Array(64*12*4).fill(0)]){const f=setup();f.dependencies.pixels.readPair=async()=>{const p=f.pair();corrupt(p);return p;};f.controls.start();await tick();assert.equal(f.calls(),0);f.controls.dispose();}});
+test('cached result is hidden immediately when access fails before an adapter dispatch',async()=>{
+ const f=setup();f.controls.start();await tick();assert(f.controls.getDraft());
+ f.dependencies.pixels.reason=()=> 'route/permission revoked';assert.equal(f.controls.getDraft(),null);assert.equal(f.controls.getState().phase,'blocked');assert.equal(f.controls.getState().canApply,false);f.controls.dispose();
+});

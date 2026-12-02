@@ -102,7 +102,7 @@ export class IntegrationControls implements TrackingControls {
     const s=this.adapter.getState(),draft=this.draft;
     const display=!this.disposed&&s.status==="ready"&&draft&&this.seed&&
       draft.generation===this.generation&&sameFrameKey(draft.humanSeedKey,this.seed.key)&&
-      this.adapter.getMetadata()?.jobId===this.job&&this.targetKey&&sameFrameKey(s.frame.key,this.targetKey)&&!s.frame.faces.length;
+      this.adapter.getMetadata()?.jobId===this.job&&this.targetKey&&sameFrameKey(s.frame.key,this.targetKey)&&!s.frame.faces.length&&!this.accessReason();
     // The immutable tracker output retains its original target key. Only this display copy
     // is bound to the verified empty native target revision; UI sameKey stays strict.
     if(!display&&!this.showing)return;
@@ -110,12 +110,14 @@ export class IntegrationControls implements TrackingControls {
     this.adapter.setProposals?.(display?{...draft.frame,key:{...s.frame.key}}:null);
   }
   private seedReady():boolean{const s=this.adapter.getState();return s.status==="ready"&&!!this.seed&&seedValid(this.seed,s.frame);}
+  private accessReason():string|null{const p=this.dependencies?.pixels;return (p?.accessReason?p.accessReason():p?.reason())??null;}
   getState():SessionState {
     const s=this.adapter.getState(),m=this.adapter.getMetadata();
     const disabled={canStart:false,canResume:false,canApply:false};
     if(this.disposed||s.status!=="ready"||!m)return {phase:"unsupported",reason:this.disposed?"Phiên đã đóng":s.status==="unavailable"?s.reason:"Chưa xác minh job",...disabled};
     const context={key:s.frame.key,jobId:m.jobId,currentFrame:m.currentCvatFrame,range:{first:m.frameNumbers[0],last:m.frameNumbers[m.frameNumbers.length-1]}};
     if(!this.dependencies?.tracker)return {phase:"blocked",reason:"Chưa có thuật toán tracking",...context,...disabled};
+    const access=this.accessReason();if(access)return {phase:"blocked",reason:access,...context,...disabled};
     if(this.draft&&this.seed&&this.draft.generation===this.generation&&this.phase==="done")return {phase:"done",reason:this.message,...context,...disabled,progress:{done:1,total:1}};
     const reason=this.dependencies.pixels.reason();if(reason)return {phase:"blocked",reason,...context,...disabled};
     if(!this.seedReady())return {phase:this.phase==="needs-seed"?"needs-seed":"no-seed",reason:"Chưa có seed được duyệt cho revision hiện tại",...context,...disabled};
@@ -127,7 +129,7 @@ export class IntegrationControls implements TrackingControls {
     const s=this.adapter.getState();if(this.disposed||s.status!=="ready"||!seedValid(reviewedSeed,s.frame))throw Error("Seed không khớp nhãn/revision hiện tại");
     this.invalidate();this.seed=owned(reviewedSeed);this.phase="ready";this.message="";this.displayDraft();this.emit();
   }
-  getDraft():PairDraft|null{return !this.disposed&&this.adapter.getState().status==="ready"&&this.adapter.getMetadata()?.jobId===this.job?this.draft:null;}
+  getDraft():PairDraft|null{return !this.disposed&&this.adapter.getState().status==="ready"&&this.adapter.getMetadata()?.jobId===this.job&&!this.accessReason()?this.draft:null;}
   start():void{if(this.getState().canStart===true)void this.run();}
   resume():void{if(this.getState().canResume===true)void this.run();}
   stop():void{
