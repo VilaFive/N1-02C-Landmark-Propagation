@@ -1,2 +1,2 @@
-# VF-060 — Lead UI lane
-Merged VF-060 V/panel/passive overlay consume ReadOnlyAdapter and optional explicit controls; no CVAT DOM access. Test projection/status/cleanup/pointer pass-through. VF-048 integration scope per docs/INTEGRATION.md; no fake live state.
+# VF-060 — phạm vi UI của Lead
+Nút V/panel/lớp đề xuất thụ động đã merge, dùng ReadOnlyAdapter và điều khiển tường minh tùy chọn; không truy cập DOM CVAT. Kiểm chiếu tọa độ/trạng thái/dọn tài nguyên/không chặn chuột. Tích hợp VF-048 theo docs/INTEGRATION.md, không giả trạng thái live.

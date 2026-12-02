@@ -1,53 +1,29 @@
-﻿# VF-043 local adapter
+# VF-043 — adapter local (mốc lịch sử)
 
-CVAT 2.83.0 only; reads the public `cvatUI.registerComponent` entrypoint and its
-`globalStateDidUpdate` callback. No private Redux/React hooks, native mutations,
-auto-save, or network calls beyond same-origin `/api/server/about`.
+Chỉ CVAT 2.83.0; đọc điểm mở rộng công khai `cvatUI.registerComponent` và callback `globalStateDidUpdate`. Không dùng hook Redux/React riêng, sửa nhãn, tự lưu hoặc gọi mạng ngoài cùng origin `/api/server/about`.
 
-- `vf50.ts`: validate all seven names, 50 semantic IDs, runtime label/node IDs and edges.
-- `live.ts`: explicit job/driver permissions, frame mapping, immutable snapshots and revision invalidation.
-- `cvat-plugin.ts`: lifecycle, empty-job detection and native unsaved annotation updates.
-- `getMetadata()` retains native skeleton/element identities, original frame and taxonomy.
-- `getState()` implements the existing read-only adapter contract. Native points remain `review`, never inferred reviewed seed/gold. Partial annotations stay partial; ambiguous driver groups fail closed.
+- `vf50.ts`: kiểm tra đủ bảy tên, 50 ID ngữ nghĩa, ID nhãn/nút lúc chạy và cạnh.
+- `live.ts`: quyền job/tài xế tường minh, ánh xạ frame, snapshot bất biến và vô hiệu hóa revision.
+- `cvat-plugin.ts`: vòng đời, nhận job trống và cập nhật nhãn CVAT chưa lưu.
+- `getMetadata()` giữ danh tính skeleton/element gốc, frame gốc và taxonomy.
+- `getState()` triển khai hợp đồng chỉ đọc; điểm native ở trạng thái `review`, không tự coi là seed/gold đã duyệt. Nhãn thiếu vẫn thiếu, nhóm tài xế mơ hồ thì từ chối.
 
-Build with `npm run build`. Run tests only in this worktree (Node's default test
-discovery also descends into ignored sibling worktrees):
-
+Build bằng `npm run build`. Chạy test chỉ trong worktree này (Node mặc định có thể dò cả worktree lân cận bị ignore):
 ```powershell
 $Vf43Tests = @(rg --files extension/tests packages/qc-core/tests -g '*.test.mjs')
 node --test @Vf43Tests
 node research/lead-adapter/build_local.mjs
 ```
+`build_local.mjs` đọc bản chuẩn bị local bị ignore và tạo `.local/vf043-extension`, gói kiểm chứng MV3 chỉ localhost. Load unpacked thư mục đó trên Chrome/Edge, mở job CVAT local được phép. Không chèn điều khiển UI. Điểm truy cập runtime: `window.vilaFiveVF043.adapter`. Manifest/UI/hợp đồng chung không đổi ở mốc VF-043.
 
-`build_local.mjs` reads ignored local preparation records and generates
-`.local/vf043-extension`, an unpacked localhost-only MV3 verification package.
-Load that directory in Chrome/Edge, then open an approved local CVAT job. No UI
-controls are injected. Runtime integration handle: `window.vilaFiveVF043.adapter`.
-The shared extension manifest, UI and contracts are unchanged.
+`prepare_local.py --approved-local-dmd` cần quyền dữ liệu local rõ ràng và `.local/vf043/accounts.json` bị ignore. Tạo task chuỗi đầy đủ và task gold bốn ảnh tách biệt, kiểm thứ tự frame upload và tài khoản tracker nhận 403/404 với gold. Không tạo nhãn thật. Dùng chủ sở hữu tracker/gold không phải admin tách riêng; admin không phải ranh giới cô lập gold.
 
-`prepare_local.py --approved-local-dmd` requires explicit local-data permission
-and ignored `.local/vf043/accounts.json`. It creates separate full-sequence and
-four-image gold tasks, verifies uploaded frame ordering and tests that the tracker
-account receives 403/404 for gold. It generates no real annotation. Use separate
-non-admin tracker/gold owners; an administrator is not a gold isolation boundary.
-
-Explicit browser verification (already installed Playwright/Chromium, no install):
-
+Kiểm tra trình duyệt tường minh (Playwright/Chromium đã cài, không cài thêm):
 ```text
 node research/lead-adapter/verify_local.mjs <playwright-index.mjs> <chromium.exe>
 ```
+Test chỉ ghi fixture trong task tổng hợp được đặt tên. Kiểm MV3 thật, đủ 50 ID, visibility, kéo native trước Save, Undo, điều hướng, job chuỗi trống được cấp quyền và server từ chối gold. Nhãn thật vẫn trống. Bằng chứng local, tài khoản, ảnh, job ID và mapping frame ở ngoài Git.
 
-That test writes fixtures only in its named synthetic task. It verifies actual
-MV3 loading, all 50 IDs, visibility, native drag before Save, Undo, navigation,
-empty authorized sequence jobs and server-side gold denial. Real labels remain empty.
-Local evidence, account details, images, job IDs and frame mappings stay ignored.
+Giới hạn tại mốc VF-043: chưa pixel capture, viewport transform, tracking, apply hay ghép UI. Đọc metadata/frame trên phiên bản đã kiểm, từ chối origin/job/version không hỗ trợ, nhãn bị lọc, thiếu mapping hoặc không rõ tài xế. Sau dispose, callback công khai bất hoạt (phiên bản này không có API hủy đăng ký plugin). Refresh trang sau reload extension. Trạng thái tích hợp mới hơn xem docs/INTEGRATION.md.
 
-Limits: no pixel capture, viewport transform, tracking, apply or UI integration.
-Metadata/frame reads work on the tested version; unsupported origin/job/version,
-filtered annotations, missing mapping or ambiguous driver identity fail closed.
-After dispose, the public CVAT callback becomes inert (this version exposes no
-plugin unregister API). Refresh the page after reloading an unpacked extension.
-
-Interface provenance, inspected in the installed v2.83.0 source:
-`cvat-ui/src/components/plugins-entrypoint.tsx`, `cvat-ui/src/cvat-store.ts`,
-`cvat-core/src/labels.ts`, `object-state.ts` and `frames.ts`. No third-party code copied.
+Nguồn giao diện đã kiểm trong CVAT v2.83.0 cài local: `cvat-ui/src/components/plugins-entrypoint.tsx`, `cvat-ui/src/cvat-store.ts`, `cvat-core/src/labels.ts`, `object-state.ts`, `frames.ts`. Không sao chép code bên thứ ba.

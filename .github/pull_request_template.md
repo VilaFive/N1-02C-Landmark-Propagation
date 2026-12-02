@@ -1,18 +1,18 @@
-## Task
-- VF ID:
-- Assigned role / member:
-- Dependencies merged:
-- Allowed paths:
+## Nhiệm vụ
+- Mã VF:
+- Thành viên / vai trò được giao:
+- Các phụ thuộc đã merge:
+- Đường dẫn được phép sửa:
 
-## Changes
+## Thay đổi
 - 
 
-## Verification
-- Commands and actual results:
-- Scope check (committed diff + layout):
-- No generated/cache/private files or unapproved new root paths:
-- Manual test / known limitations:
+## Kiểm chứng
+- Lệnh và kết quả thực tế:
+- Kiểm tra phạm vi (diff đã commit và cấu trúc):
+- Không có file sinh tự động/cache/riêng tư hoặc đường dẫn gốc chưa được duyệt:
+- Kiểm thử thủ công / giới hạn đã biết:
 
-## Handoff
-- Contract changes requested (not made without approval):
-- Follow-up / blockers:
+## Bàn giao
+- Đề xuất đổi hợp đồng (chưa thực hiện nếu chưa duyệt):
+- Việc tiếp theo / vướng mắc:

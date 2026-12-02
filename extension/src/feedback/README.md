@@ -1,2 +1,2 @@
-# VF-048 integration
-Local in-session correction/reseed/review evidence; real metric collection needs permission, no unauthorized persistence or export. Pending.
+# Tích hợp VF-048
+Bằng chứng sửa điểm/đặt lại seed/review trong phiên local; thu chỉ số thật cần quyền, không lưu hoặc xuất trái phép. Chưa triển khai.

@@ -1,2 +1,2 @@
-# Optional Python research tests
-Synthetic or approved local tests; browser implementation tests in packages/qc-core/tests/tracking/.
+# Kiểm thử nghiên cứu Python tùy chọn
+Dùng mẫu tổng hợp hoặc dữ liệu local được phép; kiểm thử bản trình duyệt nằm ở packages/qc-core/tests/tracking/.

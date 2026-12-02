@@ -1,1 +1,1 @@
-Read root AGENTS.md and docs/START_HERE.md at session startup and resume. Verify the assigned task, role, branch and allowed paths before editing. Follow docs/PLAN.md and .github/scope.json; stay read-only if assignment is missing or conflicting.
+Đọc AGENTS.md ở thư mục gốc và docs/START_HERE.md khi bắt đầu hoặc tiếp tục phiên. Xác minh tài khoản, task, vai trò, branch và đường dẫn được phép trước khi sửa. Theo docs/PLAN.md và .github/scope.json; chỉ đọc nếu phân công thiếu hoặc xung đột.

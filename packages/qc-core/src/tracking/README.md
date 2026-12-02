@@ -1,2 +1,2 @@
 # VF-046 / VF-051 / VF-056
-Member 4 implements browser-local tracker via PairwiseTracker. No CVAT state access or network. Optional Python reference. Verify LK, runtime/CSP/license and approve dependencies first. No tracker yet.
+TV4 triển khai tracker trên trình duyệt qua PairwiseTracker. Không truy cập trạng thái CVAT hoặc mạng. Python chỉ tham khảo tùy chọn. Xác minh LK, runtime/CSP/giấy phép và duyệt phụ thuộc trước. Chưa có tracker ảnh thực tế.
