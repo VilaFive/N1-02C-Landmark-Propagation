@@ -40,3 +40,5 @@ Ngày ~7 có đầu ra riêng từng người; ~14 khóa phiên bản/cấu hìn
 ## 5. Phạm vi và phối hợp
 Theo .github/scope.json, một người/agent ghi mỗi worktree. Không sửa chồng phần người khác, tự thêm dependency/hợp đồng chung, push main, force push, tự merge hoặc ghi extension-build. Lead duyệt PR; kiểm tra layout/scope và CI. Không đưa dữ liệu/nhãn thật, đường dẫn Drive riêng, credentials lên Git.
 Codex độc quyền bước tích hợp VF-048 được Hải giao, không triển khai VF-046; Claude chỉ review UI read-only, chỉ sửa khi có task/worktree riêng và bàn giao writer. VF-043 (adapter) và VF-060 (UI) lịch sử đã merge PR25/24; VF-063 phân phối PR26; VF-048 bước 1 PR30. Phạm vi chi tiết [INTEGRATION](INTEGRATION.md), phương pháp [METHODOLOGY §8](METHODOLOGY.md#8-codex--claude-implementation-instructions). Không thay đổi scope/CI trong PR phân công này. CI kiểm đường dẫn/branch không thay thế phân quyền danh tính.
+
+**VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.

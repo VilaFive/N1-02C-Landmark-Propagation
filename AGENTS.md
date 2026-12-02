@@ -12,3 +12,5 @@ Trước PR: kiểm diff, test thật, stage đúng file, `python scripts/check_
 
 ## Dữ liệu và quyền
 Đọc DATA_HANDOFF. Chỉ mở Drive riêng do Lead gửi khi có quyền; kiểm README/mapping/taxonomy/status và số ảnh, không tự chia sẻ/xóa/upload. Nếu thiếu connector/quyền, hướng dẫn tải hợp lệ về local ngoài Git hoặc làm synthetic. Không đọc batch người khác ngoài reviewer được giao; tracker không gold. Không đưa ảnh/nhãn thật, guideline gốc, weights, credentials, private Drive link hay kết quả nhạy cảm lên Git/dịch vụ AI chưa được phép. Không truy cập/export/import/ghi CVAT thật khi chưa cấp quyền; không private hooks. Giữ ID ngữ nghĩa, face/sequence/frame, tọa độ gốc, seed/đề xuất gốc; visibility của người gán khác tracker status, mất điểm null. Nhãn người duyệt là chuẩn; đề xuất không phải nhãn đã duyệt. Browser-local; Python chỉ nghiên cứu/benchmark. CHAT_HANDOFF dành cho Lead, optional AGENT_TOOLING khi cần.
+
+**VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.
