@@ -40,6 +40,7 @@ export class CvatPixelReader implements PairReader {
     const i=state.frame.key.frameIndex,numbers=meta.frameNumbers;
     if(numbers[i]!==meta.currentCvatFrame||i+1>=numbers.length)throw Error("Không có frame liền kề tiếp theo");
     const previous=numbers[i],next=numbers[i+1];
+    if(meta.deletedCvatFrames?.some(n=>n===previous||n===next))throw Error("Frame trong cặp đã bị xóa; không tự bỏ qua");
     if(next!==previous+1||grant.originalFrames[next]!==grant.originalFrames[previous]+1)throw Error("Hai frame không liên tiếp trong nguồn gốc");
     return {state,meta,previous,next};
   }

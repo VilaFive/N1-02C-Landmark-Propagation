@@ -13,7 +13,7 @@ function owned<T>(value:T):T{
 }
 function ids(frame:LandmarkFrame):string[]{return frame.faces.flatMap(f=>f.points.map(p=>f.faceId+":"+p.semanticId)).sort();}
 function seedValid(seed:LandmarkFrame,current:LandmarkFrame):boolean{
-  if(!sameFrameKey(seed.key,current.key)||seed.profile!=="vf50"||seed.width!==current.width||seed.height!==current.height||!seed.faces.length)return false;
+  if(!sameFrameKey(seed.key,current.key)||seed.profile!=="vf50"||seed.source!==current.source||seed.width!==current.width||seed.height!==current.height||!seed.faces.length)return false;
   const found=ids(seed);if(new Set(found).size!==found.length||JSON.stringify(found)!==JSON.stringify(ids(current)))return false;
   return seed.faces.every(face=>face.points.length===50&&face.points.every(p=>{
     const native=current.faces.find(f=>f.faceId===face.faceId)?.points.find(n=>n.semanticId===p.semanticId);

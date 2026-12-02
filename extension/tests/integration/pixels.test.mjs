@@ -37,6 +37,7 @@ for(const code of [403,404])test('HTTP '+code+' never retries compressed/other j
  const f=setup();let calls=0;f.port.fetch=async()=>{calls++;return new Response('',{status:code});};await assert.rejects(f.reader.readPair(new AbortController().signal),new RegExp(String(code)));assert.equal(calls,1);assert.equal(f.decodes.length,0);f.reader.dispose();
 });
 test('HTML/login response is not decoded as a frame',async()=>{const f=setup();f.port.fetch=async()=>new Response('login',{headers:{'content-type':'text/html'}});await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.decodes.length,0);f.reader.dispose();});
+test('a deleted adjacent frame is rejected before fetch rather than silently skipped',async()=>{const f=setup();f.set(f.adapter.getState(),{...f.adapter.getMetadata(),deletedCvatFrames:[1]});await assert.rejects(f.reader.readPair(new AbortController().signal),/xóa/);assert.equal(f.requests.length,0);f.reader.dispose();});
 for(const action of ['abort','revision','route','dispose'])test('in-flight '+action+' discards late pixel response without next fetch',async()=>{
  const f=setup(),d=deferred(),c=new AbortController();let calls=0;f.port.fetch=()=>{calls++;return d.promise;};
  const promise=f.reader.readPair(c.signal);const rejected=assert.rejects(promise);

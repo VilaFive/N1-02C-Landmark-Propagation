@@ -16,6 +16,7 @@ export interface CvatSnapshot {
   startFrame: number; stopFrame: number; frameNumbers: number[];
   width: number; height: number; filename: string; loading: boolean;
   annotationsReady: boolean; filtersActive: boolean; deleted: boolean;
+  deletedFrames?: number[];
   labels: LabelInfo[]; skeletons: NativeSkeleton[];
 }
 export interface JobPermission {
@@ -36,6 +37,7 @@ export interface LiveMetadata {
   jobId: number; taskId: number; cvatVersion: string; currentCvatFrame: number;
   originalFrame: number; filename: string; frameNumbers: readonly number[];
   taxonomy: readonly SkeletonBinding[]; skeletons: readonly NativeSkeleton[];
+  deletedCvatFrames?: readonly number[];
 }
 function requireValue(ok: unknown, message: string): asserts ok {if (!ok) throw new Error(message);}
 function freeze<T>(value: T): T {
@@ -99,6 +101,7 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
       const numbers = input.frameNumbers;
       requireValue(numbers.length>0 && numbers.every((n,i) => Number.isSafeInteger(n) && n>=input.startFrame && n<=input.stopFrame && (!i || n>numbers[i-1])), "Frame order/range không hợp lệ");
       const frameIndex = numbers.indexOf(input.frame);
+      requireValue((input.deletedFrames??[]).every(n=>Number.isSafeInteger(n)&&n>=0), "Danh sách frame xóa không hợp lệ");
       requireValue(frameIndex>=0 && Number.isSafeInteger(policy.originalFrames[input.frame]), "Thiếu mapping frame gốc");
       requireValue(numbers.every(n=>Number.isSafeInteger(policy.originalFrames[n])), "Mapping chuỗi không đầy đủ");
       requireValue(numbers.every((n,i)=>!i || policy.originalFrames[n]>policy.originalFrames[numbers[i-1]]), "Thứ tự frame gốc không hợp lệ");
@@ -136,7 +139,7 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
       this.signature=signature; this.revision++;
       const metadata: LiveMetadata = {jobId:input.jobId, taskId:input.taskId, cvatVersion:input.version,
         currentCvatFrame:input.frame, originalFrame:policy.originalFrames[input.frame], filename:input.filename,
-        frameNumbers:owned.frameNumbers, taxonomy, skeletons:owned.skeletons};
+        frameNumbers:owned.frameNumbers, taxonomy, skeletons:owned.skeletons, deletedCvatFrames:owned.deletedFrames??[]};
       const faceList: Face[] = [...faces].sort(([a],[b])=>a.localeCompare(b)).map(([faceId,points])=>({faceId,points:points.sort((a,b)=>a.semanticId-b.semanticId)}));
       this.publish({status:"ready", frame:{key:{sequenceId:policy.sequenceId, frameIndex, revision:`${this.session}:${this.revision}`},
         source:"live", profile:"vf50", width:input.width, height:input.height, algorithm:"native-unreviewed", faces:faceList}, viewport:null},metadata);
