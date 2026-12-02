@@ -42,3 +42,6 @@ PR30 merged, main 49c7e2e, run 46701461099 success, extension-build source SHA k
 
 ## Methodology addition (02/12)
 Read METHODOLOGY.md for math, hypotheses, method M0–M4 ablation and ownership. For Mentor Duty prioritize actual M0/M1 PoC, M2 if ready, seed/gold and review evidence; TV2/TV3 independent synthetic research examples, TV5 protocol and measured metrics where available. Geometry/adaptive stages and MediaPipe optional follow-up, not implied ready. No invented performance or forced training. Next checkpoints remain Lead-approved. Codex integrates; Claude reviews read-only.
+
+## Cập nhật milestone 03/12
+Các đoạn snapshot 01/12 phía trên chỉ là lịch sử. Xem CHAT_HANDOFF cho trạng thái: PR30 đã merge; PR38 pixel/session và PR39 geometry đang mở CI xanh; VF-046 M0–M2 trên branch riêng chưa merge. Hai seed BP1 đã Save/upload pending_review; bốn gold TV2 đã có preview pending QC; TV3/TV5 chưa xác nhận hoàn tất. Không chạy real tracking từ seed pending_review. Trước Mentor Duty tối 03/12, ưu tiên trình bày bằng chứng synthetic và pipeline thật nhỏ nếu được duyệt; nếu không có kết quả DMD nói rõ blocker. Chưa đo NME trên DMD hoặc thời gian/công sức thực tế, chưa có production propagation/apply. Không thay scope hoặc tự nhận task mới.
