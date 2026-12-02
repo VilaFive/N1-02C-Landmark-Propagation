@@ -1,6 +1,6 @@
 # N1-02C — hợp đồng dữ liệu chung
 
-Quy tắc ngữ nghĩa VF50 V1 đã xác minh; cần xác nhận áp dụng cho job thực tế. Hợp đồng chuẩn TS: contracts/types.ts và tracking.ts trong packages/qc-core/src/. Python backend/app/contracts.py chỉ dùng nghiên cứu.
+Ngữ nghĩa VF50-BP1; kiểm phiên bản kèm manifest trước dùng, tên/ID/cạnh/schema vf50 không đổi. Hợp đồng chuẩn TS: contracts/types.ts và tracking.ts trong packages/qc-core/src/. Python backend/app/contracts.py chỉ dùng nghiên cứu.
 
 - FrameKey gồm sequenceId (job/camera/clip), frameIndex (chỉ số thứ tự từ 0, ánh xạ CVAT tường minh), revision; kèm kích thước ảnh gốc. ID mặt/ngữ nghĩa ổn định khác ID runtime, không đoán theo thứ tự mảng. Tọa độ có thể null; visibility visible/occluded/outside/unknown tách khỏi seed/proposed/review/lost/corrected. Nguồn mock/offline/live, thuật toán/phiên bản rõ ràng. Lost null, không tự suy visibility.
 - Copy baseline: seed đã duyệt + khóa/kích thước frame đích liền kề, không tracking theo ảnh; điểm copy cần review. Hiện bắt buộc seed đã duyệt. Chế độ batch tương lai có thể dùng bản nháp trung gian chưa duyệt với nguồn seed người gán; không giả đã duyệt. VF-048 cần mở rộng hợp đồng lineage được duyệt, giữ PairwiseTracker/copy hiện có ở bước 1. Sửa nhãn thì vô hiệu hóa đề xuất phụ thuộc, không ghi đè nhãn đã duyệt.
@@ -12,3 +12,5 @@ Quy tắc ngữ nghĩa VF50 V1 đã xác minh; cần xác nhận áp dụng cho 
 ## VF-048 bước 1
 SessionState/TrackingControls chung ở packages/qc-core/src/contracts/session.ts, tái xuất từ UI. IntegrationControls hiện job/frame/range thật và tắt start/resume/apply cho tới pipeline bước sau. TrackingDependencies mô tả PairwiseTracker tương lai, seed đã duyệt và quyền pixel/apply; không có thuật toán VF-046, không nhận gold.
 AdapterState.frame vẫn là nhãn native; proposals tùy chọn là bản nháp riêng cùng khóa sequence/frame/revision. Không vẽ điểm native trạng thái review như đề xuất tracker. Viewport ánh xạ pixel gốc sang CSS pixel màn hình; zoom/pan cập nhật viewport không đổi revision nhãn. Transform thiếu/suy biến thì tắt overlay. Cấu hình quyền chỉ local, độc lập gói build, không mặc định cấp job. Quyền đọc/apply/save tách biệt.
+
+**VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.

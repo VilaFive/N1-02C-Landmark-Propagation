@@ -1,6 +1,6 @@
 # N1-02C — quy trình đánh giá (đề xuất, chưa có pilot xác nhận)
 
-Yêu cầu đề bài: NME so ground truth, số điểm phải sửa/frame, thời gian/chuỗi. DMD Gaze và taxonomy CVAT local 2.83.0 đã xác minh theo báo cáo local; quyền chia sẻ, held-out và pilot còn cần kiểm. Ngữ nghĩa VF50 V1 trong VF50_GUIDELINE.md. Cả nhóm đóng góp nhãn/review theo batch; gold độc lập, kiểm chéo, visibility tranh luận thì giải quyết hoặc ghi chưa rõ. Không lấy dự đoán làm gold, không video/nhãn thật trong Git. Tách dev và held-out theo nguồn/clip/người nếu biết, không rò rỉ frame liền kề.
+Yêu cầu đề bài: NME so ground truth, số điểm phải sửa/frame, thời gian/chuỗi. DMD Gaze và taxonomy CVAT local 2.83.0 đã xác minh theo báo cáo local; quyền chia sẻ, held-out và pilot còn cần kiểm. Ngữ nghĩa VF50-BP1 trong VF50_GUIDELINE.md; không trộn V1. Cả nhóm đóng góp nhãn/review theo batch; gold độc lập, kiểm chéo, visibility tranh luận thì giải quyết hoặc ghi chưa rõ. Không lấy dự đoán làm gold, không video/nhãn thật trong Git. Tách dev và held-out theo nguồn/clip/người nếu biết, không rò rỉ frame liền kề.
 
 ## Mốc ban đầu
 Đọc BUILD_PHASE, DATA_PROTOCOL, DATA_HANDOFF. 10 clip ứng viên, S01/S02 cùng session chỉ dev. Hai seed + tám gold ban đầu cần xác nhận review. Một seed người gán + bốn gold độc lập mỗi clip; open-loop dự đoán mọi frame đúng thứ tự, chấm các frame gold không phải seed và báo coverage. Copy/LK dùng cùng seed/stride; model-only tùy chọn riêng. Cùng tập đích đủ điều kiện. Chốt normalizer trước so sánh, nếu chưa rõ hỏi mentor và ghi tạm thời. Số điểm sửa/thời gian thật cần pilot người dùng riêng trên đoạn đầy đủ (ví dụ 5–10 frame liên tiếp ban đầu, ghi đúng phạm vi), cân bằng clip/thứ tự/chất lượng review, bấm giờ mọi bước. Chưa đo thì không ngoại suy. 10× chỉ là mục tiêu minh họa.
@@ -28,3 +28,5 @@ python -m app.benchmark --before ../results/before.json --after ../results/after
 
 ## So sánh từng cải tiến
 METHODOLOGY §6 quy định mask đủ điều kiện/hợp lệ, NME theo frame, sai số trên tập điểm hợp lệ chung, coverage, tùy chọn precision/recall cảnh báo và công tương tác. Chốt chuẩn trước chấm. Ablation M0–M4 chỉ thay một thành phần, MP riêng, open-loop tách human reseed; loại/không xác định không coi bằng 0. Đây là đề xuất bổ sung, chưa có kết quả. TV5 phụ trách quy trình/khóa cấu hình; tracker không nhận gold.
+
+**VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.

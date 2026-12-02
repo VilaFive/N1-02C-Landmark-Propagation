@@ -13,7 +13,7 @@ Ngày kiểm nguồn 02/12/2026. Đọc cùng [METHODOLOGY](METHODOLOGY.md), [CO
 Agent đọc lý thuyết trước code; không chỉ gọi API. Giải thích giả định, lỗi, tham số, test, bằng chứng, giới hạn. Chỉ dùng Drive/data có quyền; không upload ảnh/nhãn hoặc PDF paper vào Git.
 
 ## 2. M0: Copy đối chứng và bài toán theo điểm
-Frame đầu I_0 có P_0 tối đa 50 tọa độ do người gán, mỗi điểm có ID ngữ nghĩa. Tọa độ gốc p=(x,y), x sang phải, y xuống dưới; theo phía ảnh (image-side) của guideline. M0 giữ p_hat(t)=p(0) mọi t>0 trong open-loop. Nếu mặt dịch +8 px theo x, M0 sai 8 px dù không lỗi detector. Đây là đối chứng tối giản. Không biến copy thành gold. Khi pilot có reseed của người dùng, đó là quy trình khác. Không dùng tọa độ cũ cho điểm mất dấu rồi tính hợp lệ.
+Frame đầu I_0 có P_0 tối đa 50 tọa độ do người gán, mỗi điểm có ID ngữ nghĩa. Tọa độ gốc p=(x,y), x sang phải, y xuống dưới; ID theo bên giải phẫu người lái (VF50-BP1), không phụ thuộc trục x. M0 giữ p_hat(t)=p(0) mọi t>0 trong open-loop. Nếu mặt dịch +8 px theo x, M0 sai 8 px dù không lỗi detector. Đây là đối chứng tối giản. Không biến copy thành gold. Khi pilot có reseed của người dùng, đó là quy trình khác. Không dùng tọa độ cũ cho điểm mất dấu rồi tính hợp lệ.
 
 ## 3. M1: Lucas–Kanade từ lý thuyết đến phép tính
 Nguồn R1–R3. Bài toán đăng ký ảnh (image registration) dùng gradient tìm vị trí khớp. LK thưa phù hợp 50 điểm seed hơn tính dense flow toàn ảnh. Với ảnh xám I,J và điểm p, tìm dịch chuyển d=(u,v) tối thiểu hóa tổng bình phương sai khác (SSD) trong cửa sổ W:
@@ -110,3 +110,5 @@ Kiểm ngày 02/12/2026. Giữ tiêu đề tác giả/năm nguyên bản để t
 | R12 | Doersch, C. et al. (2023). TAPIR: Tracking Any Point with Per-Frame Initialization and Temporal Refinement. ICCV, 10061–10072. [CVF paper page](https://openaccess.thecvf.com/content/ICCV2023/html/Doersch_TAPIR_Tracking_Any_Point_with_Per-Frame_Initialization_and_Temporal_Refinement_ICCV_2023_paper.html) | Đã kiểm metadata/tên bài proceedings qua chỉ mục; đọc tùy chọn, chưa review toàn văn/triển khai. |
 
 Trước triển khai đọc kỹ R2/R3/R4/R6, khóa phiên bản API và kiểm giấy phép. Trước bảo vệ kiểm lại thư mục nguồn và đọc mục liên quan của bài gốc; ghi rõ nguồn không truy cập được. Đây là lộ trình học và ví dụ tự dẫn xuất của nhóm, không phải tổng quan tài liệu toàn diện.
+
+**VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.
