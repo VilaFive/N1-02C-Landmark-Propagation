@@ -5,7 +5,7 @@ export function fixture(){
  const adapter={getState:()=>state,getMetadata:()=>meta,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
  const seed=()=>{const s=structuredClone(state.frame);s.faces[0].points.forEach(p=>p.state='seed');return s;};
  const pair=()=>({previous:{key:{...state.frame.key},width:64,height:12,rgba:new Uint8ClampedArray(64*12*4)},next:{key:{...state.frame.key,frameIndex:state.frame.key.frameIndex+1},width:64,height:12,rgba:new Uint8ClampedArray(64*12*4)}});
- const response=()=>{const frame=structuredClone(state.frame);frame.key.frameIndex++;frame.algorithm='contract-fixture';frame.faces[0].points.forEach(p=>p.state='proposed');return {status:'available',frame};};
+ const response=()=>{const frame=structuredClone(state.frame);frame.key.frameIndex++;frame.algorithm='contract-fixture';frame.faces[0].points.forEach(p=>{p.state='proposed';p.visibility='unknown';});return {status:'available',frame};};
  const set=(s,m=meta)=>{state=s;meta=m;for(const fn of listeners)fn(state);};
  return {adapter,seed,pair,response,set,listeners};
 }
