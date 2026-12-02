@@ -111,7 +111,7 @@ Kiểm ngày 02/12/2026. Giữ tiêu đề tác giả/năm nguyên bản để t
 
 Trước triển khai đọc kỹ R2/R3/R4/R6, khóa phiên bản API và kiểm giấy phép. Trước bảo vệ kiểm lại thư mục nguồn và đọc mục liên quan của bài gốc; ghi rõ nguồn không truy cập được. Đây là lộ trình học và ví dụ tự dẫn xuất của nhóm, không phải tổng quan tài liệu toàn diện.
 
-**VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.
+Ngữ nghĩa nhãn (VF50-BP1) chỉ theo [VF50_GUIDELINE](VF50_GUIDELINE.md); không trộn V1.
 
 ## 11. Học từ checkpoint thực nghiệm 03/12/2026 (không phải kết quả DMD)
 Nguồn: [VF-046 research README tại ea9c0ac](https://github.com/VilaFive/N1-02C-Landmark-Propagation/blob/ea9c0ac6b2b2f0a56bf82a4c8df281a72b577bcb/research/tracking/README.md), [PR39 geometry](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/39), [PR38 integration](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/38). Các số là báo cáo/thực nghiệm của agent trong branch/PR, chưa tái lập độc lập và chưa merge tại snapshot. Xem CHAT_HANDOFF trước khi học trạng thái hiện tại.
@@ -138,3 +138,18 @@ Similarity 2D tìm scale/rotation/translation, không reflection; RANSAC chọn 
 ### 11.4 Tích hợp, benchmark và câu hỏi mentor
 PR38 đọc pixel gốc và session pairwise fixture, chưa production tracker, overlay/apply hoặc multi-frame. Draft lineage cần giữ seed người gán, prediction trung gian, frame key/generation, nguồn thuật toán; khi correction/reseed phải vô hiệu hóa downstream phụ thuộc. Không biến proposed thành reviewed. Evaluator cần join đúng frame gold thưa, khóa normalizer độc lập, ghi coverage/missing và NME trên support đủ điều kiện, không lấy lost=0. Audit C4 mới là probe cần kiểm lại trên backend thật. Muốn chứng minh tiết kiệm thời gian, đo pilot gán tay vs hỗ trợ với review/sửa thật, không suy từ NME.
 Câu hỏi tự kiểm: (1) Vì sao một góc mắt được LK theo dõi bằng patch chứ không phải nhận dạng mắt? (2) FB nhỏ nhưng error lớn có thể xảy ra thế nào? (3) M0 coverage 100% có tốt hơn M2 không? (4) M3 phân biệt chớp mắt với drift bằng gì và khi nào phải unknown? (5) Vì sao cần Hùng nghiên cứu blur/che khuất dù đã có FB? (6) Nếu một điểm lost, NME và coverage báo thế nào? (7) Khi người dùng sửa frame 10, vì sao các prediction downstream cần lineage? (8) Nhóm đã chứng minh gì và chưa chứng minh gì trước Mentor Duty? Giải từng câu, không học thuộc con số.
+
+### 11.5 Phản biện tích hợp 03/12 — điều cần hiểu (synthetic, xem research/lead-handoff)
+Số liệu và cách tái lập: [research/lead-handoff](../research/lead-handoff/README.md). Đây là probe synthetic, không phải kết quả DMD.
+- **Hợp đồng phải khớp giữa các module.** Tracker trả `visibility: "unknown"` cho mọi điểm `proposed` (đúng: tracker không suy visibility), nhưng session PR38 coi đó là "tự suy visibility" và từ chối. Mỗi PR pass test riêng (149/149) mà ghép lại vẫn lỗi (9/9 test nghiệm thu fail). Bài học: test hợp đồng phải dùng output thật của module bên kia, không dùng fixture tự viết.
+- **Lineage (C1).** Lan truyền nhiều frame cần reference ở mỗi bước là seed *hoặc* draft trước, trong khi gốc lineage luôn là seed người duyệt. Nếu chỉ cho phép seed làm input thì không đi quá 1 frame; nếu đổi nhãn draft thành seed thì mất ranh giới "đã duyệt".
+- **Revision theo nội dung (C2).** Một proposal phụ thuộc vào seed và ảnh, không phụ thuộc số lần người dùng mở frame. Hash nội dung nhãn ổn định khi quay lại frame; bộ đếm phiên thì không.
+- **Geometry nhạy nhiễu.** Ngưỡng hiệu chỉnh ở nhiễu 1 px / khoảng cách mắt 130 px cho báo sai 0,7%. Ở 1,5 px / 100 px là 61%, ở 2 px là 98%: ngưỡng tính bằng pixel phải theo nhiễu đo được. Lỗi "hợp hình dạng" (trễ cả mặt như M0, môi dưới hoặc mí đứng yên) gần như không bị phát hiện, vì validator chỉ so hình dạng với seed, không nhìn ảnh.
+- **Đo trước khi tối ưu.** 85% thời gian một bước M1 nằm ở chuyển xám + pyramid (kiểm yield từng pixel chậm ~20× so với theo hàng), không phải ở phương trình LK.
+- **Gold thưa.** Với chuyển động có chu kỳ, 4 frame gold có thể rơi đúng lúc mặt quay về chỗ cũ, làm M0 trông tốt (success 0,395 trên 4 frame vs 0,055 trên 119 frame). Luôn báo theo offset và theo chuỗi.
+
+Câu hỏi tự kiểm:
+1. Vì sao 149 test pass mà sản phẩm vẫn không chạy được với tracker thật?
+2. Điều gì khiến draft không được phép trở thành seed?
+3. Vì sao success@BP1 khó "ăn gian" hơn NME khi bỏ điểm khó?
+4. Một validator hình học có phát hiện được lỗi của M0 khi đầu di chuyển không, và vì sao?

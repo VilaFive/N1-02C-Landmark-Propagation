@@ -1,16 +1,44 @@
-# VilaFive — hướng dẫn bắt buộc cho agent
+# VilaFive — quy tắc bắt buộc cho agent
 
-## Nhận việc
-Đọc [docs/PLAN.md](docs/PLAN.md) và [docs/START_HERE.md](docs/START_HERE.md) trước. PLAN là danh sách chính thức theo tên: Hải Lead, Dương TV2, Hùng TV3, Quang TV4, Hạ TV5. Không yêu cầu chọn lại role. Lead đã xác nhận username/task đầu/branch trong PLAN. Ưu tiên xác định tài khoản đăng nhập qua `gh api user --jq .login` nếu có CLI hoặc thông tin tài khoản xác thực của GitHub connector; so khớp username không phân biệt hoa/thường. Không suy diễn từ `git config user.name`, remote, commit hay tên branch. Nếu không đọc được tài khoản, hỏi username một lần để hướng dẫn đúng role, không hỏi MSSV/token. MSSV trong PLAN chỉ là thông tin nội bộ, không dùng xác thực hoặc lặp lại khi không cần. Khi tài khoản/quyền không xác minh được hoặc xung đột: chỉ hướng dẫn, nghiên cứu và data được phép, không ghi/push repo. Khi khớp và có quyền, dùng task đầu/branch đã giao trong PLAN, không tự nhận task khác. Đọc role card riêng và giải thích tiếng Việt, không liệt kê công cụ/histories không liên quan.
+Thứ tự đọc: [START_HERE](docs/START_HERE.md) (nhận việc, một prompt) → [PLAN](docs/PLAN.md) (§1 người/branch, §6 việc hiện hành) → role card trong `docs/roles/` → đúng tài liệu chuyên biệt bên dưới. Trạng thái hiện tại chỉ ở [CHAT_HANDOFF](docs/CHAT_HANDOFF.md); không suy trạng thái từ tài liệu khác. Mỗi chủ đề có một nguồn; không tạo file hướng dẫn trùng.
+
+| Chủ đề | Nguồn duy nhất |
+|---|---|
+| Ai làm gì, branch, việc hiện hành | [PLAN](docs/PLAN.md) |
+| Nhận việc, prompt chung, CVAT local | [START_HERE](docs/START_HERE.md) |
+| Trạng thái, checkpoint cho chat mới | [CHAT_HANDOFF](docs/CHAT_HANDOFF.md) |
+| Ngữ nghĩa nhãn VF50-BP1, visibility, dung sai | [VF50_GUIDELINE](docs/VF50_GUIDELINE.md) |
+| Yêu cầu sản phẩm / giao diện | [PRODUCT_SPEC](docs/PRODUCT_SPEC.md), [UI_SPEC](docs/UI_SPEC.md) |
+| Hợp đồng dữ liệu / tích hợp VF-048 | [CONTRACTS](docs/CONTRACTS.md), [INTEGRATION](docs/INTEGRATION.md) |
+| Phương pháp, thí nghiệm M0–M4 | [METHODOLOGY](docs/METHODOLOGY.md), [TRACKING_RESEARCH](docs/TRACKING_RESEARCH.md) |
+| Tài liệu học: công thức, nguồn, câu hỏi | [ALGORITHM_THEORY](docs/ALGORITHM_THEORY.md) |
+| Đánh giá NME/coverage/pilot | [BENCHMARK](docs/BENCHMARK.md) |
+| Nguồn DMD, chọn clip, gán seed/gold | [DATA_PROTOCOL](docs/DATA_PROTOCOL.md) |
+| Drive, batch, preview, ACL, provenance | [DATA_HANDOFF](docs/DATA_HANDOFF.md) |
+| Mốc 03/12 và tiêu chí báo cáo | [BUILD_PHASE](docs/BUILD_PHASE.md) |
+| Cài / cập nhật extension | [INSTALL_EXTENSION](docs/INSTALL_EXTENSION.md) |
+| Prototype C1–C4, test nghiệm thu xuyên module | [research/lead-handoff](research/lead-handoff/README.md) |
+| Công cụ agent tùy chọn, tham khảo ngoài | [AGENT_TOOLING](docs/AGENT_TOOLING.md), [REFERENCES](docs/REFERENCES.md) |
+
+## Danh tính và quyền
+PLAN là danh sách chính thức theo tên: Hải Lead, Dương TV2, Hùng TV3, Quang TV4, Hạ TV5. Không yêu cầu chọn lại role. Xác định tài khoản qua `gh api user --jq .login` hoặc tài khoản xác thực của GitHub connector; so khớp username không phân biệt hoa/thường. Không suy diễn từ `git config user.name`, remote, commit hay tên branch. Nếu không đọc được, hỏi username một lần, không hỏi MSSV/token. MSSV chỉ là thông tin nội bộ trong PLAN, không dùng xác thực hay lặp lại.
+Khi tài khoản/quyền không xác minh được hoặc xung đột: chỉ hướng dẫn, nghiên cứu và data được phép, không ghi/push repo. Khi khớp và có quyền: dùng branch đã giao trong PLAN, làm việc ở PLAN §6. Task/VF ID tiếp theo cần Lead duyệt, không tự chuyển. CI chỉ kiểm branch/đường dẫn, không thay cho phân quyền danh tính.
 
 ## Bối cảnh và nghiên cứu
-Đọc PRODUCT_SPEC, VF50_GUIDELINE (toàn bộ nếu liên quan điểm), METHODOLOGY, ALGORITHM_THEORY theo vai trò. Tracking/mapping/preprocess đọc TRACKING_RESEARCH, hợp đồng đọc CONTRACTS/DESIGN, milestone đọc BUILD_PHASE và DATA_PROTOCOL. PR30 đã ghép V và adapter CVAT local được cấp quyền; chưa pipeline pixel/tracking/apply. Đề tài hỗ trợ gán nhãn VF50, không dashboard QC, web/server riêng hoặc chuyển job. M0–M4 là mã phương pháp; không bắt buộc train. TV2/3 bốn gold chỉ là batch đầu; làm nghiên cứu độc lập ngay. TV4 tracking/recovery, TV5 QC/metric theo batch nhỏ. Công thức, giả định, test, kết quả thật và giới hạn phải rõ; không bịa tọa độ/metric, không tinh chỉnh gold ẩn.
+Đề tài hỗ trợ gán nhãn VF50 trong CVAT. Không làm dashboard QC, web/server riêng hay chuyển job. M0–M4 là mã phương pháp, không phải mã thành viên; không bắt buộc train. M0/M1/M2 so trên cùng input; mỗi cải tiến phải có bằng chứng, không mặc định là tốt hơn. TV2/TV3: bốn gold chỉ là batch đầu, làm nghiên cứu độc lập song song. TV4 phụ trách tracking/recovery, TV5 QC/metric theo batch nhỏ. Công thức, giả định, test, kết quả thật và giới hạn phải rõ. Không bịa tọa độ/metric, không tinh chỉnh trên gold ẩn. Phân biệt synthetic / offline / local CVAT / Online; pilot cần nhãn độc lập đã duyệt thật.
 
 ## Thực thi và bàn giao
-Đọc AGENT_POLICY, role card, PLAN, .github/scope.json. Kiểm tra git status, branch, log; nêu task, phạm vi, checkpoint, test. Chỉ làm khi người dùng yêu cầu và quyền đã xác nhận. Một writer/worktree, không reset/stash/xóa thay đổi người khác, tự checkout hoặc tự nhận task. Codex độc quyền VF-048 khi Hải giao (phạm vi INTEGRATION, giữ PairwiseTracker, không làm VF-046/CI/publisher); Claude read-only review, chỉ viết khi giao task riêng và bàn giao writer. Không thêm shared deps/contract ngoài approval. Không push main, force push, auto-merge, sửa extension-build. Không cài tool mặc định. Đọc đúng phần cần, test nhỏ trước test đầy đủ; sau hai lần thử không hiệu quả đổi giả thuyết/báo blocker. Không nested repo hoặc tạo file hướng dẫn trùng.
-Trước PR: kiểm diff, test thật, stage đúng file, `python scripts/check_scope.py --layout`; sau commit `python scripts/check_scope.py --base origin/main --head HEAD --branch <branch>`. Ghi bằng chứng/test, giới hạn, bước tiếp theo. Lead review/merge.
+Đọc role card, PLAN, `.github/scope.json`. Kiểm `git status`, branch, log; nêu task, phạm vi, checkpoint, test. Chỉ làm khi người dùng yêu cầu và quyền đã xác nhận.
+- **Một writer mỗi worktree.** Không reset/stash/xóa thay đổi người khác, không tự checkout worktree người khác.
+- **Codex** độc quyền VF-048 khi Hải giao: phạm vi INTEGRATION, giữ PairwiseTracker, không làm VF-046/CI/publisher. **Claude** chỉ review, trừ khi được giao task riêng với worktree riêng và bàn giao writer.
+- Không thêm dependency hay shared contract khi chưa được duyệt. Không push main, force push, auto-merge, sửa settings hoặc ghi `extension-build`. Không cài tool mặc định. Không tạo repo lồng.
+- Đọc đúng phần cần, test nhỏ trước test đầy đủ. Sau hai lần thử không hiệu quả thì đổi giả thuyết hoặc báo blocker. Bị chặn thì làm phần synthetic/độc lập hoặc hỏi Lead.
+
+Trước PR: kiểm diff, chạy test thật, stage đúng file, `python scripts/check_scope.py --layout`; sau commit chạy `python scripts/check_scope.py --base origin/main --head HEAD --branch <branch>`. Ghi bằng chứng, giới hạn, bước tiếp theo. Lead review và merge.
 
 ## Dữ liệu và quyền
-Đọc DATA_HANDOFF. Drive link chung do Lead gửi: chỉ 00_protocol, folder vai trò và 06_report; Limited access phải xác minh, không mở batch người khác dù có quyền kế thừa. Dùng START_HERE, mapping.csv, input/output và config BP1 chuẩn scripts/vf50_bp1_labels.json. Chỉ upload output được phép. Ưu tiên agent lấy file hợp lệ về local qua Drive API/desktop/connector có bridge, dùng terminal với cvat-day2; nếu không có, báo đúng blocker hoặc làm synthetic. Không đọc batch người khác ngoài reviewer được giao; tracker không gold. Không đưa ảnh/nhãn thật, guideline gốc, weights, credentials, private Drive link hay kết quả nhạy cảm lên Git/dịch vụ AI chưa được phép. Không truy cập/export/import/ghi CVAT thật khi chưa cấp quyền; không private hooks. Giữ ID ngữ nghĩa, face/sequence/frame, tọa độ gốc, seed/đề xuất gốc; visibility của người gán khác tracker status, mất điểm null. Nhãn người duyệt là chuẩn; đề xuất không phải nhãn đã duyệt. Browser-local; Python chỉ nghiên cứu/benchmark. CHAT_HANDOFF dành cho Lead, optional AGENT_TOOLING khi cần.
+Đọc [DATA_HANDOFF](docs/DATA_HANDOFF.md). Link Drive chung do Lead gửi riêng: chỉ mở 00_protocol, folder vai trò của mình và 06_report. Limited access phải được xác minh; không mở batch người khác dù có quyền kế thừa, trừ reviewer được giao. Tracker không đọc gold.
+Ưu tiên lấy file hợp lệ về local qua Drive API/desktop/connector có bridge; nếu không có, báo đúng blocker hoặc làm synthetic. Chỉ upload output được phép. Không đưa ảnh/nhãn thật, guideline gốc, weights, credentials, link Drive riêng hay kết quả nhạy cảm lên Git hoặc dịch vụ AI chưa được phép. Không truy cập/export/import/ghi CVAT thật khi chưa cấp quyền; không dùng private hook.
+Giữ ID ngữ nghĩa, face/sequence/frame, tọa độ gốc, seed và đề xuất gốc. Visibility của người gán khác trạng thái tracker; điểm mất dấu để null. Nhãn người duyệt là chuẩn; đề xuất không phải nhãn đã duyệt; không tự duyệt nhãn của mình. Sản phẩm chạy browser-local; Python chỉ dùng cho nghiên cứu/benchmark.
 
-**VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.
+**VF50-BP1:** bên giải phẫu người lái; 10 giữa hai khóe trong; 13 chóp mũi; môi ngoài cần 33/39 và ≥6/12; kính râm → Outside hai mắt. Không trộn V1. Chi tiết: [VF50_GUIDELINE](docs/VF50_GUIDELINE.md).
