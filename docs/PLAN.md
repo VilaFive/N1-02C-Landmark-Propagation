@@ -14,7 +14,7 @@ Phân công chính thức theo quyết định của Lead ngày 02/12/2026. Đâ
 Phân công, username, task đầu và branch đã được Lead xác nhận; chưa kiểm tra quyền tài khoản thực tế, chưa tạo GitHub issue hay cấp Drive. Không yêu cầu chọn lại role hoặc xin MSSV. Agent lấy username phiên GitHub đang đăng nhập (nếu có GitHub CLI: `gh api user --jq .login`; nếu có connector: dùng thông tin tài khoản xác thực tương ứng), so khớp không phân biệt hoa/thường với bảng. `git config user.name`, remote URL, tên branch và tên tác giả commit không chứng minh tài khoản. Nếu không xác minh được hoặc xung đột thì hỏi username một lần để hướng dẫn đúng role, chỉ đọc/nghiên cứu/data được phép, không ghi/push cho tới khi quyền được xác minh. Nếu khớp và có quyền, thực hiện task đầu khi người dùng yêu cầu; không tự chuyển task/branch, task tiếp theo cần Lead duyệt. Xem [hướng dẫn agent](START_HERE.md).
 
 ## 2. Việc trước tối 03/12 và folder nhận riêng
-| Người | Nhận từ Drive (Lead gửi link riêng) | Bàn giao đầu tiên |
+| Người | Nhận từ Drive (link chung, Limited access riêng) | Bàn giao đầu tiên |
 |---|---|---|
 | Hải | 01_seed | 2 frame đầu S01/S02, 100 điểm, QC độc lập; tiếp tục tích hợp |
 | Dương | 02_gold_m2 | 4 gold (200 điểm), bảng quy tắc hình học, ví dụ đúng/sai tổng hợp |
@@ -22,7 +22,7 @@ Phân công, username, task đầu và branch đã được Lead xác nhận; ch
 | Quang | 04_tracking | Copy M0, LK M1, FB M2 nếu kịp, test dữ liệu tổng hợp, prediction khi có seed |
 | Hạ | 05_evaluation | QC seed/gold theo batch nhỏ, thống nhất NME/coverage và kiểm thử công thức |
 
-00_protocol chung; 06_report chỉ tổng hợp được phép. Không chia sẻ folder cha. [Bàn giao dữ liệu](DATA_HANDOFF.md). Kiểm tra số ảnh thực tế và quyền trước khi nhận; không mặc định upload xong hay nhãn đã duyệt. S01/S02 cùng session, chỉ dev. Không chờ đủ 10 clip mới nghiên cứu. Không buộc 200 video; 10 clip ứng viên là mục tiêu xem xét, không quota. Dương/Hùng gán thêm khi Hùng phân phối batch được phép, dựa vào thời gian gán thực tế, không dừng ở 4 ảnh. Chỉ người được phép nhận raw data. Gold ẩn khỏi Quang, evaluator kiểm tra độc lập. Nếu Hạ bận, Hải chỉ định người kiểm chéo không phải tác giả nhãn. Không bịa số liệu.
+00_protocol chung; 06_report chỉ tổng hợp được phép. Folder cha Restricted có thể Viewer cả nhóm nếu 01–05 Limited access thật; nếu không dùng link riêng. Quang chỉ 04, không gold. [Bàn giao dữ liệu](DATA_HANDOFF.md). Kiểm tra số ảnh thực tế và quyền trước khi nhận; không mặc định upload xong hay nhãn đã duyệt. S01/S02 cùng session, chỉ dev. Không chờ đủ 10 clip mới nghiên cứu. Không buộc 200 video; 10 clip ứng viên là mục tiêu xem xét, không quota. Dương/Hùng gán thêm khi Hùng phân phối batch được phép, dựa vào thời gian gán thực tế, không dừng ở 4 ảnh. Chỉ người được phép nhận raw data. Gold ẩn khỏi Quang, evaluator kiểm tra độc lập. Nếu Hạ bận, Hải chỉ định người kiểm chéo không phải tác giả nhãn. Không bịa số liệu.
 
 ## 3. Kế hoạch và tài liệu từng người
 | Người | Ngày 1–7 | Ngày 8–14 | Ngày 15–21 |

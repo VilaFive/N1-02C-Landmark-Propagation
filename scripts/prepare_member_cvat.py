@@ -4,7 +4,6 @@ import csv
 import getpass
 import hashlib
 import json
-import math
 import os
 import struct
 import time
@@ -26,27 +25,8 @@ EXPECTED = {
 }
 
 def taxonomy():
-    labels = []
-    for name, start, count, closed in GROUPS:
-        if name == "songmui":
-            xy = [(50, 10 + 80*i/(count-1)) for i in range(count)]
-        elif closed:
-            xy = [(50+35*math.cos(2*math.pi*i/count),
-                   50-20*math.sin(2*math.pi*i/count)) for i in range(count)]
-        else:
-            xy = [(90-80*i/(count-1), 50-10*math.sin(math.pi*i/(count-1))) for i in range(count)]
-        svg = []
-        for i in range(count if closed else count-1):
-            j = (i+1)%count
-            x,y = xy[i]
-            xx,yy = xy[j]
-            svg.append(f'<line x1="{x}" y1="{y}" x2="{xx}" y2="{yy}" stroke="black" data-type="edge" data-node-from="{i+1}" data-node-to="{j+1}"/>')
-        for i,(x,y) in enumerate(xy):
-            svg.append(f'<circle r="1" cx="{x}" cy="{y}" stroke="black" fill="white" data-type="element node" data-node-id="{i+1}" data-element-id="{i+1}" data-label-name="{start+i}"/>')
-        labels.append({"name":name,"type":"skeleton","attributes":[],
-                       "sublabels":[{"name":str(start+i),"type":"points","attributes":[]} for i in range(count)],
-                       "svg":"".join(svg)})
-    return labels
+    # Shared raw-label config; same topology and direction used by Drive.
+    return json.loads(Path(__file__).with_name("vf50_bp1_labels.json").read_text(encoding="utf-8"))
 
 def inspect_batch(batch, role):
     batch = Path(batch).resolve()
@@ -141,7 +121,7 @@ def main():
         s.headers["Authorization"]="Token "+token.strip()
         request(s,"GET","/api/users/self")
         about=request(s,"GET","/api/server/about").json()
-        if about.get("version")!="2.83.0":
+        if str(about.get("version","")).lstrip("v")!="2.83.0":
             raise RuntimeError("Chưa kiểm chứng phiên bản CVAT "+str(about.get("version")))
         for sid,files in plans:
             name=f"VilaFive {VERSION} {a.role} {sid}"
