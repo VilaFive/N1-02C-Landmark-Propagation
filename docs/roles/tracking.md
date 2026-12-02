@@ -4,7 +4,8 @@ Task đầu VF-046, branch `tracking/VF-046-optical-flow`. Phạm vi: packages/q
 
 **Câu hỏi nghiên cứu:** Làm sao lan truyền 50 landmark từ seed người gán, giảm drift/mất dấu, giữ đúng ID và chạy trên trình duyệt?
 
-## Hôm nay và trước tối 03/12
+## Batch đầu (VF-046, giao 02/12)
+Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp); trạng thái theo [CHAT_HANDOFF](../CHAT_HANDOFF.md). Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu.
 - Nhận folder 04_tracking riêng, kiểm README/mapping/taxonomy/status; S01 gốc 3900–4019, S02 690–809, mỗi chuỗi 120 frame liên tiếp. Seed đã duyệt nhận từ Hải. Không truy cập gold/evaluation.
 - M0 Copy (giữ tọa độ seed), M1 Lucas–Kanade tháp ảnh, M2 kiểm tra thuận–ngược nếu kịp. Không train model. Thiếu seed/ảnh thì làm mẫu chuyển động tổng hợp ngay. Python/OpenCV PoC chấp nhận cho milestone, sản phẩm cuối browser-local.
 - Hiểu phương trình LK, least squares, điều kiện texture, pyramid, FB error; thử dịch chuyển đã biết, không chuyển động, mất texture, biên, điểm mất dấu. Giữ ID, tọa độ gốc, trạng thái lost/null, không suy visibility. Không dùng ngưỡng thử nghiệm làm guideline.

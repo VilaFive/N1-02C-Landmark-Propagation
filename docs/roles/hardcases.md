@@ -4,7 +4,8 @@ Task đầu VF-045, branch `hardcases/VF-045-case-taxonomy`. Phạm vi: research
 
 **Câu hỏi nghiên cứu:** Điều kiện nào làm tracking mất tin cậy, nhận ra và xử lý thế nào?
 
-## Hôm nay và trước tối 03/12
+## Batch đầu (VF-045, giao 02/12)
+Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp); trạng thái theo [CHAT_HANDOFF](../CHAT_HANDOFF.md). Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu.
 - Nhận folder 03_gold_m3 riêng từ Hải. Kiểm README/mapping/taxonomy/status. Gán tay 4 ảnh: S01 gốc 3990/4019, S02 780/809; đối chiếu index CVAT. Shape, 7 skeleton/50 ID, đúng VF50; export XML vào output, ghi điểm khó, kiểm chéo Dương nếu được phép.
 - Tiếp quản danh mục 10 clip ứng viên từ Hải qua kênh được phép; xác minh nguồn/session/stride, phân loại nhiều nhãn, trường hợp chưa biết ghi unknown. S01/S02 cùng session chỉ dev. Archive thứ tư chưa kiểm tra; không tải thêm tự động. Chọn thêm clip/dispatch gold cho nhóm theo quyền, không chuyển toàn archive.
 - Tìm hiểu phương sai Laplacian, độ sáng/tương phản, vùng tối/sáng, ROI; tạo mẫu blur/noise/exposure/resize tổng hợp, đo và ghi giới hạn. Không suy IR từ grayscale, không suy che khuất từ blur. Bàn giao 4 nhãn, review status, bảng ca khó/danh mục nếu có quyền, ví dụ chất lượng ảnh hoặc blocker.
