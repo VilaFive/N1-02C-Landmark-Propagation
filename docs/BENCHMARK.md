@@ -25,3 +25,6 @@ Backend normalized import, explicit gold normalizer_px, NME and net-change diagn
 python -m app.benchmark --before ../results/before.json --after ../results/after.json --gold ../results/gold.json --output ../results/run.json --tolerance-px 1
 ```
 1 px example only, not approved tolerance. Utility requires VF-50 ordered normalized objects (CONTRACTS). Group changes across all matched faces per frame; report complete/excluded frames. It does not know seed frames or actual review events/timing; supply intended non-seed subset for diagnostics and never present as official pilot. Actual correction log, timer, complete video benchmark and DMD pilot pending.
+
+## Staged comparison reference
+METHODOLOGY.md §6 formalizes proposed eligible/valid masks, per-frame NME, common-support paired errors, coverage, optional warning precision/recall and interactive workload. Confirm aggregation and normalizer before real scoring. M0–M4 ablation isolates one change at a time, MP separate, open-loop separate from human reseed; report exclusions/undefined not zero. This is a candidate evaluation extension, not completed benchmark or replacement for official requirements. TV5 owns protocol/freeze; no gold target input to runtime.
