@@ -7,10 +7,24 @@ export type GrayImage = Readonly<{
 export type Point = Readonly<{x: number; y: number}>;
 
 export type FlowResult =
-  | Readonly<{ok: true; position: Point; levelsUsed: number; iterations: number}>
-  | Readonly<{ok: false; reason: string; levelsUsed: number; iterations: number}>;
+  | Readonly<{ok: true; position: Point; levelsUsed: number; iterations: number; iterationsByLevel: readonly number[]}>
+  | Readonly<{
+      ok: false;
+      reason: string;
+      levelsUsed: number;
+      iterations: number;
+      failedLevel: number | null;
+      iterationsByLevel: readonly number[];
+    }>;
 
 export type Gradient = Readonly<{x: number; y: number}>;
+export type CoarseMatch =
+  | Readonly<{ok: true; displacement: Point; margin: number; level: number}>
+  | Readonly<{
+      ok: false;
+      reason: "coarse-window-out-of-bounds" | "ambiguous-coarse-match";
+      failedLevel: number;
+    }>;
 
 const GAUSSIAN = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
 const YIELD_MASK = 0x3ffff;
@@ -44,22 +58,23 @@ function reflected(index: number, size: number): number {
 }
 
 async function downsampleGaussian(image: GrayImage, signal: AbortSignal): Promise<GrayImage | null> {
-  const horizontal = new Float32Array(image.data.length);
+  const width = Math.floor(image.width / 2);
+  const height = Math.floor(image.height / 2);
+  const horizontal = new Float32Array(width * image.height);
   for (let y = 0; y < image.height; y++) {
     const row = y * image.width;
-    for (let x = 0; x < image.width; x++) {
-      const index = row + x;
+    for (let x = 0; x < width; x++) {
+      const sourceX = 2 * x;
+      const index = y * width + x;
       if ((index & YIELD_MASK) === 0 && !(await checkpoint(signal))) return null;
       let value = 0;
       for (let k = -2; k <= 2; k++) {
-        value += image.data[row + reflected(x + k, image.width)] * GAUSSIAN[k + 2];
+        value += image.data[row + reflected(sourceX + k, image.width)] * GAUSSIAN[k + 2];
       }
       horizontal[index] = value;
     }
   }
 
-  const width = Math.floor(image.width / 2);
-  const height = Math.floor(image.height / 2);
   const data = new Float32Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -69,7 +84,7 @@ async function downsampleGaussian(image: GrayImage, signal: AbortSignal): Promis
       const sourceY = 2 * y;
       let value = 0;
       for (let k = -2; k <= 2; k++) {
-        value += horizontal[reflected(sourceY + k, image.height) * image.width + sourceX] * GAUSSIAN[k + 2];
+        value += horizontal[reflected(sourceY + k, image.height) * width + x] * GAUSSIAN[k + 2];
       }
       data[index] = value;
     }
@@ -101,6 +116,10 @@ export function sampleBilinear(image: GrayImage, x: number, y: number): number |
       x > image.width - 1 || y > image.height - 1) {
     return null;
   }
+  return sampleBilinearUnchecked(image, x, y);
+}
+
+function sampleBilinearUnchecked(image: GrayImage, x: number, y: number): number {
   const x0 = Math.floor(x);
   const y0 = Math.floor(y);
   const x1 = Math.min(x0 + 1, image.width - 1);
@@ -129,6 +148,94 @@ function patchFits(image: GrayImage, x: number, y: number, radius: number, gradi
     x + margin <= image.width - 1 && y + margin <= image.height - 1;
 }
 
+export function estimateCoarseDisplacement(
+  sourcePyramid: readonly GrayImage[],
+  targetPyramid: readonly GrayImage[],
+  point: Point,
+  windowSize: number,
+  searchRadius: number,
+  minMargin: number,
+): CoarseMatch {
+  const radius = Math.floor(windowSize / 2);
+  const levels = Math.min(sourcePyramid.length, targetPyramid.length);
+  let ambiguousLevel: number | null = null;
+  for (let level = levels - 1; level >= 0; level--) {
+    const source = sourcePyramid[level];
+    const target = targetPyramid[level];
+    const scale = 2 ** level;
+    const centerX = point.x / scale;
+    const centerY = point.y / scale;
+    if (source.width !== target.width || source.height !== target.height ||
+        !patchFits(source, centerX, centerY, radius, true)) {
+      continue;
+    }
+
+    const scaledSearchRadius = searchRadius * 2 ** (levels - 1 - level);
+    const area = windowSize * windowSize;
+    const sourceValues = new Float32Array(area);
+    let patchIndex = 0;
+    for (let oy = -radius; oy <= radius; oy++) {
+      for (let ox = -radius; ox <= radius; ox++) {
+        sourceValues[patchIndex++] = sampleBilinearUnchecked(source, centerX + ox, centerY + oy);
+      }
+    }
+
+    const side = scaledSearchRadius * 2 + 1;
+    const scores = new Float64Array(side * side);
+    scores.fill(Number.POSITIVE_INFINITY);
+    let candidateIndex = 0;
+    for (let dy = -scaledSearchRadius; dy <= scaledSearchRadius; dy++) {
+      for (let dx = -scaledSearchRadius; dx <= scaledSearchRadius; dx++) {
+        if (patchFits(target, centerX + dx, centerY + dy, radius, false)) {
+          let score = 0;
+          patchIndex = 0;
+          for (let oy = -radius; oy <= radius; oy++) {
+            for (let ox = -radius; ox <= radius; ox++) {
+              const value = sampleBilinearUnchecked(target, centerX + dx + ox, centerY + dy + oy);
+              const difference = sourceValues[patchIndex++] - value;
+              score += difference * difference;
+            }
+          }
+          scores[candidateIndex] = score / area;
+        }
+        candidateIndex++;
+      }
+    }
+
+    let bestIndex = -1;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < scores.length; index++) {
+      if (scores[index] < bestScore) {
+        bestIndex = index;
+        bestScore = scores[index];
+      }
+    }
+    if (bestIndex < 0 || !Number.isFinite(bestScore)) continue;
+
+    const bestX = bestIndex % side - scaledSearchRadius;
+    const bestY = Math.floor(bestIndex / side) - scaledSearchRadius;
+    let secondScore = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < scores.length; index++) {
+      const candidateX = index % side - scaledSearchRadius;
+      const candidateY = Math.floor(index / side) - scaledSearchRadius;
+      if (Math.abs(candidateX - bestX) <= 1 && Math.abs(candidateY - bestY) <= 1) continue;
+      if (scores[index] < secondScore) secondScore = scores[index];
+    }
+
+    const margin = secondScore - bestScore;
+    if (!Number.isFinite(margin) || margin < minMargin) {
+      ambiguousLevel = level;
+      continue;
+    }
+    return {ok: true, displacement: {x: bestX, y: bestY}, margin, level};
+  }
+
+  if (ambiguousLevel !== null) {
+    return {ok: false, reason: "ambiguous-coarse-match", failedLevel: ambiguousLevel};
+  }
+  return {ok: false, reason: "coarse-window-out-of-bounds", failedLevel: 0};
+}
+
 export async function trackPointLK(
   source: readonly GrayImage[],
   target: readonly GrayImage[],
@@ -138,16 +245,44 @@ export async function trackPointLK(
   epsilon: number,
   minEigenvalue: number,
   signal: AbortSignal,
+  initialDisplacement: Point = {x: 0, y: 0},
+  initialLevel?: number,
+  allowLevelFallback = false,
 ): Promise<FlowResult> {
   const levels = Math.min(source.length, target.length);
   const radius = Math.floor(windowSize / 2);
-  let dx = 0;
-  let dy = 0;
+  let startLevel = Math.min(initialLevel ?? levels - 1, levels - 1);
+  let dx = initialDisplacement.x;
+  let dy = initialDisplacement.y;
+  if (allowLevelFallback) {
+    while (startLevel > 0) {
+      const scale = 2 ** startLevel;
+      const sourceImage = source[startLevel];
+      const targetImage = target[startLevel];
+      const centerX = point.x / scale;
+      const centerY = point.y / scale;
+      if (patchFits(sourceImage, centerX, centerY, radius, true) &&
+          patchFits(targetImage, centerX + dx, centerY + dy, radius, false)) {
+        break;
+      }
+      startLevel--;
+      dx *= 2;
+      dy *= 2;
+    }
+  }
   let iterations = 0;
+  const levelsUsed = startLevel + 1;
+  const iterationsByLevel = Array<number>(levels).fill(0);
+  const area = windowSize * windowSize;
+  const sourceValues = new Float32Array(area);
+  const gradientX = new Float32Array(area);
+  const gradientY = new Float32Array(area);
 
-  for (let level = levels - 1; level >= 0; level--) {
-    if (signal.aborted) return {ok: false, reason: "cancelled", levelsUsed: levels, iterations};
-    if (level !== levels - 1) {
+  for (let level = startLevel; level >= 0; level--) {
+    if (signal.aborted) {
+      return {ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
+    }
+    if (level !== startLevel) {
       dx *= 2;
       dy *= 2;
     }
@@ -157,13 +292,9 @@ export async function trackPointLK(
     const centerX = point.x / scale;
     const centerY = point.y / scale;
     if (!patchFits(sourceImage, centerX, centerY, radius, true)) {
-      return {ok: false, reason: "source-window-out-of-bounds", levelsUsed: levels, iterations};
+      return {ok: false, reason: "source-window-out-of-bounds", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
     }
 
-    const area = windowSize * windowSize;
-    const sourceValues = new Float32Array(area);
-    const gradientX = new Float32Array(area);
-    const gradientY = new Float32Array(area);
     let gxx = 0;
     let gxy = 0;
     let gyy = 0;
@@ -172,16 +303,14 @@ export async function trackPointLK(
       for (let ox = -radius; ox <= radius; ox++) {
         const x = centerX + ox;
         const y = centerY + oy;
-        const value = sampleBilinear(sourceImage, x, y);
-        const gradient = centralGradient(sourceImage, x, y);
-        if (value === null || !gradient) {
-          return {ok: false, reason: "source-window-out-of-bounds", levelsUsed: levels, iterations};
-        }
+        const value = sampleBilinearUnchecked(sourceImage, x, y);
+        const gx = (sampleBilinearUnchecked(sourceImage, x + 1, y) -
+          sampleBilinearUnchecked(sourceImage, x - 1, y)) / 2;
+        const gy = (sampleBilinearUnchecked(sourceImage, x, y + 1) -
+          sampleBilinearUnchecked(sourceImage, x, y - 1)) / 2;
         sourceValues[patchIndex] = value;
-        gradientX[patchIndex] = gradient.x;
-        gradientY[patchIndex] = gradient.y;
-        const gx = gradient.x;
-        const gy = gradient.y;
+        gradientX[patchIndex] = gx;
+        gradientY[patchIndex] = gy;
         gxx += gx * gx;
         gxy += gx * gy;
         gyy += gy * gy;
@@ -195,14 +324,16 @@ export async function trackPointLK(
     const determinant = gxx * gyy - gxy * gxy;
     if (!Number.isFinite(minEigen) || minEigen < minEigenvalue ||
         !Number.isFinite(determinant) || determinant <= Number.EPSILON * trace * trace) {
-      return {ok: false, reason: "low-texture-or-singular-gradient", levelsUsed: levels, iterations};
+      return {ok: false, reason: "low-texture-or-singular-gradient", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
     }
 
     let converged = false;
     for (let iteration = 0; iteration < maxIterations; iteration++) {
-      if (signal.aborted) return {ok: false, reason: "cancelled", levelsUsed: levels, iterations};
+      if (signal.aborted) {
+        return {ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
+      }
       if (!patchFits(targetImage, centerX + dx, centerY + dy, radius, false)) {
-        return {ok: false, reason: "target-window-out-of-bounds", levelsUsed: levels, iterations};
+        return {ok: false, reason: "target-window-out-of-bounds", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
       }
 
       let bx = 0;
@@ -210,10 +341,7 @@ export async function trackPointLK(
       patchIndex = 0;
       for (let oy = -radius; oy <= radius; oy++) {
         for (let ox = -radius; ox <= radius; ox++) {
-          const targetValue = sampleBilinear(targetImage, centerX + dx + ox, centerY + dy + oy);
-          if (targetValue === null) {
-            return {ok: false, reason: "target-window-out-of-bounds", levelsUsed: levels, iterations};
-          }
+          const targetValue = sampleBilinearUnchecked(targetImage, centerX + dx + ox, centerY + dy + oy);
           const gx = gradientX[patchIndex];
           const gy = gradientY[patchIndex];
           const residual = targetValue - sourceValues[patchIndex];
@@ -226,20 +354,23 @@ export async function trackPointLK(
       const stepX = (gyy * bx - gxy * by) / determinant;
       const stepY = (gxx * by - gxy * bx) / determinant;
       if (!Number.isFinite(stepX) || !Number.isFinite(stepY)) {
-        return {ok: false, reason: "non-finite-flow", levelsUsed: levels, iterations};
+        return {ok: false, reason: "non-finite-flow", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
       }
       dx += stepX;
       dy += stepY;
       iterations++;
+      iterationsByLevel[level]++;
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
-        return {ok: false, reason: "non-finite-flow", levelsUsed: levels, iterations};
+        return {ok: false, reason: "non-finite-flow", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
       }
       if (Math.hypot(stepX, stepY) <= epsilon) {
         converged = true;
         break;
       }
     }
-    if (!converged) return {ok: false, reason: "not-converged", levelsUsed: levels, iterations};
+    if (!converged) {
+      return {ok: false, reason: "not-converged", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
+    }
   }
 
   const position = {x: point.x + dx, y: point.y + dy};
@@ -247,7 +378,7 @@ export async function trackPointLK(
   if (!Number.isFinite(position.x) || !Number.isFinite(position.y) ||
       position.x < 0 || position.x >= original.width ||
       position.y < 0 || position.y >= original.height) {
-    return {ok: false, reason: "tracked-point-out-of-bounds", levelsUsed: levels, iterations};
+    return {ok: false, reason: "tracked-point-out-of-bounds", levelsUsed, iterations, failedLevel: 0, iterationsByLevel};
   }
-  return {ok: true, position, levelsUsed: levels, iterations};
+  return {ok: true, position, levelsUsed, iterations, iterationsByLevel};
 }

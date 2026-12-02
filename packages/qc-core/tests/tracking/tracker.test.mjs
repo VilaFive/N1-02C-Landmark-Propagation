@@ -39,11 +39,15 @@ test("RGBA conversion, Gaussian pyramid, central gradient and bilinear interpola
   const image = {width: 64, height: 64, data};
   const pyramid = await buildPyramid(image, 3, 15, signal());
   assert.deepEqual(pyramid.map(level => [level.width, level.height]), [[64, 64], [32, 32]]);
+  assert.ok(Math.abs(pyramid[1].data[10 * 32 + 10] - 100 / 255) < 1e-6);
   assert.ok(Math.abs(sampleBilinear(image, 10.5, 11.5) - ((10.5 * 2 + 11.5 * 3) / 255)) < 1e-6);
   const gradient = centralGradient(image, 20, 20);
   assert.ok(Math.abs(gradient.x - 2 / 255) < 1e-6);
   assert.ok(Math.abs(gradient.y - 3 / 255) < 1e-6);
   assert.equal(centralGradient(image, 0, 0), null);
+  const oddImage = {width: 65, height: 49, data: new Float32Array(65 * 49)};
+  const oddPyramid = await buildPyramid(oddImage, 3, 15, signal());
+  assert.deepEqual(oddPyramid.map(level => [level.width, level.height]), [[65, 49], [32, 24]]);
 });
 
 test("M0 is a non-mutating proposal baseline with target identity and stable VF50 IDs", async () => {
@@ -92,7 +96,7 @@ for (const transform of [
     const bufferBefore = new Uint8ClampedArray(pair.input.previous.rgba);
     const result = await createLucasKanadeTracker(config).track(pair.input, signal());
     assert.equal(result.status, "available");
-    assert.equal(result.frame.algorithm, "lucas-kanade-pyramidal-v1");
+    assert.equal(result.frame.algorithm, "lucas-kanade-pyramidal-v2");
     assert.equal(result.frame.faces[0].points.length, 50);
     assert.equal(validPoints(result.frame).length, 50);
     assert.ok(meanError(result.frame, pair.expected) < 0.35, `mean error ${meanError(result.frame, pair.expected)}`);
@@ -109,18 +113,86 @@ test("M1 uses the pyramid for a larger known translation", async () => {
   assert.equal(run.result.status, "available");
   assert.equal(validPoints(run.result.frame).length, 50);
   assert.ok(run.diagnostics.every(item => item.levelsUsed === 4));
+  assert.ok(run.diagnostics.every(item => item.forwardIterationsByLevel.length === 4));
   assert.ok(meanError(run.result.frame, pair.expected) < 0.8, `mean error ${meanError(run.result.frame, pair.expected)}`);
+});
+
+test("M2 falls back from an edge-limited coarse level without losing large-motion points", async () => {
+  const pair = makePair({width: 512, height: 384, transform: {dx: 32, dy: -16}});
+  const run = await trackPairWithDiagnostics(pair.input, signal(), "m2", {...config, maxLevel: 3});
+  assert.equal(run.result.status, "available");
+  assert.equal(validPoints(run.result.frame).length, 50);
+  assert.ok(meanError(run.result.frame, pair.expected) < 0.01);
+  const edgePoint = run.diagnostics.find(item => item.semanticId === 7);
+  assert.ok(edgePoint);
+  assert.equal(edgePoint.backwardIterationsByLevel[3], 0);
+  assert.ok(edgePoint.backwardIterationsByLevel[2] > 0);
 });
 
 test("M2 accepts consistent forward-backward tracks with the same LK configuration", async () => {
   const pair = makePair({transform: {dx: 4, dy: -2}});
   const run = await trackPairWithDiagnostics(pair.input, signal(), "m2", config);
   assert.equal(run.result.status, "available");
-  assert.equal(run.result.frame.algorithm, "lucas-kanade-pyramidal-fb-v1");
+  assert.equal(run.result.frame.algorithm, "lucas-kanade-pyramidal-fb-v2");
   assert.equal(validPoints(run.result.frame).length, 50);
   assert.ok(run.diagnostics.every(item => item.forwardStatus && item.backwardStatus && item.fbError <= config.fbThreshold));
   assert.ok(meanError(run.result.frame, pair.expected) < 0.35);
   assert.deepEqual(await createForwardBackwardTracker(config).track(pair.input, signal()), run.result);
+});
+
+test("coarse matching fixes the (24, 12) regression and rejects its low-FB false match", async () => {
+  const pair = makePair({width: 512, height: 384, transform: {dx: 24, dy: 12}});
+  const baseline = await trackPairWithDiagnostics(pair.input, signal(), "m2", {
+    ...config,
+    maxLevel: 3,
+    coarseSearchEnabled: false,
+  });
+  const falseMatch = pointById(baseline.result.frame, 5);
+  const falseDiagnostic = baseline.diagnostics.find(item => item.semanticId === 5);
+  assert.ok(falseMatch.position);
+  assert.ok(Math.hypot(
+    falseMatch.position.x - pair.expected[5].position.x,
+    falseMatch.position.y - pair.expected[5].position.y,
+  ) > 50);
+  assert.equal(falseDiagnostic.backwardStatus, true);
+  assert.ok(falseDiagnostic.fbError < config.fbThreshold);
+
+  const corrected = await trackPairWithDiagnostics(pair.input, signal(), "m2", {
+    ...config,
+    maxLevel: 3,
+  });
+  assert.equal(validPoints(corrected.result.frame).length, 50);
+  assert.ok(meanError(corrected.result.frame, pair.expected) < 0.001);
+  assert.ok(corrected.diagnostics.every(item => item.coarseMatchMargin !== null));
+});
+
+test("M2 rejects ambiguous repeated texture even when the baseline FB cycle closes", async () => {
+  const width = 256;
+  const height = 192;
+  const pair = makePair({width, height, transform: {dx: 4, dy: -2}});
+  const checker = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const value = (Math.floor(x / 8) + Math.floor(y / 8)) % 2 ? 220 : 30;
+      const offset = (y * width + x) * 4;
+      checker[offset] = checker[offset + 1] = checker[offset + 2] = value;
+      checker[offset + 3] = 255;
+    }
+  }
+  pair.input.previous.rgba.set(checker);
+  pair.input.next.rgba.set(transformTexture(checker, width, height, {dx: 4, dy: -2}));
+
+  const baseline = await trackPairWithDiagnostics(pair.input, signal(), "m2", {
+    ...config,
+    maxLevel: 2,
+    coarseSearchEnabled: false,
+  });
+  assert.ok(validPoints(baseline.result.frame).length > 0);
+  assert.ok(baseline.diagnostics.some(item => item.backwardStatus && item.fbError <= config.fbThreshold));
+
+  const checked = await trackPairWithDiagnostics(pair.input, signal(), "m2", {...config, maxLevel: 2});
+  assert.equal(validPoints(checked.result.frame).length, 0);
+  assert.ok(checked.diagnostics.every(item => item.reason === "ambiguous-coarse-match"));
 });
 
 test("low texture and aperture-problem patches become lost, not fabricated", async () => {
@@ -185,6 +257,8 @@ test("scale, rotation, blur, brightness, noise and partial occlusion remain expl
   const run = await trackPairWithDiagnostics(pair.input, signal(), "m2", config);
   assert.equal(run.result.status, "available");
   assert.equal(run.result.frame.faces[0].points.length, 50);
+  const survivingPoints = validPoints(run.result.frame).length;
+  assert.ok(survivingPoints > 0 && survivingPoints < 50);
   assert.ok(run.result.frame.faces[0].points.every(point =>
     point.position === null || (Number.isFinite(point.position.x) && Number.isFinite(point.position.y))));
   assert.ok(run.result.frame.faces[0].points.every(point => point.visibility === "unknown"));
@@ -239,6 +313,8 @@ test("validation rejects bad identity, order, dimensions, buffers, IDs, seed sta
   assert.equal((await tracker.track(pair.input, null)).status, "unavailable");
   assert.throws(() => createLucasKanadeTracker({windowSize: 4}), /windowSize/);
   assert.throws(() => createForwardBackwardTracker({fbThreshold: 0}), /fbThreshold/);
+  assert.throws(() => createLucasKanadeTracker({coarseSearchRadius: 0}), /coarseSearchRadius/);
+  assert.throws(() => createLucasKanadeTracker({coarseSearchMinMargin: Number.NaN}), /coarseSearchMinMargin/);
   assert.throws(() => createLucasKanadeTracker({maxLevel: 4}), /maxLevel/);
   assert.throws(() => createLucasKanadeTracker({maxIterations: 0}), /maxIterations/);
   assert.throws(() => createLucasKanadeTracker({epsilon: Number.NaN}), /epsilon/);

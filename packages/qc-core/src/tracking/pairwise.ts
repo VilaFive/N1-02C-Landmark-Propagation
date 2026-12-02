@@ -3,7 +3,7 @@ import type {Face, Landmark, LandmarkFrame, PropagationResult, XY} from "../cont
 import type {PairwiseTracker, TrackPairInput} from "../contracts/tracking.js";
 import {createLKConfig, type LKConfig, type LKConfigOptions, type TrackingMethod} from "./config.js";
 import {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";
-import {buildPyramid, rgbaToGray, trackPointLK} from "./image.js";
+import {buildPyramid, estimateCoarseDisplacement, rgbaToGray, trackPointLK} from "./image.js";
 import {validateTrackPair} from "./validation.js";
 
 export type PointTrackingDiagnostic = Readonly<{
@@ -15,6 +15,10 @@ export type PointTrackingDiagnostic = Readonly<{
   reason: string | null;
   levelsUsed: number;
   iterations: number;
+  failedLevel: number | null;
+  coarseMatchMargin: number | null;
+  forwardIterationsByLevel: readonly number[];
+  backwardIterationsByLevel: readonly number[];
 }>;
 
 export type TrackingRun = Readonly<{
@@ -90,11 +94,9 @@ async function runLK(
   if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
 
   const {previous, next, seed} = input;
-  const previousPixels = new Uint8ClampedArray(previous.rgba);
-  const nextPixels = new Uint8ClampedArray(next.rgba);
-  const previousGray = await rgbaToGray(previousPixels, previous.width, previous.height, signal);
+  const previousGray = await rgbaToGray(previous.rgba, previous.width, previous.height, signal);
   if (!previousGray || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
-  const nextGray = await rgbaToGray(nextPixels, next.width, next.height, signal);
+  const nextGray = await rgbaToGray(next.rgba, next.width, next.height, signal);
   if (!nextGray || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
   const previousPyramid = await buildPyramid(previousGray, config.maxLevel, config.windowSize, signal);
   if (!previousPyramid || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
@@ -121,13 +123,44 @@ async function runLK(
           reason: "seed-point-missing",
           levelsUsed: 0,
           iterations: 0,
+          failedLevel: null,
+          coarseMatchMargin: null,
+          forwardIterationsByLevel: [],
+          backwardIterationsByLevel: [],
         });
         continue;
       }
 
+      const topLevel = previousPyramid.length - 1;
+      const coarse = config.coarseSearchEnabled
+        ? estimateCoarseDisplacement(
+          previousPyramid,
+          nextPyramid,
+          point.position,
+          config.windowSize,
+          config.coarseSearchRadius,
+          config.coarseSearchMinMargin,
+        )
+        : null;
+      if (coarse && !coarse.ok && coarse.reason === "ambiguous-coarse-match" && method === "m2") {
+        points.push(proposedPoint(point, null));
+        diagnostics.push({
+          faceId: face.faceId, semanticId: point.semanticId,
+          forwardStatus: false, backwardStatus: null, fbError: null, reason: coarse.reason,
+          levelsUsed: previousPyramid.length, iterations: 0,
+          failedLevel: coarse.failedLevel, coarseMatchMargin: null,
+          forwardIterationsByLevel: [], backwardIterationsByLevel: [],
+        });
+        continue;
+      }
+      const initialDisplacement = coarse?.ok ? coarse.displacement : {x: 0, y: 0};
+      const coarseMatchMargin = coarse?.ok ? coarse.margin : null;
+      const initialLevel = coarse?.ok ? coarse.level : topLevel;
+
       const forward = await trackPointLK(
         previousPyramid, nextPyramid, point.position,
         config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal,
+        initialDisplacement, initialLevel, config.coarseSearchEnabled,
       );
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
       if (!forward.ok) {
@@ -136,6 +169,8 @@ async function runLK(
           faceId: face.faceId, semanticId: point.semanticId,
           forwardStatus: false, backwardStatus: null, fbError: null, reason: forward.reason,
           levelsUsed: forward.levelsUsed, iterations: forward.iterations,
+          failedLevel: forward.failedLevel, coarseMatchMargin,
+          forwardIterationsByLevel: forward.iterationsByLevel, backwardIterationsByLevel: [],
         });
         continue;
       }
@@ -146,6 +181,8 @@ async function runLK(
           faceId: face.faceId, semanticId: point.semanticId,
           forwardStatus: true, backwardStatus: null, fbError: null, reason: null,
           levelsUsed: forward.levelsUsed, iterations: forward.iterations,
+          failedLevel: null, coarseMatchMargin,
+          forwardIterationsByLevel: forward.iterationsByLevel, backwardIterationsByLevel: [],
         });
         continue;
       }
@@ -153,6 +190,12 @@ async function runLK(
       const backward = await trackPointLK(
         nextPyramid, previousPyramid, forward.position,
         config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal,
+        config.coarseSearchEnabled ? {
+          x: -(forward.position.x - point.position.x) / (2 ** initialLevel),
+          y: -(forward.position.y - point.position.y) / (2 ** initialLevel),
+        } : {x: 0, y: 0},
+        config.coarseSearchEnabled ? initialLevel : topLevel,
+        config.coarseSearchEnabled,
       );
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
       if (!backward.ok) {
@@ -161,6 +204,9 @@ async function runLK(
           faceId: face.faceId, semanticId: point.semanticId,
           forwardStatus: true, backwardStatus: false, fbError: null, reason: backward.reason,
           levelsUsed: forward.levelsUsed, iterations: forward.iterations + backward.iterations,
+          failedLevel: backward.failedLevel, coarseMatchMargin,
+          forwardIterationsByLevel: forward.iterationsByLevel,
+          backwardIterationsByLevel: backward.iterationsByLevel,
         });
         continue;
       }
@@ -173,6 +219,9 @@ async function runLK(
           forwardStatus: true, backwardStatus: true, fbError,
           reason: "forward-backward-inconsistent",
           levelsUsed: forward.levelsUsed, iterations: forward.iterations + backward.iterations,
+          failedLevel: null, coarseMatchMargin,
+          forwardIterationsByLevel: forward.iterationsByLevel,
+          backwardIterationsByLevel: backward.iterationsByLevel,
         });
         continue;
       }
@@ -182,13 +231,19 @@ async function runLK(
         faceId: face.faceId, semanticId: point.semanticId,
         forwardStatus: true, backwardStatus: true, fbError, reason: null,
         levelsUsed: forward.levelsUsed, iterations: forward.iterations + backward.iterations,
+        failedLevel: null, coarseMatchMargin,
+        forwardIterationsByLevel: forward.iterationsByLevel,
+        backwardIterationsByLevel: backward.iterationsByLevel,
       });
     }
     faces.push({...face, points});
   }
 
   if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
-  const algorithm = method === "m1" ? "lucas-kanade-pyramidal-v1" : "lucas-kanade-pyramidal-fb-v1";
+  const suffix = config.coarseSearchEnabled ? "v2" : "v1";
+  const algorithm = method === "m1"
+    ? `lucas-kanade-pyramidal-${suffix}`
+    : `lucas-kanade-pyramidal-fb-${suffix}`;
   return {
     result: {status: "available", frame: frameFromSeed(seed, next, algorithm, faces)},
     diagnostics,
@@ -211,7 +266,7 @@ export async function trackPairWithDiagnostics(
 export function createLucasKanadeTracker(options: LKConfigOptions = {}): PairwiseTracker {
   const config = createLKConfig(options);
   return {
-    algorithm: "lucas-kanade-pyramidal-v1",
+    algorithm: config.coarseSearchEnabled ? "lucas-kanade-pyramidal-v2" : "lucas-kanade-pyramidal-v1",
     async track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult> {
       return (await runLK(input, signal, "m1", config)).result;
     },
@@ -221,7 +276,7 @@ export function createLucasKanadeTracker(options: LKConfigOptions = {}): Pairwis
 export function createForwardBackwardTracker(options: LKConfigOptions = {}): PairwiseTracker {
   const config = createLKConfig(options);
   return {
-    algorithm: "lucas-kanade-pyramidal-fb-v1",
+    algorithm: config.coarseSearchEnabled ? "lucas-kanade-pyramidal-fb-v2" : "lucas-kanade-pyramidal-fb-v1",
     async track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult> {
       return (await runLK(input, signal, "m2", config)).result;
     },
