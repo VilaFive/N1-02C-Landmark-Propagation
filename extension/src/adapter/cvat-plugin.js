@@ -97,6 +97,7 @@ export function installCvatPlugin(win, permission, options = {}) {
                 filename: frame.filename, loading: a.job.fetching || frame.fetching,
                 annotationsReady: a.annotations.initialized, filtersActive: a.annotations.filters.length > 0,
                 deleted: Boolean(a.job.meta?.deletedFrames[frame.number]),
+                deletedFrames: Object.entries(a.job.meta?.deletedFrames ?? {}).filter(([, deleted]) => deleted).map(([n]) => Number(n)),
                 labels: readLabels(job.labels), skeletons: a.annotations.states.map(readSkeleton) };
             adapter.update(win.location.origin, snapshot);
             bindCanvas(a.canvas?.instance ?? null, job.id);

@@ -1,0 +1,153 @@
+import { sameFrameKey } from "../adapter/pixels.js";
+import { validateResult } from "./session.js";
+function owned(value) {
+    const copy = structuredClone(value);
+    const freeze = (x) => { if (x && typeof x === "object") {
+        Object.values(x).forEach(freeze);
+        Object.freeze(x);
+    } };
+    freeze(copy);
+    return copy;
+}
+function requireValue(ok, message) { if (!ok)
+    throw Error(message); }
+const nonnegative = (x) => Number.isSafeInteger(x) && x >= 0;
+const sameRef = (a, b) => a.sequenceId === b.sequenceId && a.cvatFrame === b.cvatFrame && a.originalFrame === b.originalFrame && a.contentHash === b.contentHash;
+/** Original human coordinates are validated, never clamped, lost, or silently reclassified. */
+export function assertHumanSeedFrame(frame) {
+    requireValue(frame.profile === "vf50" && ["live", "offline", "mock"].includes(frame.source) && frame.key.sequenceId && frame.key.revision && nonnegative(frame.key.frameIndex), "Seed identity không hợp lệ");
+    requireValue(Number.isSafeInteger(frame.width) && frame.width > 0 && Number.isSafeInteger(frame.height) && frame.height > 0 && frame.faces.length > 0, "Seed dimensions/driver không hợp lệ");
+    const faces = new Set();
+    for (const f of frame.faces) {
+        requireValue(f.faceId && !faces.has(f.faceId) && f.points.length === 50, "Seed face/50 ID không hợp lệ");
+        faces.add(f.faceId);
+        const ids = new Set();
+        for (const p of f.points) {
+            requireValue(nonnegative(p.semanticId) && p.semanticId < 50 && !ids.has(p.semanticId) && ["seed", "corrected"].includes(p.state) && ["visible", "occluded", "outside", "unknown"].includes(p.visibility), "HumanSeed cần xác nhận người duyệt; draft không phải seed");
+            ids.add(p.semanticId);
+            const xy = p.position;
+            requireValue(xy === null ? p.visibility !== "visible" && p.visibility !== "occluded" : p.visibility !== "outside" && Number.isFinite(xy.x) && Number.isFinite(xy.y) && xy.x >= 0 && xy.x < frame.width && xy.y >= 0 && xy.y < frame.height, "Seed cần QC tọa độ gốc [0,width) x [0,height); không tự sửa");
+        }
+    }
+}
+/** Exact semantic content, no rounding and no session/native client IDs in the digest. */
+export async function contentHash(frame) {
+    const faces = [...frame.faces].sort((a, b) => a.faceId < b.faceId ? -1 : a.faceId > b.faceId ? 1 : 0).map(f => [f.faceId,
+        [...f.points].sort((a, b) => a.semanticId - b.semanticId).map(p => [p.semanticId, p.position?.x ?? null, p.position?.y ?? null, p.visibility])]);
+    const bytes = new TextEncoder().encode(JSON.stringify([frame.profile, frame.width, frame.height, faces]));
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+/** Called only by an authorized, explicit human confirmation flow. No native observer calls it. */
+export async function createHumanSeed(frame, approval) {
+    approval = owned(approval);
+    requireValue(approval.confirmed === true && approval.approvedBy.trim() && Number.isFinite(approval.approvedAtMs) && approval.approvedAtMs >= 0 && nonnegative(approval.originalFrame) && nonnegative(approval.cvatFrame), "Thiếu xác nhận con người/mapping seed");
+    assertHumanSeedFrame(frame);
+    const snapshot = owned(frame), hash = await contentHash(snapshot);
+    return owned({ frame: snapshot, guideline: "VF50-BP1", ref: { sequenceId: snapshot.key.sequenceId, originalFrame: approval.originalFrame, cvatFrame: approval.cvatFrame, contentHash: hash }, approvedBy: approval.approvedBy, approvedAtMs: approval.approvedAtMs });
+}
+/** In-memory display lineage. Native labels win; correction/reseed cannot resurrect old drafts. */
+export class SessionDraftStore {
+    drafts = new Map();
+    seed = null;
+    currentGeneration = 0;
+    hiddenFrom = Infinity;
+    get generation() { return this.currentGeneration; }
+    begin(seed) {
+        assertHumanSeedFrame(seed.frame);
+        requireValue(seed.guideline === "VF50-BP1" && seed.approvedBy.trim() && seed.ref.contentHash && seed.ref.sequenceId === seed.frame.key.sequenceId, "HumanSeed confirmation không hợp lệ");
+        this.seed = owned(seed);
+        this.drafts.clear();
+        this.hiddenFrom = Infinity;
+        return ++this.currentGeneration;
+    }
+    put(draft) {
+        if (!this.seed || draft.generation !== this.currentGeneration || draft.target.sequenceId !== this.seed.ref.sequenceId ||
+            !sameRef(draft.humanSeed, this.seed.ref) || draft.target.cvatFrame >= this.hiddenFrom)
+            return;
+        requireValue(nonnegative(draft.hops) && draft.hops > 0 && draft.hops === draft.target.originalFrame - draft.humanSeed.originalFrame && draft.parentOriginalFrame === draft.target.originalFrame - 1, "Draft lineage không hợp lệ");
+        requireValue(draft.faces.length === this.seed.frame.faces.length && new Set(draft.faces.map(f => f.faceId)).size === draft.faces.length, "Draft face identity không hợp lệ");
+        for (const face of draft.faces) {
+            const human = this.seed.frame.faces.find(f => f.faceId === face.faceId);
+            requireValue(human && face.points.length === 50 && new Set(face.points.map(p => p.semanticId)).size === 50, "Draft semantic identity không hợp lệ");
+            for (const point of face.points) {
+                const seedPoint = human.points.find(p => p.semanticId === point.semanticId), xy = point.position;
+                requireValue(seedPoint && point.seedVisibility === seedPoint.visibility && point.visibility === "unknown" && ["proposed", "lost"].includes(point.state), "Draft không phải nhãn đã duyệt");
+                requireValue(point.state === "lost" ? xy === null && point.reason !== null : xy !== null && Number.isFinite(xy.x) && Number.isFinite(xy.y) && xy.x >= 0 && xy.y >= 0 && xy.x < this.seed.frame.width && xy.y < this.seed.frame.height && point.reason === null && point.lostAtOriginalFrame === null, "Draft coordinate/loss không hợp lệ");
+            }
+        }
+        this.drafts.set(draft.target.cvatFrame, owned(draft));
+    }
+    show(sequenceId, cvatFrame, nativeSkeletons) {
+        if (!this.seed || sequenceId !== this.seed.ref.sequenceId || nativeSkeletons !== 0 || cvatFrame >= this.hiddenFrom)
+            return null;
+        return this.drafts.get(cvatFrame) ?? null;
+    }
+    onSeedFrameObserved(hash) {
+        if (this.seed && hash !== this.seed.ref.contentHash) {
+            this.seed = null;
+            this.drafts.clear();
+            this.currentGeneration++;
+        }
+    }
+    onFrameEdited(cvatFrame) {
+        requireValue(nonnegative(cvatFrame), "Correction frame không hợp lệ");
+        this.hiddenFrom = Math.min(this.hiddenFrom, cvatFrame);
+        for (const key of this.drafts.keys())
+            if (key >= cvatFrame)
+                this.drafts.delete(key);
+    }
+}
+const abortError = () => new DOMException("Lineage/generation không còn hiện hành", "AbortError");
+/** Caller-side orchestration only. The TV4 StepTracker owns every prediction; no algorithm/shim. */
+export async function* propagate(run) {
+    const { tracker, signal } = run, seed = owned(run.seed), frames = owned(run.frames), generation = run.generation, method = run.method;
+    assertHumanSeedFrame(seed.frame);
+    requireValue(seed.guideline === "VF50-BP1" && seed.approvedBy.trim() && seed.ref.contentHash === await contentHash(seed.frame) && seed.ref.sequenceId === seed.frame.key.sequenceId, "HumanSeed evidence/hash không hợp lệ");
+    requireValue(Number.isSafeInteger(generation) && generation > 0 && ["M0", "M1", "M2", "M3", "M4", "MP"].includes(method) && typeof tracker.algorithm === "string" && tracker.algorithm.length > 0 && typeof tracker.configHash === "string" && tracker.configHash.length > 0 && frames.length >= 2, "Thiếu generation/algorithm/config/frames");
+    requireValue(frames[0].cvatFrame === seed.ref.cvatFrame && frames[0].originalFrame === seed.ref.originalFrame, "Seed/mapping không khớp");
+    requireValue(frames.every((f, i) => nonnegative(f.cvatFrame) && nonnegative(f.originalFrame) && (!i || f.cvatFrame === frames[i - 1].cvatFrame + 1 && f.originalFrame === frames[i - 1].originalFrame + 1)), "Khe frame: không tự bỏ qua mapping");
+    const algorithm = tracker.algorithm, configHash = tracker.configHash;
+    const guard = () => { if (signal.aborted || !run.isCurrent() || run.generation !== generation || run.method !== method || tracker.algorithm !== algorithm || tracker.configHash !== configHash)
+        throw abortError(); };
+    const read = async (i) => {
+        guard();
+        const f = await run.readFrame(frames[i].cvatFrame, signal);
+        guard();
+        const p = f.pixels;
+        const key = { ...seed.frame.key, frameIndex: seed.frame.key.frameIndex + i };
+        requireValue(f.cvatFrame === frames[i].cvatFrame && f.originalFrame === frames[i].originalFrame && sameFrameKey(p.key, key) && p.width === seed.frame.width && p.height === seed.frame.height && p.rgba instanceof Uint8ClampedArray && p.rgba.length === p.width * p.height * 4, "Reader mapping/identity/buffer không hợp lệ");
+        return p;
+    };
+    let previous = await read(0), reference = owned(seed.frame), last = null;
+    for (let i = 1; i < frames.length; i++) {
+        const next = await read(i);
+        guard();
+        // reference retains proposed/lost states after step 1. Never present a draft as reviewed.
+        const result = await tracker.track({ previous, next, reference, humanSeed: seed.ref }, signal);
+        guard();
+        if (result.status !== "available")
+            throw Error(result.reason);
+        requireValue(result.frame.faces.every(f => f.points.every(p => p.visibility === "unknown" && ["proposed", "lost"].includes(p.state))), "StepTracker không được tự duyệt/suy visibility");
+        const normalized = validateResult(result, { previous, next }, reference, algorithm);
+        const faces = normalized.faces.map(face => ({ faceId: face.faceId, points: face.points.map((point) => {
+                const human = seed.frame.faces.find(f => f.faceId === face.faceId).points.find(p => p.semanticId === point.semanticId);
+                const parent = last?.faces.find(f => f.faceId === face.faceId)?.points.find(p => p.semanticId === point.semanticId);
+                if (parent?.state === "lost")
+                    return parent;
+                if (human.visibility === "outside")
+                    return { semanticId: point.semanticId, position: null, visibility: "unknown", seedVisibility: human.visibility, state: "lost", lostAtOriginalFrame: null, reason: "seed-outside" };
+                const raw = result.frame.faces.find(f => f.faceId === face.faceId).points.find(p => p.semanticId === point.semanticId).position;
+                const edge = raw !== null && (raw.x < 0 || raw.y < 0 || raw.x >= normalized.width || raw.y >= normalized.height);
+                const reason = point.position ? null : edge ? "edge" : result.reasons?.[face.faceId + ":" + point.semanticId] ?? "tracker-lost";
+                requireValue(reason === null || ["edge", "tracker-lost", "fb-inconsistent", "ambiguous", "step-failed"].includes(reason), "Tracker reason không hợp lệ");
+                return { semanticId: point.semanticId, position: point.position, visibility: "unknown", seedVisibility: human.visibility, state: point.position ? "proposed" : "lost", lostAtOriginalFrame: point.position ? null : frames[i].originalFrame, reason };
+            }) }));
+        const draft = owned({ target: { sequenceId: seed.ref.sequenceId, ...frames[i] }, humanSeed: seed.ref, parentOriginalFrame: frames[i - 1].originalFrame, hops: i, method, algorithm, configHash, generation, faces, originalPrediction: result.frame });
+        guard();
+        yield draft;
+        guard();
+        reference = owned({ ...normalized, faces: faces.map(f => ({ faceId: f.faceId, points: f.points.map(p => ({ semanticId: p.semanticId, position: p.position, visibility: p.visibility, state: p.state })) })) });
+        previous = next;
+        last = draft;
+    }
+}

@@ -16,7 +16,8 @@ export function parsePermission(value) {
     check(entries.length <= 200);
     for (const [id, job] of entries) {
         check(index(id) && Number(id) > 0 && record(job));
-        keys(job, ["sequenceId", "ungroupedDriverId", "groupFaces", "originalFrames"]);
+        keys(job, ["sequenceId", "ungroupedDriverId", "groupFaces", "originalFrames", "readPixels"]);
+        check(job.readPixels === undefined || typeof job.readPixels === "boolean");
         check(name(job.sequenceId));
         check(job.ungroupedDriverId === undefined || name(job.ungroupedDriverId));
         const groupFaces = {};
@@ -38,7 +39,7 @@ export function parsePermission(value) {
             originalFrames[Number(cv)] = Number(original);
             previous = Number(original);
         }
-        jobs[Number(id)] = { sequenceId: job.sequenceId, originalFrames, ...(job.ungroupedDriverId ? { ungroupedDriverId: job.ungroupedDriverId } : {}), ...(Object.keys(groupFaces).length ? { groupFaces } : {}) };
+        jobs[Number(id)] = { sequenceId: job.sequenceId, originalFrames, ...(job.ungroupedDriverId ? { ungroupedDriverId: job.ungroupedDriverId } : {}), ...(Object.keys(groupFaces).length ? { groupFaces } : {}), ...(job.readPixels !== undefined ? { readPixels: job.readPixels } : {}) };
     }
     return { origin: value.origin, version: "2.83.0", jobs };
 }
