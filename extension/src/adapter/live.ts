@@ -1,5 +1,5 @@
 import type {AdapterState, ReadOnlyAdapter,Viewport} from "./types.js";
-import type {Face, Landmark} from "../../../packages/qc-core/src/contracts/types.js";
+import type {Face, Landmark,LandmarkFrame} from "../../../packages/qc-core/src/contracts/types.js";
 import {validateTaxonomy, type LabelInfo, type SkeletonBinding} from "./vf50.js";
 
 export interface NativePoint {
@@ -16,10 +16,13 @@ export interface CvatSnapshot {
   startFrame: number; stopFrame: number; frameNumbers: number[];
   width: number; height: number; filename: string; loading: boolean;
   annotationsReady: boolean; filtersActive: boolean; deleted: boolean;
+  deletedFrames?: number[];
   labels: LabelInfo[]; skeletons: NativeSkeleton[];
 }
 export interface JobPermission {
   sequenceId: string;
+  /** Separate, explicit permission for original-pixel reads; older grants remain metadata-only. */
+  readPixels?: boolean;
   /** Explicitly confirmed single driver for ungrouped skeletons, never largest face. */
   ungroupedDriverId?: string;
   groupFaces?: Readonly<Record<number, string>>;
@@ -34,6 +37,7 @@ export interface LiveMetadata {
   jobId: number; taskId: number; cvatVersion: string; currentCvatFrame: number;
   originalFrame: number; filename: string; frameNumbers: readonly number[];
   taxonomy: readonly SkeletonBinding[]; skeletons: readonly NativeSkeleton[];
+  deletedCvatFrames?: readonly number[];
 }
 function requireValue(ok: unknown, message: string): asserts ok {if (!ok) throw new Error(message);}
 function freeze<T>(value: T): T {
@@ -52,8 +56,8 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
   private listeners = new Set<(state: AdapterState) => void>();
   private disposed = false;
   private signature = "";
-  private revision = 0;
-  private session = crypto.randomUUID();
+  // Revisions identify annotation content per frame, not visits or native client IDs.
+  private revisions = new Map<string,{content:string;revision:string}>();
   private readonly permission: LivePermission;
   constructor(permission: LivePermission) {this.permission=freeze(structuredClone(permission));}
   getState(): AdapterState {return this.state;}
@@ -63,6 +67,17 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
     if(viewport&&(!Object.values(viewport).every(Number.isFinite)||Math.abs(viewport.a*viewport.d-viewport.b*viewport.c)<1e-12))viewport=null;
     if(JSON.stringify(this.state.viewport)===JSON.stringify(viewport))return;
     this.publish({...this.state,viewport:viewport?{...viewport}:null},this.metadata);
+  }
+  /** Display-only projection. Never replaces native annotations or relaxes UI key guards. */
+  setProposals(frame:LandmarkFrame|null):void {
+    if(this.disposed||this.state.status!=="ready")return;
+    const current=this.state.frame;
+    const valid=frame&&frame.key.sequenceId===current.key.sequenceId&&frame.key.frameIndex===current.key.frameIndex&&frame.key.revision===current.key.revision&&
+      frame.width===current.width&&frame.height===current.height&&!current.faces.length&&frame.faces.every(f=>f.points.every(p=>["proposed","review","lost"].includes(p.state)));
+    const proposals=valid?structuredClone(frame):undefined;
+    if(JSON.stringify(this.state.proposals)===JSON.stringify(proposals))return;
+    const {proposals:previous,...state}=this.state;
+    this.publish(proposals?{...state,proposals}:state,this.metadata);
   }
   subscribe(listener: (state: AdapterState) => void): () => void {
     if (this.disposed) throw new Error("Adapter disposed");
@@ -79,7 +94,7 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
     if (this.disposed) return;
     const signature = `blocked:${reason}`;
     if (signature === this.signature) return;
-    this.signature = signature; this.revision++;
+    this.signature = signature;
     this.publish({status:"unavailable",reason},null);
   }
   update(origin: string, input: CvatSnapshot): void {
@@ -97,6 +112,7 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
       const numbers = input.frameNumbers;
       requireValue(numbers.length>0 && numbers.every((n,i) => Number.isSafeInteger(n) && n>=input.startFrame && n<=input.stopFrame && (!i || n>numbers[i-1])), "Frame order/range không hợp lệ");
       const frameIndex = numbers.indexOf(input.frame);
+      requireValue((input.deletedFrames??[]).every(n=>Number.isSafeInteger(n)&&n>=0), "Danh sách frame xóa không hợp lệ");
       requireValue(frameIndex>=0 && Number.isSafeInteger(policy.originalFrames[input.frame]), "Thiếu mapping frame gốc");
       requireValue(numbers.every(n=>Number.isSafeInteger(policy.originalFrames[n])), "Mapping chuỗi không đầy đủ");
       requireValue(numbers.every((n,i)=>!i || policy.originalFrames[n]>policy.originalFrames[numbers[i-1]]), "Thứ tự frame gốc không hợp lệ");
@@ -121,7 +137,7 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
           instanceIds.add(p.clientId);
           requireValue(typeof native.outside==="boolean" && typeof p.outside==="boolean" && typeof p.occluded==="boolean", "Thiếu native visibility");
           const outside = native.outside || p.outside;
-          requireValue(outside || (p.points.length===2 && p.points.every(Number.isFinite) && p.points[0]>=0 && p.points[0]<=input.width && p.points[1]>=0 && p.points[1]<=input.height), "Tọa độ point không hợp lệ");
+          requireValue(outside || (p.points.length===2 && p.points.every(Number.isFinite) && p.points[0]>=0 && p.points[0]<input.width && p.points[1]>=0 && p.points[1]<input.height), "Tọa độ point không hợp lệ; cần QC, không tự sửa biên ảnh");
           points.push({semanticId:bound.semanticId, position:outside ? null : {x:p.points[0],y:p.points[1]},
             visibility:outside ? "outside" : p.occluded ? "occluded" : "visible", state:"review"});
         }
@@ -131,17 +147,22 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
       const owned = structuredClone(input);
       const signature = JSON.stringify(owned);
       if (signature===this.signature) return;
-      this.signature=signature; this.revision++;
+      this.signature=signature;
       const metadata: LiveMetadata = {jobId:input.jobId, taskId:input.taskId, cvatVersion:input.version,
         currentCvatFrame:input.frame, originalFrame:policy.originalFrames[input.frame], filename:input.filename,
-        frameNumbers:owned.frameNumbers, taxonomy, skeletons:owned.skeletons};
+        frameNumbers:owned.frameNumbers, taxonomy, skeletons:owned.skeletons, deletedCvatFrames:owned.deletedFrames??[]};
       const faceList: Face[] = [...faces].sort(([a],[b])=>a.localeCompare(b)).map(([faceId,points])=>({faceId,points:points.sort((a,b)=>a.semanticId-b.semanticId)}));
-      this.publish({status:"ready", frame:{key:{sequenceId:policy.sequenceId, frameIndex, revision:`${this.session}:${this.revision}`},
+      const frameId=JSON.stringify([input.jobId,input.taskId,input.frame]);
+      const content=JSON.stringify([policy.sequenceId,metadata.originalFrame,input.filename,input.width,input.height,owned.frameNumbers,
+        [...(owned.deletedFrames??[])].sort((a,b)=>a-b),taxonomy,faceList]);
+      let entry=this.revisions.get(frameId);
+      if(!entry||entry.content!==content){entry={content,revision:crypto.randomUUID()};this.revisions.set(frameId,entry);}
+      this.publish({status:"ready", frame:{key:{sequenceId:policy.sequenceId, frameIndex, revision:entry.revision},
         source:"live", profile:"vf50", width:input.width, height:input.height, algorithm:"native-unreviewed", faces:faceList}, viewport:null},metadata);
     } catch (error) {this.unavailable(error instanceof Error ? error.message : "CVAT snapshot không hợp lệ");}
   }
   dispose(): void {
     if (this.disposed) return;
-    this.unavailable("Adapter disposed"); this.listeners.clear(); this.disposed=true;
+    this.unavailable("Adapter disposed"); this.listeners.clear(); this.revisions.clear(); this.disposed=true;
   }
 }

@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CvatPixelReader} from '../../../dist/extension/src/adapter/pixels.js';
+import {parsePermission} from '../../../dist/extension/src/integration/permission.js';
+import {fixture,deferred,tick} from './session-fixture.mjs';
+function setup(change=()=>{}){
+ const f=fixture(),requests=[],decodes=[];let path='/tasks/3/jobs/7';
+ const grant={origin:'http://localhost:8080',version:'2.83.0',jobs:{7:{sequenceId:'synthetic',readPixels:true,ungroupedDriverId:'driver',originalFrames:{0:10,1:11,2:12}}}};change(grant);
+ const port={origin:()=>grant.origin,path:()=>path,fetch:async(url,options)=>{requests.push({url,options});return new Response(new Uint8Array([1]),{headers:{'content-type':'image/png'}});},decode:async(blob,w,h)=>{decodes.push([w,h]);return new Uint8ClampedArray(w*h*4);}};
+ const reader=new CvatPixelReader(f.adapter,grant,port);return {...f,grant,port,reader,requests,decodes,path:p=>path=p};
+}
+test('pixel permission is explicit and backward compatible; invalid flag rejected',()=>{
+ for(const flag of [undefined,false,true]){const f=setup(p=>{p.jobs[7].readPixels=flag;});assert.equal(parsePermission(f.grant).jobs[7].readPixels,flag);f.reader.dispose();}
+ const f=setup(p=>p.jobs[7].readPixels='yes');assert.throws(()=>parsePermission(f.grant));f.reader.dispose();
+});
+test('reads previous and adjacent ORIGINAL frame at full RGBA dimensions without navigation',async()=>{
+ const f=setup();const pair=await f.reader.readPair(new AbortController().signal);
+ assert.equal(pair.previous.key.frameIndex,0);assert.equal(pair.next.key.frameIndex,1);assert.equal(pair.previous.rgba.length,64*12*4);
+ assert.deepEqual(f.requests.map(r=>Object.fromEntries(new URL(r.url).searchParams)),[{type:'frame',quality:'original',number:'0'},{type:'frame',quality:'original',number:'1'}]);
+ assert(f.requests.every(r=>r.options.credentials==='same-origin'&&r.options.redirect==='error'&&r.options.cache==='no-store'));
+ assert.deepEqual(f.decodes,[[64,12],[64,12]]);assert.equal(f.adapter.getMetadata().currentCvatFrame,0);f.reader.dispose();
+});
+for(const [name,mutate] of [['metadata-only',p=>delete p.jobs[7].readPixels],['denied pixels',p=>p.jobs[7].readPixels=false],['gold not granted',p=>delete p.jobs[7]],['original stride gap',p=>p.jobs[7].originalFrames[1]=12]])test('no fetch for '+name,async()=>{
+ const f=setup(mutate);await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.requests.length,0);f.reader.dispose();
+});
+test('route switched before CVAT dispatch, wrong origin and deleted/unavailable frame fail before fetch',async()=>{
+ const f=setup();f.path('/tasks/9/jobs/99');await assert.rejects(f.reader.readPair(new AbortController().signal));
+ f.path('/tasks/3/jobs/7');f.port.origin=()=> 'https://app.cvat.ai';await assert.rejects(f.reader.readPair(new AbortController().signal));
+ f.set({status:'unavailable',reason:'deleted'});await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.requests.length,0);f.reader.dispose();
+});
+test('last frame, nonadjacent native range and corrupt decoded buffer fail closed',async()=>{
+ const f=setup();let s=structuredClone(f.adapter.getState());s.frame.key.frameIndex=2;f.set(s,{...f.adapter.getMetadata(),currentCvatFrame:2});await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.requests.length,0);
+ s.frame.key.frameIndex=0;f.set(s,{...f.adapter.getMetadata(),currentCvatFrame:0,frameNumbers:[0,2]});await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.requests.length,0);
+ f.set(s,{...f.adapter.getMetadata(),frameNumbers:[0,1,2]});f.port.decode=async()=>new Uint8ClampedArray(1);await assert.rejects(f.reader.readPair(new AbortController().signal),/Buffer/);f.reader.dispose();
+});
+test('cached-display access checks route/permission even at the final frame without an adjacent pair',()=>{
+ const f=setup(),s=structuredClone(f.adapter.getState());s.frame.key.frameIndex=2;f.set(s,{...f.adapter.getMetadata(),currentCvatFrame:2});
+ assert.match(f.reader.reason(),/liền kề/);assert.equal(f.reader.accessReason(),null);
+ f.path('/tasks/9/jobs/99');assert.match(f.reader.accessReason(),/CVAT/);assert.equal(f.requests.length,0);f.reader.dispose();
+ const denied=setup(p=>p.jobs[7].readPixels=false);assert.match(denied.reader.accessReason(),/quyền/);denied.reader.dispose();
+});
+for(const code of [403,404])test('HTTP '+code+' never retries compressed/other job',async()=>{
+ const f=setup();let calls=0;f.port.fetch=async()=>{calls++;return new Response('',{status:code});};await assert.rejects(f.reader.readPair(new AbortController().signal),new RegExp(String(code)));assert.equal(calls,1);assert.equal(f.decodes.length,0);f.reader.dispose();
+});
+test('HTML/login response is not decoded as a frame',async()=>{const f=setup();f.port.fetch=async()=>new Response('login',{headers:{'content-type':'text/html'}});await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.decodes.length,0);f.reader.dispose();});
+test('a deleted adjacent frame is rejected before fetch rather than silently skipped',async()=>{const f=setup();f.set(f.adapter.getState(),{...f.adapter.getMetadata(),deletedCvatFrames:[1]});await assert.rejects(f.reader.readPair(new AbortController().signal),/xóa/);assert.equal(f.requests.length,0);f.reader.dispose();});
+for(const action of ['abort','revision','route','dispose'])test('in-flight '+action+' discards late pixel response without next fetch',async()=>{
+ const f=setup(),d=deferred(),c=new AbortController();let calls=0;f.port.fetch=()=>{calls++;return d.promise;};
+ const promise=f.reader.readPair(c.signal);const rejected=assert.rejects(promise);
+ if(action==='abort')c.abort();else if(action==='dispose')f.reader.dispose();else if(action==='route')f.path('/tasks/9/jobs/99');else{const s=structuredClone(f.adapter.getState());s.frame.key.revision='new';f.set(s);}
+ d.resolve(new Response('',{headers:{'content-type':'image/png'}}));await rejected;assert.equal(calls,1);assert.equal(f.decodes.length,0);f.reader.dispose();assert.equal(f.listeners.size,0);
+});
+test('abort during decoder drops output and viewport-only notification keeps request valid',async()=>{
+ const f=setup(),d=deferred(),c=new AbortController();f.port.decode=()=>d.promise;
+ const promise=f.reader.readPair(c.signal);await tick();f.set({...f.adapter.getState(),viewport:{a:2,b:0,c:0,d:2,e:10,f:20}});assert.equal(f.requests[0].options.signal.aborted,false);
+ c.abort();const rejected=assert.rejects(promise);d.resolve(new Uint8ClampedArray(64*12*4));await rejected;assert.equal(f.requests.length,1);f.reader.dispose();
+});
