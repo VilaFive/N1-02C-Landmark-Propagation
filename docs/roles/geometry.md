@@ -16,3 +16,5 @@ Task đầu VF-044, branch `geometry/VF-044-guideline-gold`. Phạm vi: research
 
 ## Quy tắc chung
 Chỉ ghi repo sau khi Lead xác nhận username và quyền; task sau cần duyệt. Theo PLAN/AGENTS, .github/scope.json. Dữ liệu/nhãn thật chỉ Drive riêng/local được phép, không Git. Ghi phương pháp, cấu hình, test thật, kết quả hoặc blocker, giới hạn và bước tiếp; không tự duyệt nhãn mình. Không chờ việc người khác nếu có thể làm mẫu tổng hợp. Không sửa ngoài phạm vi, không tự merge/push main.
+
+Nhận việc: START_HERE, agent dùng cvat-day2 và config VF50-BP1. Sau gán Shape/kiểm 2 lượt/Save, trả XML + mapping/version vào output riêng, báo Zalo ngắn; không cần báo cáo Word riêng cho batch.

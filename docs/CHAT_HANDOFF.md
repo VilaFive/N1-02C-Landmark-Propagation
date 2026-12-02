@@ -37,4 +37,6 @@ PR33 đã merge main f278c19. Hải xác nhận đủ họ tên, MSSV, GitHub us
 
 **VF50-BP1 (02/12):** bên giải phẫu người lái, 10 giữa hai khóe trong, 13 chóp mũi, môi ngoài cần 33/39 và ≥6/12, kính râm Outside hai mắt. Không trộn V1. Đọc VF50_GUIDELINE/START_HERE trước khi gán, mapping hay đánh giá.
 
-Lead chốt BP1 và một prompt 02/12. CVAT #37/#39 seed frame 0, #38/#40 gold, #36 synthetic. Không sửa task cũ. Drive hiện anyone-with-link writer; sửa ACL trước gửi seed/gold/prediction. Helper chưa chạy trên CVAT thật.
+Lead chốt BP1 và một prompt 02/12. CVAT #37/#39 seed frame 0, #38/#40 gold, #36 synthetic. Không sửa task cũ. Drive cha đã Restricted theo metadata mới; 02/03/04 vẫn có Reader ngoài vai trò, chưa xác minh Limited access; sửa ACL trước gửi seed/gold/prediction. Helper chưa chạy trên CVAT thật.
+
+PR36 merged e351485, CI main 46863216228 success. Lead chốt cvat-day2, nhận việc một prompt, config BP1 raw labels trong scripts, Zalo báo ngắn và XML riêng trên Drive. Quang có đủ 240 ảnh từ 04, không mở 02/03. Chưa kiểm helper trên máy thành viên.
