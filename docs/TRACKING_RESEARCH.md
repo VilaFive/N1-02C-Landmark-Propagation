@@ -24,3 +24,5 @@ Normal RGB, true grayscale appearance vs confirmed IR, dark/underexposed, bright
 
 ## Staged methodology
 Read METHODOLOGY.md §§2–5 before implementation: explicit copy/LK/FB ablations, geometry warning research and adaptive recovery with independent evidence; optional model-only MP separate, no training required. The candidate parameters are dev hypotheses, not guideline tolerance or default production thresholds. No held-out tuning or unvalidated method promotion. Keep existing preprocessing and case considerations; use only approved local runtime/dependencies.
+
+Study [ALGORITHM_THEORY.md](ALGORITHM_THEORY.md) §§2–5 and 8, including R1–R4/R6/R9; use equations and API version checks, not blind copy. Proposed method ladder remains METHODOLOGY.

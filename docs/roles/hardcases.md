@@ -39,3 +39,5 @@ Tiếp quản acquisition/dispatch: xin Lead inventory local của 10 candidate 
 
 ## Research implementation reference
 Read METHODOLOGY §§2,5,6,7. VF-045: 4 independent gold + inventory/split/case matrix + ROI quality probe (brightness, contrast, clipping, Laplacian variance) and synthetic blur/exposure fixtures; explain assumptions/false positives, no claims of IR/occlusion from proxies. VF-050 after assignment: dev loss/recovery logs and controlled proposed preprocessing/stop/reseed policy, evidence on same sequence. TV4 implements M4 recovery, not TV3. VF-055 frozen audit. Deliver reproducible criteria/experiment with counts and limitations; do not wait for tracker, change runtime or disclose hidden gold.
+
+Required study: ALGORITHM_THEORY §§7–10 (R8/R9). Explain quality proxy limitations, controlled preprocessing tests, first-loss/recovery metrics; distinguish taxonomy from tracker implementation.

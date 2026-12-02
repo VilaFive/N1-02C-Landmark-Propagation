@@ -38,3 +38,5 @@ Input riêng `05_evaluation` (link Restricted Lead gửi); kiểm README/mapping
 
 ## Research implementation reference
 Read METHODOLOGY §§2,6,7 and BENCHMARK. VF-047: QC small batches and agree eligibility/normalizer/tolerance/aggregation, synthetic examples of coverage/missing/undefined and common-support error; no wait for tracker. VF-052 after assignment: audit frozen configs, staged ablation M0–M4 and separate MP, per-method coverage/error on common support, false-warning/latency only with evidence, split/freeze. VF-057 independent held-out and manual/assisted actual pilot audit. No unmeasured correction/time or self-approved gold. Async small queue and backup reviewer preserve workload and independent evidence; report actual pending batches.
+
+Read ALGORITHM_THEORY §§9–10 and BENCHMARK for numerical examples and common-support/coverage comparison. Agree normalization before evaluation; synthetic numbers are not results.

@@ -29,3 +29,5 @@ Codex reported local data/handoff ready (3 archives verified, 240 PNG tracking, 
 
 ## 7. Research-first update (02/12)
 PR #32 merged main ac6ef2d; no open PRs at check before methodology update. Lead requests deeper technical work, not just annotation. New METHODOLOGY.md defines math, hypotheses, M0 Copy→M1 LK→M2 FB→M3 geometry→M4 adaptive recovery/stop, optional MP and ablation; method IDs not role IDs. TV2 geometry rules/fixtures→checker, TV3 dataset/quality probes→failure policy, TV4 tracking/recovery composition, TV5 small independent QC/metrics, Lead integration. All role cards and AGENTS/START_HERE link it; Codex/Claude explicit §8 constraints. No algorithm implementation/results or roster grants in docs PR. Next task assignments remain Lead-confirmed; Drive link supplied privately. Recheck PR/CI/main and upload/permissions before action.
+
+Research source companion ALGORITHM_THEORY.md added: equations, worked examples, source verification/access limits, pseudocode, role-specific reading, slide outline and defense questions. No paper PDFs/real data committed. Methodology remains proposed; no implementation or measured results in this docs update.

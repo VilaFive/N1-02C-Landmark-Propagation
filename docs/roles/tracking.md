@@ -38,3 +38,5 @@ Input riêng: `04_tracking` (link Restricted Lead gửi), 2 chuỗi S01 3900–4
 
 ## Research implementation reference
 Read METHODOLOGY §§2,3,5,6,7. VF-046: M0 Copy, M1 pyramidal LK, M2 FB check isolated on same seed/frames, synthetic known-motion/texture/boundary/loss tests and frozen raw predictions. Explain LK least squares, conditioning, FB error and parameter rationale; candidate grids dev only, not guideline thresholds. VF-051 after assignment: compose approved TV2 checker (M3) and TV3 adaptive policy (M4), optional MP comparator/recovery after mapping/license/runtime approval. VF-056 frozen regression. No mandatory training, no UI/adapter/evaluator changes, no gold access. Preserve method/status/lineage, report runtime and actual evidence, not simply API call.
+
+Required study before VF-046: ALGORITHM_THEORY §§2–5,8–10; derive normal equations and explain aperture problem, pyramid, FB example, failure cases, API parameters and tests. Use verified sources R1–R4/R6/R9, cite in research/slide notes. Do not copy external sample wholesale or assume model weights approved.

@@ -62,3 +62,5 @@ Claude read-only UI/UX review after Codex integrates; no parallel edits, no DOM/
 - Kalal, Mikolajczyk, Matas (2010), Forward-Backward Error: Automatic Detection of Tracking Failures: https://dspace.cvut.cz/entities/publication/4f34fd8a-dffe-4857-96c2-42ed3d5a8449 .
 - Google AI Edge, MediaPipe Face Landmarker: https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker .
 - VF50 semantics and evaluation: VF50_GUIDELINE.md, CONTRACTS.md, BENCHMARK.md, TRACKING_RESEARCH.md. Geometry/quality formulas and method ladder above are proposed project experiments, not external published results. Verify specific library/version/license and additional research before implementation.
+
+Companion [ALGORITHM_THEORY.md](ALGORITHM_THEORY.md): role-specific study path, worked examples, API guidance, pseudocode, verified source/access log and slide/defense outline. Read before implementation; no source claim replaces measured evidence.

@@ -39,3 +39,5 @@ Cùng ngày: lập checklist đúng/sai về khoảng cách tương đối, th�
 
 ## Research implementation reference
 Read METHODOLOGY §§2,4,6,7. VF-044: 4 independent gold + per-region rule table + synthetic valid/invalid fixture set + draft VF50↔MP mapping evidence (mark unmatched); explain normalized distance/similarity-fit residual and limitations. Work now without tracker. VF-049 after assignment: independent geometry checker with warnings/reasons, stable IDs, missing-anchor handling and false-positive tests; TV4 owns composition for M2→M3. VF-054 frozen audit. No forced shape correction, gold disclosure, tracker changes or hidden-gold tuning. Provide method/config, reproducible test and evidence even when negative.
+
+Required study: ALGORITHM_THEORY §§6,9–10 (R5/R7/R10). Explain similarity fit, normalized distance/residual, nonrigid counterexamples and warning quality before checker implementation.

@@ -24,3 +24,5 @@ After identity/assignment verification, read DATA_HANDOFF and own role card, use
 
 ## Methodology is mandatory context for implementation
 Read docs/METHODOLOGY.md before proposing/implementing geometry, hard-case, tracker, evaluation, pixel/session integration or UI review work. M0–M4 are candidate method IDs (not member IDs); do not claim implemented or promote without measured evidence. Verify owned VF checkpoint first. TV2 geometry criteria/checker, TV3 data/quality/failure policy, TV4 tracking/recovery, TV5 independent metrics, Lead integration. Each has independent deliverables and synthetic fallback; 4 gold images are only kickoff for TV2/3. Codex owns approved VF-048 integration only, Claude reviews read-only until separate task and writer handoff. No algorithm duplication, new shared deps/contract or scope without approval. Report formula/assumptions, reproducible tests, actual results and limitations, not library calls alone.
+
+Read docs/ALGORITHM_THEORY.md for your role before algorithm research/implementation; sources, equations, worked examples and slide guidance. Do not treat unverified source access or proposed methods as experimental results.
