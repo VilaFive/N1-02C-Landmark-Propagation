@@ -29,7 +29,7 @@ Lead yêu cầu preview PNG render từ tọa độ thật, không AI sinh/dự 
 
 ## 5. Audit và việc tiếp theo
 Claude audit lần 1 theo báo cáo Lead (file đầy đủ local ignored, ChatGPT chưa đọc): C1 draft proposed không dùng tiếp qua contract pairwise; C2 chưa nối proposal UI/revision; C3 chưa có pipeline XML/PNG→prediction→NME; C4 evaluator sparse gold/partial loss cần tái lập thật (probe dùng pydantic giả lập); C5 ACL Drive chưa xác minh. PR38 đã xử lý pixel và phần session, không giải quyết toàn bộ C1/C2. C1 là thiếu capability dự kiến, không sửa bằng giả human approval. C4 phải kiểm bằng backend thật, NME chỉ trên giao đủ điều kiện và coverage riêng; không drop cả frame vì một điểm nếu protocol không yêu cầu, không tính lost là 0. Không coi audit là lỗi đã xác nhận độc lập.
-Claude hiện được Lead giao review PR38/39 + VF-046, merge thử tạm, thiết kế contract/probe C1–C4, read-only production, không commit/push/chạm worktree Codex. Codex sole writer VF-048; không làm thay Quang. Chờ báo cáo review rồi Lead quyết merge từng PR; không merge tự động. Quang sửa scope nested repo (giữ local), cập nhật main, regression điểm biên/khởi tạo ngược, mở PR. Dương review seed nếu được cấp quyền; Hùng hoàn tất gold/quality; Hạ kiểm evaluator khi rảnh. Không đổi shared contract hoặc task tiếp theo nếu chưa được Lead duyệt. Chỉ thử chuỗi thật khi reviewed seed và quyền hợp lệ; không đọc gold từ tracker.
+Claude đã xong review PR38/39 + VF-046, merge thử tạm và prototype C1–C4 (xem §7); không sửa production, không chạm worktree Codex. Codex sole writer VF-048; không làm thay Quang. Lead quyết merge từng PR; không merge tự động. Quang sửa scope nested repo (giữ local), cập nhật main, regression điểm biên/khởi tạo ngược, mở PR. Dương review seed nếu được cấp quyền; Hùng hoàn tất gold/quality; Hạ kiểm evaluator khi rảnh. Không đổi shared contract hoặc task tiếp theo nếu chưa được Lead duyệt. Chỉ thử chuỗi thật khi reviewed seed và quyền hợp lệ; không đọc gold từ tracker.
 Mục tiêu Mentor Duty tối 03/12/2026: trình bày trung thực module/PoC synthetic, nếu kịp thì một cặp frame thật hoặc chuỗi offline có seed reviewed + prediction + QC độc lập. Chưa có NME DMD, actual corrections/time, tiết kiệm thao tác, production tracking. Không ép M3/M4 hoặc bịa số.
 
 ## 6. Chat học dự án — cách tiếp tục
@@ -37,5 +37,25 @@ Mục tiêu Mentor Duty tối 03/12/2026: trình bày trung thực module/PoC sy
 Lead đang học từng bước bằng cách tự giải thích rồi được sửa hiểu nhầm. Đã thảo luận copy vs tracking, optical flow và visibility/occlusion. Tiếp tục từ câu đang học trong chat, không reset thành bài giảng từ đầu. Nếu chưa rõ checkpoint học, tóm tắt 1–2 câu và đặt một câu hỏi ứng dụng. Phân biệt sparse LK theo patch tại từng landmark (không bắt buộc theo cả mặt) với ràng buộc hình học; tool không thể tự biết Outside khi mất dấu, unknown/lost là trạng thái thuật toán; annotator xác nhận BP1. Học cách giải thích LK, pyramid, FB false match, geometry vs biểu cảm, M4, lineage, NME/coverage, vì sao chưa chứng minh giảm thời gian. Một câu hỏi một lượt, sửa theo câu trả lời, dùng ví dụ số thực nghiệm bên trên khi phù hợp. Không yêu cầu agent code trong chat học trừ khi Lead yêu cầu.
 
 ## 7. Audit tích hợp lần 2 và Drive readback (03/12)
-Theo báo cáo Lead từ Claude review-2026-12-03.md, prototype local .local/audit/vf-2026-12-03/: merge thử 149/149 JS pass nhưng 9/9 acceptance xuyên module fail. PR38 session từ chối output thật (kể cả copyBaseline), target draft/revision và packaging chưa đạt. PR39 geometry false alarm 61–98% frame hợp lệ ở noise 1.5–2 px, inter-eye ~100 px, lỗi hợp hình học khó phát hiện, chưa nhận output tracker. VF-046 nested repo gây backend CI fail theo audit; backward-init bật. C1–C4 prototype synthetic Node; C1 10/10, C4 8/8, offline 120 frame 1280×720 theo report. NME 0.0174 vs 0.0279 chỉ synthetic với protocol khác; success@BP1 là ứng viên cần freeze, chưa thay BENCHMARK. Tối ưu 5x là ước tính chưa đo. Chưa đọc file local/test độc lập/CVAT thật. PLAN mục 6 là hàng đợi hiện hành. Codex sole writer VF-048, Claude có thể nhận task cleanup docs riêng sau xác minh writer, không sửa production. Không cho hai writer chung file. PR38/39 chưa merge.
+Theo báo cáo review 03/12 của Claude (bản đầy đủ local ignored). Prototype synthetic và 9 test nghiệm thu đã được đóng gói vào [research/lead-handoff](../research/lead-handoff/README.md) (PR VF-069 repo maintenance). Merge thử: 149/149 JS pass nhưng 9/9 acceptance xuyên module fail. PR38 session từ chối output thật (kể cả copyBaseline), target draft/revision và packaging chưa đạt. PR39 geometry false alarm 61–98% frame hợp lệ ở noise 1.5–2 px, inter-eye ~100 px, lỗi hợp hình học khó phát hiện, chưa nhận output tracker. VF-046 nested repo gây backend CI fail theo audit; backward-init bật. C1–C4 prototype synthetic Node; C1 10/10, C4 8/8, offline 120 frame 1280×720 theo report. NME 0.0174 vs 0.0279 chỉ synthetic với protocol khác; success@BP1 là ứng viên cần freeze, chưa thay BENCHMARK. Tối ưu 5x là ước tính chưa đo. Chưa đọc file local/test độc lập/CVAT thật. PLAN mục 6 là hàng đợi hiện hành. Codex sole writer VF-048, Claude có thể nhận task cleanup docs riêng sau xác minh writer, không sửa production. Không cho hai writer chung file. PR38/39 chưa merge.
 Drive readback mới: hai seed revision mỗi gói có 3 PNG original/annotated/face, README.preview, technical đủ 15 file (11 gốc + mapping/preview manifest/path aliases/checksum preview). Dương Reader cả hai revision và technical; TV2 gold S01/S02 owner+Dương writer. reviewed_seed vẫn trống. Review độc lập và Lead chuyển reviewed seed đúng metadata, không pending_review. Chưa xác nhận ACL toàn cây/hash qua download. Giữ root 00–06; không dời/xóa thêm. Các đoạn trước nói thiếu preview/quyền revision đã lỗi thời.
+
+## 8. Tổ chức tài liệu và thứ tự merge (03/12, VF-069 repo maintenance)
+Một nguồn cho mỗi chủ đề (bảng ở đầu [AGENTS.md](../AGENTS.md)):
+- [PLAN](PLAN.md): phân công và hàng đợi §6, kèm bảng ai port phần C1–C4 vào scope nào.
+- [START_HERE](START_HERE.md): một prompt chung cho cả nhóm.
+- File này: trạng thái.
+- [ALGORITHM_THEORY](ALGORITHM_THEORY.md): tài liệu học.
+
+Thay đổi trong PR này:
+- `AGENT_POLICY.md` gộp vào AGENTS; `DESIGN.md` gộp vào PRODUCT_SPEC (quyền, thang nghiệm thu).
+- Snapshot theo ngày trong BUILD_PHASE, DATA_HANDOFF, DATA_PROTOCOL, PRODUCT_SPEC, UI_SPEC, README đã bỏ. Bằng chứng dữ liệu 01/12 chuyển vào DATA_PROTOCOL.
+- DATA_HANDOFF thành quy chuẩn: folder/ACL, batch/frame gốc, revision gồm PNG preview ở gốc và `technical/` cho dữ liệu máy đọc, provenance, review.
+- Không sửa INTEGRATION/INSTALL_EXTENSION/CONTRACTS (làn VF-048, PR38 đang sửa), BENCHMARK (Hạ) hay README thuộc scope thành viên.
+
+**Thứ tự merge đề xuất:**
+1. PR40.
+2. PR này (base là branch PR40; GitHub tự retarget về main khi PR40 merge).
+3. Codex rebase phần renderer preview đang làm dở (`scripts/render_vf50_review.py` + đoạn DATA_HANDOFF/START_HERE chưa commit trong worktree chính) lên mục "Preview để review seed và gold BP1" mới, thay vì nối thêm đoạn trùng.
+
+PR38/39 độc lập với PR này.

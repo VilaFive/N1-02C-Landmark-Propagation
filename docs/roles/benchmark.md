@@ -4,7 +4,8 @@ Task đầu VF-047, branch `benchmark/VF-047-eval-protocol`. Phạm vi: backend/
 
 **Câu hỏi nghiên cứu:** Tool có thực sự giảm thời gian và số điểm phải sửa mà vẫn đảm bảo chất lượng?
 
-## Hôm nay và trước tối 03/12
+## Batch đầu (VF-047, giao 02/12)
+Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp); trạng thái theo [CHAT_HANDOFF](../CHAT_HANDOFF.md). Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu.
 - Nhận folder 05_evaluation riêng, kiểm README/mapping/taxonomy/status. Nhận seed/gold/prediction đã đóng băng theo quyền; không mặc định đã có.
 - QC từng batch nhỏ: 2 seed Hải (100 ID), 4 gold Dương (200 ID), 4 gold Hùng (200 ID). Có thể tách từng ảnh, ghi người kiểm, lỗi ID/tọa độ/visibility, đạt/cần sửa/chưa rõ. Nếu chưa có nhãn thì chuẩn hóa công thức trước; Hải có thể chỉ định reviewer độc lập khác, không chặn dev.
 - Thống nhất tập điểm hợp lệ, mẫu số NME, coverage, sai trạng thái, tolerance và aggregation; thử ví dụ tổng hợp gồm điểm thiếu, mẫu số không xác định, common-support. Không suy số điểm sửa/thời gian từ NME. Bàn giao batch đã QC, protocol và số liệu thật nếu đủ; thiếu thì báo pending.
