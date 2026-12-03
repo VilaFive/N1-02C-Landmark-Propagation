@@ -20,7 +20,7 @@ UI implementation and performance acceptance: [UI_SPEC.md](UI_SPEC.md); tích h�
 - Nội bộ có thể propagate tạm từ proposal qua nhiều frame để tạo bản nháp (chưa review), theo dõi drift/loss và nguồn seed; tuyệt đối không giả làm human-reviewed. Dừng/skip có lý do khi mất bằng chứng, không vẽ tọa độ đoán để đủ frame. Phân biệt proposal computed, applied, reviewed, saved. Dừng/cancel và stale job/frame/revision guard. Không auto-write/auto-save. Chỉ apply có explicit user action và permission; nếu read-only, overlay/native manual edit, không tuyên bố đạt mục tiêu in-place propagation nếu chưa hỗ trợ apply.
 - Model và preprocessing tự chọn trong pipeline; thuật toán phức tạp không đẩy lên UI. Nút V/flow mock phải được người dùng thử trước khi chốt layout thật.
 
-## Distribution — VF-063
+## Distribution
 Clone branch compiled extension-build một lần, Load unpacked folder cố định, mỗi bản mới chỉ Git Pull → Reload → refresh CVAT. Không tải ZIP/giải nén/build/script/Node/Python cho người dùng. GitHub Actions dùng artifact đã qua main CI, publisher có contents:write riêng, serialize, kiểm tra source SHA và main trước push, fast-forward không force, runtime allowlist và build identity, test temporary Git remote. Branch generated chỉ CI ghi, source main tách riêng. Không PR build distribution, không download code từ extension hay auto-reload giữa job. Runtime asset mới cần review packaging allowlist (model/WASM, license). ZIP chỉ là fallback. Hướng dẫn cài/cập nhật: [INSTALL_EXTENSION.md](INSTALL_EXTENSION.md).
 
 ## Quyền và ranh giới kỹ thuật
