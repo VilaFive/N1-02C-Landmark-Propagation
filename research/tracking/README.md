@@ -19,7 +19,24 @@ node research/tracking/run-bp1-fixture-control.mjs
 node research/tracking/run-steptracker-synthetic-120.mjs [output.json]
 ```
 
-The StepTracker runner generates a 120-frame synthetic sequence and writes predictions with per-frame lineage to the supplied path, or to the operating system temporary directory if omitted. It requires a reviewed synthetic seed, rejects `pending_review`, and does not read DMD images or gold labels.
+The StepTracker runner generates a 120-frame synthetic sequence and writes a compact report to the supplied path, or to the operating system temporary directory if omitted. The compact report keeps protocol/config/source hashes, metrics, timing, the synthetic seed and per-frame lineage; it omits duplicated per-point prediction arrays. Add `--full` to write all per-point predictions and diagnostics for detailed inspection. Both modes refuse to overwrite an existing output and print a short summary with the report size and SHA-256. It requires a reviewed synthetic seed, rejects `pending_review`, and does not read DMD images or gold labels. The 2026-12-03 14,542,518-byte full report remains an unchanged historical artifact.
+
+The multi-frame runner prints a concise aggregate summary by default. Pass an output path in the existing fourth positional slot to save the full prediction/lineage report; stdout remains a summary and includes its size and SHA-256. Add `--verbose` to print the full JSON when no output path is supplied. For example: `node research/tracking/run-multiframe.mjs translation-drift 884213 report.json` saves the raw report, while `node research/tracking/run-multiframe.mjs translation-drift 884213 --verbose` prints it.
+
+#### Authorized local DMD batch runner
+
+After `npm run build`, `node research/tracking/run-dmd-offline.mjs --batch-root <04_tracking> --sequence S01 --dry-run` validates one sequence without running tracking or writing output. Run actual methods with `--out <new-output-folder>`; output folders are immutable and must not already exist. `--methods M0,M1,M2` is the default; `--abort-after-ms N` is for cancellation checks. The runner only opens `mapping.csv`, `annotation_status.csv`, `README.vi.md`, `input/reviewed_seed/<sequence>.json`, and the selected sequence's images. It does not scan/read gold or any other sequence's image folder.
+
+The handoff reader requires mapping columns `sequence_id,cvat_frame_index,original_frame,filename,width,height,png_sha256` (a `sha256` column is also accepted); exactly 120 consecutive frames per S01/S02 at the DATA_HANDOFF original frame ranges; a BP1 reviewed seed with schema `vf50`, sequence/frame/image ID, driver object ID, dimensions, 50 semantic points, guideline, review status and revision; and a matching seed row in `annotation_status.csv` with `reviewer,reviewed_at,revision,seed_sha256`. It rejects pending review, revision/hash mismatch, missing/duplicate IDs, invalid coordinates, unsupported or malformed PNG, mapping gaps, and paths that escape the batch root. PNG decoding accepts 8-bit non-interlaced grayscale, grayscale-alpha, RGB and RGBA; other encodings are rejected. Each freeze contains prediction JSON, per-frame lineage, algorithm/config versions, source commit, input and output hashes, and a manifest. Copy the fixture directory outside the repository for a synthetic end-to-end run:
+
+```powershell
+$batch = Join-Path $env:TEMP "vf046-synthetic-batch"
+node research/tracking/make-dmd-synthetic-batch.mjs $batch
+node research/tracking/run-dmd-offline.mjs --batch-root $batch --sequence S01 --dry-run
+node research/tracking/run-dmd-offline.mjs --batch-root $batch --sequence S01 --out (Join-Path $env:TEMP "vf046-s01-freeze")
+```
+
+The generated batch is synthetic only. It is not a substitute for reviewed DMD input or a quality evaluation.
 
 Browser benchmark: sau `npm run build`, chạy `node research/tracking/serve-browser-benchmark.mjs`, mở URL loopback được in ra và chờ JSON kết quả trên trang; dừng server bằng Ctrl+C. Server chỉ bind `127.0.0.1`, chỉ phục vụ research tracking và compiled qc-core source allowlist; không phải server sản phẩm.
 

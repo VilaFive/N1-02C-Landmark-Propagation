@@ -15,9 +15,15 @@ for (const name of ["multiframe-runner.mjs", "run-multiframe.mjs", "validation-f
   implementationHash.update(await readFile(new URL(`./${name}`, import.meta.url)));
   implementationHash.update("\0");
 }
-const sequenceFilter = process.argv[2] ?? null;
-const seedFilter = process.argv[3] ? Number(process.argv[3]) : null;
-const outputPath = process.argv[4] ? resolve(process.argv[4]) : null;
+const args = process.argv.slice(2);
+const verbose = args.includes("--verbose");
+const positionalArgs = args.filter(argument => argument !== "--verbose");
+if (positionalArgs.length > 3) {
+  throw new Error("Usage: node run-multiframe.mjs [sequence] [seed] [output.json] [--verbose]");
+}
+const sequenceFilter = positionalArgs[0] ?? null;
+const seedFilter = positionalArgs[1] ? Number(positionalArgs[1]) : null;
+const outputPath = positionalArgs[2] ? resolve(positionalArgs[2]) : null;
 const sequences = config.sequences.filter(sequence => !sequenceFilter || sequence.name === sequenceFilter);
 const seeds = seedFilter === null ? config.seeds : config.seeds.filter(seed => seed === seedFilter);
 if (sequenceFilter && sequences.length === 0) throw new RangeError(`Unknown multi-frame sequence: ${sequenceFilter}`);
@@ -289,7 +295,30 @@ const report = {
 const output = JSON.stringify(report, null, 2);
 if (outputPath) {
   await writeFile(outputPath, `${output}\n`, {flag: "wx"});
-  console.log(`Saved synthetic predictions and lineage to ${outputPath}`);
+  console.log(JSON.stringify({
+    outputPath,
+    reportBytes: Buffer.byteLength(`${output}\n`),
+    reportSha256: createHash("sha256").update(`${output}\n`).digest("hex"),
+    sequenceCount: report.sequences.length,
+    aggregates: report.aggregate_by_method,
+  }));
 } else {
-  console.log(output);
+  if (verbose) {
+    console.log(output);
+  } else {
+    console.log(JSON.stringify({
+      evidence: report.evidence,
+      sourceHead: report.protocol.source_head,
+      configSha256: report.protocol.config_sha256,
+      sequenceCount: report.sequences.length,
+      methods: Object.fromEntries(Object.entries(report.aggregate_by_method).map(([name, metrics]) => [name, {
+        eligible: metrics.eligible_observations,
+        predictions: metrics.predictions,
+        lost: metrics.lost,
+        coverage: metrics.coverage,
+        grossErrorsOver5px: metrics.gross_localization_errors_over_5px,
+        meanFrameRuntimeMs: metrics.mean_frame_runtime_ms,
+      }])),
+    }));
+  }
 }
