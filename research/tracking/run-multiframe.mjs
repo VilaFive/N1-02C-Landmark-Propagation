@@ -149,7 +149,7 @@ for (const seed of seeds) {
         frameCount: config.frames_per_sequence,
         getFramePixels: async frameIndex => imageAt(frameIndex),
         humanSeed,
-        reviewStatus: "reviewed",
+        reviewStatus: "synthetic_fixture",
         method: method.method,
         options: config.locked_lk,
         signal: new AbortController().signal,

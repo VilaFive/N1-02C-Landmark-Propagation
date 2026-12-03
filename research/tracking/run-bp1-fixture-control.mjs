@@ -89,7 +89,7 @@ for (const variant of variants) {
           frameCount: 2,
           getFramePixels: async frameIndex => frames[frameIndex],
           humanSeed,
-          reviewStatus: "reviewed",
+          reviewStatus: "synthetic_fixture",
           method,
           options: config.locked_lk,
           signal,

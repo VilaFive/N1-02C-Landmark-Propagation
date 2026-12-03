@@ -235,7 +235,7 @@ async function main() {
         };
       },
       humanSeed,
-      reviewStatus: "reviewed",
+      reviewStatus: "synthetic_fixture",
       method: spec.method,
       options: {
         ...options,
@@ -326,7 +326,7 @@ async function main() {
       options,
       threshold_px: 5,
       target_ground_truth_access: "scorer only; never passed to tracker",
-      seed_status: "reviewed synthetic seed",
+      seed_status: "synthetic fixture; no human approval",
       fixture_pixel_sha256: pixelHashByFrame,
       implementation_sha256: implementationHash.digest("hex"),
       source_head: execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim(),

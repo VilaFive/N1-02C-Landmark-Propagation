@@ -250,7 +250,7 @@ async function profileStepTrackerPyramidReuse(scenario, seed) {
           frameCount: frames.length,
           getFramePixels: async frameIndex => frames[frameIndex],
           humanSeed,
-          reviewStatus: "reviewed",
+          reviewStatus: "synthetic_fixture",
           method,
           options: {
             ...options,
