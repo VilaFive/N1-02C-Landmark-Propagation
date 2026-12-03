@@ -13,7 +13,7 @@ Ngày kiểm nguồn 02/12/2026. Đọc cùng [METHODOLOGY](METHODOLOGY.md), [CO
 Agent đọc lý thuyết trước code; không chỉ gọi API. Giải thích giả định, lỗi, tham số, test, bằng chứng, giới hạn. Chỉ dùng Drive/data có quyền; không upload ảnh/nhãn hoặc PDF paper vào Git.
 
 ## 2. M0: Copy đối chứng và bài toán theo điểm
-Frame đầu I_0 có P_0 tối đa 50 tọa độ do người gán, mỗi điểm có ID ngữ nghĩa. Tọa độ gốc p=(x,y), x sang phải, y xuống dưới; theo phía ảnh (image-side) của guideline. M0 giữ p_hat(t)=p(0) mọi t>0 trong open-loop. Nếu mặt dịch +8 px theo x, M0 sai 8 px dù không lỗi detector. Đây là đối chứng tối giản. Không biến copy thành gold. Khi pilot có reseed của người dùng, đó là quy trình khác. Không dùng tọa độ cũ cho điểm mất dấu rồi tính hợp lệ.
+Frame đầu I_0 có P_0 tối đa 50 tọa độ do người gán, mỗi điểm có ID ngữ nghĩa. Tọa độ gốc p=(x,y), x sang phải, y xuống dưới; ID theo bên giải phẫu người lái (VF50-BP1), không phụ thuộc trục x. M0 giữ p_hat(t)=p(0) mọi t>0 trong open-loop. Nếu mặt dịch +8 px theo x, M0 sai 8 px dù không lỗi detector. Đây là đối chứng tối giản. Không biến copy thành gold. Khi pilot có reseed của người dùng, đó là quy trình khác. Không dùng tọa độ cũ cho điểm mất dấu rồi tính hợp lệ.
 
 ## 3. M1: Lucas–Kanade từ lý thuyết đến phép tính
 Nguồn R1–R3. Bài toán đăng ký ảnh (image registration) dùng gradient tìm vị trí khớp. LK thưa phù hợp 50 điểm seed hơn tính dense flow toàn ảnh. Với ảnh xám I,J và điểm p, tìm dịch chuyển d=(u,v) tối thiểu hóa tổng bình phương sai khác (SSD) trong cửa sổ W:
@@ -110,3 +110,46 @@ Kiểm ngày 02/12/2026. Giữ tiêu đề tác giả/năm nguyên bản để t
 | R12 | Doersch, C. et al. (2023). TAPIR: Tracking Any Point with Per-Frame Initialization and Temporal Refinement. ICCV, 10061–10072. [CVF paper page](https://openaccess.thecvf.com/content/ICCV2023/html/Doersch_TAPIR_Tracking_Any_Point_with_Per-Frame_Initialization_and_Temporal_Refinement_ICCV_2023_paper.html) | Đã kiểm metadata/tên bài proceedings qua chỉ mục; đọc tùy chọn, chưa review toàn văn/triển khai. |
 
 Trước triển khai đọc kỹ R2/R3/R4/R6, khóa phiên bản API và kiểm giấy phép. Trước bảo vệ kiểm lại thư mục nguồn và đọc mục liên quan của bài gốc; ghi rõ nguồn không truy cập được. Đây là lộ trình học và ví dụ tự dẫn xuất của nhóm, không phải tổng quan tài liệu toàn diện.
+
+Ngữ nghĩa nhãn (VF50-BP1) chỉ theo [VF50_GUIDELINE](VF50_GUIDELINE.md); không trộn V1.
+
+## 11. Học từ checkpoint thực nghiệm 03/12/2026 (không phải kết quả DMD)
+Nguồn: [VF-046 research README tại ea9c0ac](https://github.com/VilaFive/N1-02C-Landmark-Propagation/blob/ea9c0ac6b2b2f0a56bf82a4c8df281a72b577bcb/research/tracking/README.md), [PR39 geometry](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/39), [PR38 integration](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/38). Các số là báo cáo/thực nghiệm của agent trong branch/PR, chưa tái lập độc lập và chưa merge tại snapshot. Xem CHAT_HANDOFF trước khi học trạng thái hiện tại.
+
+### 11.1 LK thực sự theo dõi gì?
+Sparse LK lấy cửa sổ ảnh quanh mỗi điểm seed và tìm dịch chuyển cục bộ giữa hai ảnh. Không cần detect lại toàn mặt, không cần flow dense toàn ảnh; chuyển động chung của mặt có thể dùng trong M3 như ràng buộc bổ sung. M0 copy (112,78) sang frame sau vẫn (112,78); LK có thể dự đoán (114,79) nếu patch tương ứng dịch (2,1). Đó là ước lượng theo ảnh, không phải đảm bảo đúng khóe mắt. Khi patch thiếu texture/che khuất hoặc match mơ hồ, đề xuất lost/null/unknown thay vì tự kết luận Outside/Occluded. Human review theo BP1.
+
+### 11.2 Kết quả TV4 — vì sao coverage và sai số phải đọc cùng nhau?
+35 điều kiện × 3 texture seeds × 8 variants = 840 method-runs. 4284 eligible observations ở bảng tổng hợp. Sai số Euclid chỉ tính prediction còn tọa độ; gross error >5 px là thống kê thử nghiệm, không phải confidence hay ngưỡng production.
+| Phương pháp | Coverage | Mean error (px) | Gross >5 px |
+|---|---:|---:|---:|
+| M0 copy | 100% | 8.618 | 1005 |
+| M1 LK nguyên bản | 78.1% | 1.932 | 106 |
+| M1 coarse | 77.9% | 2.428 | 126 |
+| M1 coarse + pyramid fallback | 84.9% | 2.236 | 129 |
+| M1+FB | 78.5% | 0.176 | 8 |
+| M2 cấu hình hiện tại | 79.4% | 0.364 | 16 |
+
+FB loại nhiều match sai nhưng không đảm bảo correspondence. Một ca near-boundary M2 error 226.862 px, FB 1.650 px (<2 px), coarse margin nhỏ; cả hai lượt có thể hội tụ về feature sai. M2 chỉ 52.6% coverage ở image-quality group, 52.7% synthetic face proxy. Đọc tail/max/strata và common support, không chọn dựa mean đơn lẻ. Backward initialization và coarse search cần ablation, không tự promote cấu hình. Synthetic 21-frame open-loop test 480 pairwise method-runs: M1/M2 8000/8000 predictions, mean 0.053 px, nhưng harness relabel draft thành seed để thử toán học, không human review; chưa chứng minh 120-frame DMD drift. Browser benchmark 1280×720 M2 median 873.15 ms/p95 1607.8 ms (8 mẫu, không decode/render/CVAT), chưa realtime hoặc tiết kiệm thời gian annotator.
+
+### 11.3 TV2 — geometry phát hiện lỗi chứ không ép mặt cứng
+Similarity 2D tìm scale/rotation/translation, không reflection; RANSAC chọn neo bền vững; residual và quy tắc local/contour giúp phát hiện điểm lạc. Nếu chỉ dùng tỉ lệ toàn mặt, há miệng có thể bị coi là lỗi dù hợp lệ. PR39 báo 400 synthetic test seeds: false-positive frame há miệng 1.8%, nhắm mắt 6.2% với full validator; đảo ID xa recall/precision 96.9/93.7%, đảo trái/phải 100/80.7%, outlier 20 px 86.8/71.7%, vùng trôi 20 px 82.6/99.7%. Drift 8 px qua 8 frame chỉ phát hiện 38% chuỗi lỗi; báo sai 5% chuỗi hợp lệ. Yaw 30° vượt mô hình 2D; thiếu neo → unknown. Đây là prototype cảnh báo, chưa nối tracker và chưa đủ bằng chứng sửa tự động. Precision = TP/(TP+FP), recall = TP/(TP+FN); ví dụ 100 lỗi thật, phát hiện 87, bỏ sót 13, 35 cảnh báo nhầm thì recall 87%, precision 87/122 ≈71.3%. Ví dụ minh họa, không phải số đo bổ sung của nhóm.
+
+### 11.4 Tích hợp, benchmark và câu hỏi mentor
+PR38 đọc pixel gốc và session pairwise fixture, chưa production tracker, overlay/apply hoặc multi-frame. Draft lineage cần giữ seed người gán, prediction trung gian, frame key/generation, nguồn thuật toán; khi correction/reseed phải vô hiệu hóa downstream phụ thuộc. Không biến proposed thành reviewed. Evaluator cần join đúng frame gold thưa, khóa normalizer độc lập, ghi coverage/missing và NME trên support đủ điều kiện, không lấy lost=0. Audit C4 mới là probe cần kiểm lại trên backend thật. Muốn chứng minh tiết kiệm thời gian, đo pilot gán tay vs hỗ trợ với review/sửa thật, không suy từ NME.
+Câu hỏi tự kiểm: (1) Vì sao một góc mắt được LK theo dõi bằng patch chứ không phải nhận dạng mắt? (2) FB nhỏ nhưng error lớn có thể xảy ra thế nào? (3) M0 coverage 100% có tốt hơn M2 không? (4) M3 phân biệt chớp mắt với drift bằng gì và khi nào phải unknown? (5) Vì sao cần Hùng nghiên cứu blur/che khuất dù đã có FB? (6) Nếu một điểm lost, NME và coverage báo thế nào? (7) Khi người dùng sửa frame 10, vì sao các prediction downstream cần lineage? (8) Nhóm đã chứng minh gì và chưa chứng minh gì trước Mentor Duty? Giải từng câu, không học thuộc con số.
+
+### 11.5 Phản biện tích hợp 03/12 — điều cần hiểu (synthetic, xem research/lead-handoff)
+Số liệu và cách tái lập: [research/lead-handoff](../research/lead-handoff/README.md). Đây là probe synthetic, không phải kết quả DMD.
+- **Hợp đồng phải khớp giữa các module.** Tracker trả `visibility: "unknown"` cho mọi điểm `proposed` (đúng: tracker không suy visibility), nhưng session PR38 coi đó là "tự suy visibility" và từ chối. Mỗi PR pass test riêng (149/149) mà ghép lại vẫn lỗi (9/9 test nghiệm thu fail). Bài học: test hợp đồng phải dùng output thật của module bên kia, không dùng fixture tự viết.
+- **Lineage (C1).** Lan truyền nhiều frame cần reference ở mỗi bước là seed *hoặc* draft trước, trong khi gốc lineage luôn là seed người duyệt. Nếu chỉ cho phép seed làm input thì không đi quá 1 frame; nếu đổi nhãn draft thành seed thì mất ranh giới "đã duyệt".
+- **Revision theo nội dung (C2).** Một proposal phụ thuộc vào seed và ảnh, không phụ thuộc số lần người dùng mở frame. Hash nội dung nhãn ổn định khi quay lại frame; bộ đếm phiên thì không.
+- **Geometry nhạy nhiễu.** Ngưỡng hiệu chỉnh ở nhiễu 1 px / khoảng cách mắt 130 px cho báo sai 0,7%. Ở 1,5 px / 100 px là 61%, ở 2 px là 98%: ngưỡng tính bằng pixel phải theo nhiễu đo được. Lỗi "hợp hình dạng" (trễ cả mặt như M0, môi dưới hoặc mí đứng yên) gần như không bị phát hiện, vì validator chỉ so hình dạng với seed, không nhìn ảnh.
+- **Đo trước khi tối ưu.** 85% thời gian một bước M1 nằm ở chuyển xám + pyramid (kiểm yield từng pixel chậm ~20× so với theo hàng), không phải ở phương trình LK.
+- **Gold thưa.** Với chuyển động có chu kỳ, 4 frame gold có thể rơi đúng lúc mặt quay về chỗ cũ, làm M0 trông tốt (success 0,395 trên 4 frame vs 0,055 trên 119 frame). Luôn báo theo offset và theo chuỗi.
+
+Câu hỏi tự kiểm:
+1. Vì sao 149 test pass mà sản phẩm vẫn không chạy được với tracker thật?
+2. Điều gì khiến draft không được phép trở thành seed?
+3. Vì sao success@BP1 khó "ăn gian" hơn NME khi bỏ điểm khó?
+4. Một validator hình học có phát hiện được lỗi của M0 khi đầu di chuyển không, và vì sao?

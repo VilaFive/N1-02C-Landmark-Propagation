@@ -4,7 +4,8 @@ Task đầu VF-044, branch `geometry/VF-044-guideline-gold`. Phạm vi: research
 
 **Câu hỏi nghiên cứu:** Làm sao nhận biết điểm bị lệch hoặc đảo ID mà không đánh nhầm biểu cảm tự nhiên?
 
-## Hôm nay và trước tối 03/12
+## Batch đầu (VF-044, giao 02/12)
+Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp); trạng thái theo [CHAT_HANDOFF](../CHAT_HANDOFF.md). Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu.
 - Nhận folder 02_gold_m2 riêng từ Hải. Kiểm README/mapping/taxonomy/status. Gán tay 4 ảnh: S01 gốc 3930/3960, S02 720/750; đối chiếu index CVAT. Shape, 7 skeleton/50 ID, đúng VF50, không dùng model làm gold. Export CVAT XML vào output; ghi điểm khó, kiểm chéo Hùng nếu được phép.
 - Lập bảng quy tắc hình học theo vùng (mắt/môi/mũi/mày/contour), phân biệt biến dạng hợp lệ và lỗi. Thử mẫu 50 điểm tổng hợp: tịnh tiến/xoay/scale, nhắm mắt/mở miệng, đảo ID, outlier, drift, thiếu điểm neo.
 - Đọc lý thuyết khoảng cách chuẩn hóa, Procrustes/similarity transform, affine/RANSAC; thử ví dụ có kết quả hoặc blocker. Không mặc định mặt cứng, không tự sửa tọa độ/visibility. Bàn giao 4 nhãn, trạng thái review, bảng quy tắc và ít nhất một ví dụ hợp lệ/một lỗi.
@@ -16,3 +17,5 @@ Task đầu VF-044, branch `geometry/VF-044-guideline-gold`. Phạm vi: research
 
 ## Quy tắc chung
 Chỉ ghi repo sau khi Lead xác nhận username và quyền; task sau cần duyệt. Theo PLAN/AGENTS, .github/scope.json. Dữ liệu/nhãn thật chỉ Drive riêng/local được phép, không Git. Ghi phương pháp, cấu hình, test thật, kết quả hoặc blocker, giới hạn và bước tiếp; không tự duyệt nhãn mình. Không chờ việc người khác nếu có thể làm mẫu tổng hợp. Không sửa ngoài phạm vi, không tự merge/push main.
+
+Nhận việc: START_HERE, agent dùng cvat-day2 và config VF50-BP1. Sau gán Shape/kiểm 2 lượt/Save, trả XML + mapping/version vào output riêng, báo Zalo ngắn; không cần báo cáo Word riêng cho batch.
