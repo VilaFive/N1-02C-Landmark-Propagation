@@ -4,6 +4,7 @@ import {
   createCopyTracker,
   createForwardBackwardTracker,
   createLucasKanadeTracker,
+  createStepTracker,
   forwardBackwardError,
   passesForwardBackwardCheck,
   trackPairWithDiagnostics,
@@ -11,6 +12,7 @@ import {
 import {buildPyramid, centralGradient, estimateCoarseDisplacement, rgbaToGray, sampleBilinear} from "../../../../dist/packages/qc-core/src/tracking/image.js";
 import {blurTexture, makePair, makeTexture, transformTexture} from "../../../../research/tracking/synthetic-fixtures.mjs";
 import {makeValidationPair} from "../../../../research/tracking/validation-fixtures.mjs";
+import {runOpenLoopSequence} from "../../../../research/tracking/multiframe-runner.mjs";
 
 const config = {windowSize: 21, maxLevel: 2, maxIterations: 30, epsilon: 0.01, minEigenvalue: 1e-5, fbThreshold: 2};
 const signal = () => new AbortController().signal;
@@ -450,6 +452,289 @@ test("generalization fixtures separate eligibility, observability, missing seeds
     points: "outside-seed",
   }, 73149);
   assert.equal((await createCopyTracker().track(invalidSeed.input, signal())).status, "unavailable");
+});
+
+test("BP1 face proxy assigns all 50 IDs by driver anatomy and landmark order", () => {
+  const fixture = makeValidationPair({
+    name: "bp1-semantic-layout",
+    group: "synthetic-face-proxy",
+    texture: "face-proxy",
+    points: "open-mouth",
+  }, 73149);
+  const points = new Map(fixture.input.seed.faces[0].points.map(point => [point.semanticId, point.position]));
+  const x = id => points.get(id).x;
+  const y = id => points.get(id).y;
+  const centerX = fixture.metadata.width / 2;
+
+  assert.deepEqual([...points.keys()], Array.from({length: 50}, (_, id) => id));
+  assert.ok(x(0) > x(4) && x(0) > centerX);
+  assert.ok(x(5) > x(9) && x(5) < centerX);
+  assert.ok(Math.abs(x(10) - (x(18) + x(22)) / 2) < 1e-9);
+  assert.ok(y(10) < y(11) && y(11) < y(12) && y(12) < y(13));
+
+  assert.ok(x(14) > x(15) && x(15) > x(16) && x(16) > x(17) && x(17) > x(18));
+  assert.ok(x(18) < x(19) && x(19) < x(20) && x(20) < x(21) && x(21) < x(14));
+  assert.ok(y(16) < y(20));
+  assert.ok(x(22) > x(23) && x(23) > x(24) && x(24) > x(25) && x(25) > x(26));
+  assert.ok(x(26) < x(27) && x(27) < x(28) && x(28) < x(29) && x(29) < x(22));
+  assert.ok(y(24) < y(28));
+
+  assert.ok(x(30) > x(31) && x(31) > x(32) && x(32) > x(33) &&
+    x(33) > x(34) && x(34) > x(35) && x(35) > x(36));
+  assert.ok(y(33) < y(31) && y(33) < y(35));
+  assert.ok(x(36) < x(37) && x(37) < x(38) && x(38) < x(39) &&
+    x(39) < x(40) && x(40) < x(41) && x(41) < x(30));
+  assert.ok(y(39) > y(37) && y(39) > y(41));
+  assert.ok(x(42) > x(43) && x(43) > x(44) && x(44) > x(45) && x(45) > x(46));
+  assert.ok(y(44) < y(43) && y(44) < y(45));
+  assert.ok(x(46) < x(47) && x(47) < x(48) && x(48) < x(49) && x(49) < x(42));
+  assert.ok(y(48) > y(47) && y(48) > y(49));
+});
+
+test("multi-frame research preserves reviewed-seed lineage and never revives lost drafts", async () => {
+  const sequenceId = "synthetic-lineage-regression";
+  const blankSeedFrame = makeValidationPair({
+    name: "lineage-blank-source",
+    group: "synthetic-face-proxy",
+    texture: "face-proxy",
+    points: "face-proxy",
+    effects: {completeLoss: true},
+    observable: false,
+  }, 73149);
+  const targetFrames = [1, 2].map(frameIndex => makeValidationPair({
+    name: `lineage-target-${frameIndex}`,
+    group: "synthetic-face-proxy",
+    texture: "face-proxy",
+    points: "face-proxy",
+    transform: {dx: frameIndex, dy: 0},
+  }, 73149));
+  const framePixels = [blankSeedFrame, ...targetFrames].map((fixture, frameIndex) => ({
+    key: {sequenceId, frameIndex, revision: `lineage-frame-${frameIndex}`},
+    sourceFrameIndex: 3900 + frameIndex,
+    imageId: `${sequenceId}:image-${frameIndex}`,
+    width: fixture.metadata.width,
+    height: fixture.metadata.height,
+    rgba: fixture.input.next.rgba,
+  }));
+  const reviewedSeed = structuredClone(blankSeedFrame.input.seed);
+  reviewedSeed.key = {...framePixels[0].key};
+  const seedBefore = structuredClone(reviewedSeed);
+
+  const run = await runOpenLoopSequence({
+    frameCount: framePixels.length,
+    getFramePixels: async frameIndex => framePixels[frameIndex],
+    reviewedSeed,
+    method: "M1",
+    options: {...config, coarseSearchEnabled: false},
+    signal: signal(),
+  });
+
+  assert.deepEqual(reviewedSeed, seedBefore);
+  assert.deepEqual(run.lineage.reviewedSeedKey, framePixels[0].key);
+  assert.deepEqual(run.reviewedSeed, seedBefore);
+  assert.equal(run.predictions.length, 2);
+  for (const [index, prediction] of run.predictions.entries()) {
+    assert.deepEqual(prediction.sourceDraftKey, framePixels[index].key);
+    assert.deepEqual(prediction.frame.key, framePixels[index + 1].key);
+    assert.deepEqual(
+      prediction.frame.faces[0].points.map(point => point.semanticId),
+      Array.from({length: 50}, (_, id) => id),
+    );
+    assert.ok(prediction.frame.faces[0].points.every(point =>
+      point.position === null && point.state === "lost" && point.visibility === "unknown"));
+  }
+});
+
+test("BP1 research first-pair output matches runtime M1/M2 without relabeling drafts", async () => {
+  const sequenceId = "synthetic-bp1-runtime-parity";
+  const fixtures = [0, 1].map(frameIndex => makeValidationPair({
+    name: `bp1-runtime-parity-${frameIndex}`,
+    group: "synthetic-face-proxy",
+    texture: "face-proxy",
+    points: "face-proxy",
+    transform: {dx: frameIndex * 1.2, dy: frameIndex * 0.65},
+  }, 884213));
+  const frames = fixtures.map((fixture, frameIndex) => ({
+    key: {sequenceId, frameIndex, revision: `bp1-runtime-parity-${frameIndex}`},
+    sourceFrameIndex: frameIndex,
+    imageId: `${sequenceId}:frame-${frameIndex}`,
+    width: fixture.metadata.width,
+    height: fixture.metadata.height,
+    rgba: fixture.input.next.rgba,
+  }));
+  const reviewedSeed = structuredClone(fixtures[0].input.seed);
+  reviewedSeed.key = {...frames[0].key};
+
+  for (const method of ["M1", "M2"]) {
+    const pair = {previous: frames[0], next: frames[1], seed: reviewedSeed};
+    const runtime = await trackPairWithDiagnostics(pair, signal(), method.toLowerCase(), {
+      ...config,
+      maxLevel: 3,
+    });
+    const research = await runOpenLoopSequence({
+      frameCount: frames.length,
+      getFramePixels: async frameIndex => frames[frameIndex],
+      reviewedSeed,
+      method,
+      options: {...config, maxLevel: 3},
+      signal: signal(),
+    });
+
+    assert.equal(runtime.result.status, "available");
+    assert.deepEqual(runtime.result.frame.faces, research.predictions[0].frame.faces);
+    assert.deepEqual(runtime.diagnostics, research.predictions[0].diagnostics);
+  }
+});
+
+test("multi-frame research drafts do not relax the reviewed-seed PairwiseTracker contract", async () => {
+  const sequenceId = "synthetic-lineage-contract";
+  const fixtures = [0, 1, 2].map(frameIndex => makeValidationPair({
+    name: `lineage-contract-${frameIndex}`,
+    group: "synthetic-face-proxy",
+    texture: "face-proxy",
+    points: "face-proxy",
+    transform: {dx: frameIndex, dy: 0},
+  }, 73149));
+  const framePixels = fixtures.map((fixture, frameIndex) => ({
+    key: {sequenceId, frameIndex, revision: `contract-frame-${frameIndex}`},
+    sourceFrameIndex: 690 + frameIndex,
+    imageId: `${sequenceId}:image-${frameIndex}`,
+    width: fixture.metadata.width,
+    height: fixture.metadata.height,
+    rgba: fixture.input.next.rgba,
+  }));
+  const reviewedSeed = structuredClone(fixtures[0].input.seed);
+  reviewedSeed.key = {...framePixels[0].key};
+  const run = await runOpenLoopSequence({
+    frameCount: framePixels.length,
+    getFramePixels: async frameIndex => framePixels[frameIndex],
+    reviewedSeed,
+    method: "M0",
+    signal: signal(),
+  });
+  const draft = run.predictions[0].frame;
+  assert.ok(draft.faces[0].points.every(point => point.state === "proposed"));
+  const rejected = await createLucasKanadeTracker(config).track({
+    previous: framePixels[1],
+    next: framePixels[2],
+    seed: draft,
+  }, signal());
+  assert.equal(rejected.status, "unavailable");
+  assert.match(rejected.reason, /unreviewed landmark/i);
+});
+
+test("multi-frame research rejects repeated source images and nonconsecutive mapping", async () => {
+  const sequenceId = "synthetic-lineage-mapping";
+  const fixtures = [0, 1, 2].map(frameIndex => makeValidationPair({
+    name: `lineage-mapping-${frameIndex}`,
+    group: "synthetic-face-proxy",
+    texture: "face-proxy",
+    points: "face-proxy",
+  }, 73149));
+  const framePixels = fixtures.map((fixture, frameIndex) => ({
+    key: {sequenceId, frameIndex, revision: `mapping-frame-${frameIndex}`},
+    sourceFrameIndex: 3900 + frameIndex,
+    imageId: `${sequenceId}:image-${frameIndex}`,
+    width: fixture.metadata.width,
+    height: fixture.metadata.height,
+    rgba: fixture.input.next.rgba,
+  }));
+  const reviewedSeed = structuredClone(fixtures[0].input.seed);
+  reviewedSeed.key = {...framePixels[0].key};
+  const duplicatedImage = framePixels.map(frame => ({...frame}));
+  duplicatedImage[2].imageId = duplicatedImage[0].imageId;
+  await assert.rejects(() => runOpenLoopSequence({
+    frameCount: duplicatedImage.length,
+    getFramePixels: async frameIndex => duplicatedImage[frameIndex],
+    reviewedSeed,
+    method: "M0",
+    signal: signal(),
+  }), /frame identity or dimensions differ/i);
+
+  const skippedSourceIndex = framePixels.map(frame => ({...frame}));
+  skippedSourceIndex[2].sourceFrameIndex += 1;
+  await assert.rejects(() => runOpenLoopSequence({
+    frameCount: skippedSourceIndex.length,
+    getFramePixels: async frameIndex => skippedSourceIndex[frameIndex],
+    reviewedSeed,
+    method: "M0",
+    signal: signal(),
+  }), /frame identity or dimensions differ/i);
+});
+
+test("I4 rejects out-of-bounds human seed and keeps other predictions while one point is outside", async () => {
+  const pair = makePair({
+    width: 96,
+    height: 96,
+    points: [
+      {semanticId: 0, position: {x: 96, y: 10}, visibility: "outside", state: "seed"},
+      {semanticId: 49, position: {x: 40, y: 40}, visibility: "visible", state: "seed"},
+    ],
+  });
+  const rejected = await createLucasKanadeTracker(config).track(pair.input, signal());
+  assert.equal(rejected.status, "unavailable");
+  assert.match(rejected.reason, /invalid seed landmark coordinate/i);
+
+  const outsidePair = makePair({
+    width: 96,
+    height: 96,
+    transform: {dx: 100, dy: 0},
+    points: [
+      {semanticId: 0, position: {x: 10, y: 10}, visibility: "visible", state: "seed"},
+      {semanticId: 49, position: {x: 40, y: 40}, visibility: "visible", state: "seed"},
+    ],
+  });
+  const partial = await createLucasKanadeTracker({...config, coarseSearchEnabled: false}).track(outsidePair.input, signal());
+  assert.equal(partial.status, "available");
+  assert.ok(partial.frame.faces[0].points.every(point =>
+    point.position === null ||
+    (point.position.x >= 0 && point.position.x < 96 && point.position.y >= 0 && point.position.y < 96)));
+});
+
+test("I5 StepTracker preserves human seed lineage and uses a draft unchanged for the next frame", async () => {
+  const pair0 = makePair({width: 128, height: 96, transform: {dx: 1, dy: 0}});
+  const pair1 = makePair({width: 128, height: 96, transform: {dx: 2, dy: 0}});
+  const seed = structuredClone(pair0.input.seed);
+  seed.key = {sequenceId: "step-sequence", frameIndex: 0, revision: "seed-revision"};
+  pair0.input.previous.key = seed.key;
+  pair0.input.next.key = {sequenceId: "step-sequence", frameIndex: 1, revision: "draft-revision"};
+  pair1.input.previous.key = pair0.input.next.key;
+  pair1.input.next.key = {sequenceId: "step-sequence", frameIndex: 2, revision: "draft-revision-2"};
+  pair0.input.seed.key = seed.key;
+  pair0.input.seed.algorithm = "human-seed";
+  const tracker = createStepTracker("m1", {...config, coarseSearchEnabled: false});
+
+  const draft1 = await tracker.track(pair0.input, signal());
+  assert.equal(draft1.status, "available");
+  assert.deepEqual(tracker.getLineage(), {
+    humanSeedKey: seed.key,
+    sourceDraftKey: pair0.input.next.key,
+  });
+  const draftBeforeFrame2 = structuredClone(draft1.frame);
+  pair1.input.seed = draft1.frame;
+  pair1.input.seed.key = pair0.input.next.key;
+  const draft2 = await tracker.track(pair1.input, signal());
+  assert.equal(draft2.status, "available");
+  assert.deepEqual(draftBeforeFrame2.key, pair0.input.next.key);
+  assert.deepEqual(tracker.getLineage().humanSeedKey, seed.key);
+  assert.deepEqual(tracker.getLineage().sourceDraftKey, pair1.input.next.key);
+  assert.equal(draft2.frame.faces.length, 1);
+
+  pair1.input.seed.faces[0].points[0] = {
+    semanticId: 0,
+    position: null,
+    visibility: "unknown",
+    state: "lost",
+  };
+  const lostPair = makePair({width: 128, height: 96, transform: {dx: 3, dy: 0}});
+  lostPair.input.previous.key = pair1.input.next.key;
+  lostPair.input.next.key = {sequenceId: "step-sequence", frameIndex: 3, revision: "draft-revision-3"};
+  lostPair.input.seed = pair1.input.seed;
+  lostPair.input.seed.key = lostPair.input.previous.key;
+  const lostDraft = await tracker.track(lostPair.input, signal());
+  assert.equal(lostDraft.status, "available");
+  assert.equal(pointById(lostDraft.frame, 0).position, null);
+  assert.equal(pointById(lostDraft.frame, 0).state, "lost");
 });
 
 test("pre-cancelled and in-flight work never returns a successful frame", async () => {

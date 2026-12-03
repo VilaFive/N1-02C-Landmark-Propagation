@@ -2,17 +2,18 @@ import {execFileSync} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {cpus} from "node:os";
 import {createHash} from "node:crypto";
-import {performance} from "node:perf_hooks";
-import {
-  createCopyTracker,
-  createForwardBackwardTracker,
-  createLucasKanadeTracker,
-} from "../../dist/packages/qc-core/src/tracking/index.js";
 import {makeValidationPair} from "./validation-fixtures.mjs";
+import {runOpenLoopSequence} from "./multiframe-runner.mjs";
 
-const configBytes = await readFile(new URL("./multiframe-config.json", import.meta.url));
+const configBytes = await readFile(new URL("./multiframe-config-bp1-v2.json", import.meta.url));
 const config = JSON.parse(configBytes.toString("utf8"));
 const configHash = createHash("sha256").update(configBytes).digest("hex");
+const implementationHash = createHash("sha256");
+for (const name of ["multiframe-runner.mjs", "run-multiframe.mjs", "validation-fixtures.mjs"]) {
+  implementationHash.update(name).update("\0");
+  implementationHash.update(await readFile(new URL(`./${name}`, import.meta.url)));
+  implementationHash.update("\0");
+}
 const sequenceFilter = process.argv[2] ?? null;
 const seedFilter = process.argv[3] ? Number(process.argv[3]) : null;
 const sequences = config.sequences.filter(sequence => !sequenceFilter || sequence.name === sequenceFilter);
@@ -20,17 +21,17 @@ const seeds = seedFilter === null ? config.seeds : config.seeds.filter(seed => s
 if (sequenceFilter && sequences.length === 0) throw new RangeError(`Unknown multi-frame sequence: ${sequenceFilter}`);
 if (seedFilter !== null && seeds.length === 0) throw new RangeError(`Unknown multi-frame seed: ${seedFilter}`);
 const methods = [
-  {name: "M0-copy", tracker: createCopyTracker()},
-  {name: "M1-current", tracker: createLucasKanadeTracker(config.locked_lk)},
-  {name: "M2-current", tracker: createForwardBackwardTracker(config.locked_lk)},
+  {name: "M0-copy", method: "M0"},
+  {name: "M1-open-loop", method: "M1"},
+  {name: "M2-open-loop", method: "M2"},
 ];
 
 function summarize(errors) {
   if (!errors.length) return {count: 0, mean_px: null, median_px: null, max_px: null, p95_px: null};
   const sorted = [...errors].sort((a, b) => a - b);
   return {
-    count: sorted.length,
-    mean_px: sorted.reduce((sum, error) => sum + error, 0) / sorted.length,
+    count: errors.length,
+    mean_px: errors.reduce((sum, error) => sum + error, 0) / errors.length,
     median_px: sorted.length % 2
       ? sorted[(sorted.length - 1) / 2]
       : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2,
@@ -59,61 +60,45 @@ function cumulativeScenario(sequence, frameIndex) {
 function cumulativeCase(sequence, frameIndex) {
   const [transform, deformation] = cumulativeScenario(sequence, frameIndex);
   return {
-    name: `multiframe-${sequence.name}-${frameIndex}`,
+    name: `multiframe-bp1-${sequence.name}-${frameIndex}`,
     group: sequence.group,
     width: 512,
     height: 384,
+    texture: "face-proxy",
+    points: "face-proxy",
     transform,
     deformation,
   };
 }
 
-function sourceFrameFromPrediction(frame, frameIndex, sequenceId) {
-  return {
-    ...frame,
-    key: {sequenceId, frameIndex, revision: `research-frame-${frameIndex}`},
-    source: "mock",
-    algorithm: "synthetic-open-loop-reference",
-    faces: frame.faces.map(face => ({
-      ...face,
-      points: face.points.map(point => ({
-        ...point,
-        state: "seed",
-      })),
-    })),
-  };
-}
-
-function frameError(frame, expected) {
-  const pointsById = new Map(frame.faces.flatMap(face => face.points.map(point => [point.semanticId, point.position])));
+function frameError(frame, fixture) {
+  const pointsById = new Map(frame.faces.flatMap(face =>
+    face.points.map(point => [point.semanticId, point.position])));
   const errors = [];
   let predicted = 0;
   let grossErrors = 0;
-  for (const id of expected.eligible) {
+  for (const id of fixture.eligible) {
     const position = pointsById.get(id);
     if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
-        position.x < 0 || position.x >= expected.width || position.y < 0 || position.y >= expected.height) {
+        position.x < 0 || position.x >= fixture.metadata.width ||
+        position.y < 0 || position.y >= fixture.metadata.height) {
       continue;
     }
     predicted++;
-    const target = expected.points.get(id);
+    const target = fixture.expected.find(point => point.semanticId === id).position;
     const error = Math.hypot(position.x - target.x, position.y - target.y);
     errors.push(error);
-    if (error > 5) grossErrors++;
+    if (error > config.gross_error_threshold_px) grossErrors++;
   }
   return {
-    eligible: expected.eligible.length,
+    eligible: fixture.eligible.length,
     predicted,
-    lost: expected.eligible.length - predicted,
-    coverage: expected.eligible.length ? predicted / expected.eligible.length : null,
+    lost: fixture.eligible.length - predicted,
+    coverage: fixture.eligible.length ? predicted / fixture.eligible.length : null,
     errors: summarize(errors),
     gross_localization_errors_over_5px: grossErrors,
     _errors: errors,
   };
-}
-
-function pointMap(points) {
-  return new Map(points.filter(point => point.position !== null).map(point => [point.semanticId, point.position]));
 }
 
 const results = [];
@@ -121,79 +106,99 @@ const overview = new Map(methods.map(method => [method.name, {
   eligible: 0,
   predicted: 0,
   lost: 0,
-  gross_errors: 0,
+  grossErrors: 0,
   errors: [],
-  total_tracking_ms: 0,
-  frame_runs: 0,
-  endpoint_errors: [],
+  totalTrackingMs: 0,
+  frameRuns: 0,
+  endpointErrors: [],
 }]));
 
 for (const seed of seeds) {
   for (const sequence of sequences) {
-    const sequenceId = `synthetic-multiframe-${sequence.name}-${seed}`;
-    const fixtures = [];
-    for (let frameIndex = 0; frameIndex < config.frames_per_sequence; frameIndex++) {
-      const fixture = makeValidationPair(cumulativeCase(sequence, frameIndex), seed);
-      fixtures.push(fixture);
-    }
+    const sequenceId = `synthetic-multiframe-bp1-${sequence.name}-${seed}`;
+    const fixtures = Array.from({length: config.frames_per_sequence}, (_, frameIndex) =>
+      makeValidationPair(cumulativeCase(sequence, frameIndex), seed));
+    const imageAt = frameIndex => ({
+      key: {sequenceId, frameIndex, revision: `bp1-research-frame-${frameIndex}`},
+      sourceFrameIndex: frameIndex,
+      imageId: `${sequenceId}:frame-${frameIndex}`,
+      width: fixtures[frameIndex].metadata.width,
+      height: fixtures[frameIndex].metadata.height,
+      rgba: fixtures[frameIndex].input.next.rgba,
+    });
+    const reviewedSeed = structuredClone(fixtures[0].input.seed);
+    reviewedSeed.key = {...imageAt(0).key};
+    const methodResults = [];
 
-    const trajectoryByMethod = new Map(methods.map(method => [method.name, []]));
     for (const method of methods) {
-      let previousFrame = fixtures[0].input.seed;
-      for (let frameIndex = 1; frameIndex < config.frames_per_sequence; frameIndex++) {
-        const previousFixture = fixtures[frameIndex - 1];
-        const targetFixture = fixtures[frameIndex];
-        const previousKey = {sequenceId, frameIndex: frameIndex - 1, revision: `research-frame-${frameIndex - 1}`};
-        const nextKey = {sequenceId, frameIndex, revision: `research-frame-${frameIndex}`};
-        const source = sourceFrameFromPrediction(previousFrame, frameIndex - 1, sequenceId);
-        const input = {
-          previous: {
-            key: previousKey,
-            width: previousFixture.metadata.width,
-            height: previousFixture.metadata.height,
-            rgba: previousFixture.input.next.rgba,
-          },
-          next: {
-            key: nextKey,
-            width: targetFixture.metadata.width,
-            height: targetFixture.metadata.height,
-            rgba: targetFixture.input.next.rgba,
-          },
-          seed: source,
-        };
-        const started = performance.now();
-        const tracked = await method.tracker.track(input, new AbortController().signal);
-        const durationMs = performance.now() - started;
-        if (tracked.status !== "available") {
-          throw new Error(`${sequence.name}/seed=${seed}/frame=${frameIndex}/${method.name}: ${tracked.reason}`);
-        }
-        previousFrame = tracked.frame;
-        const expected = {
-          eligible: targetFixture.eligible,
-          width: targetFixture.metadata.width,
-          height: targetFixture.metadata.height,
-          points: pointMap(targetFixture.expected),
-        };
-        const summary = frameError(tracked.frame, expected);
-        summary.frame_index = frameIndex;
-        summary.runtime_ms = durationMs;
-        trajectoryByMethod.get(method.name).push(summary);
-        const aggregate = overview.get(method.name);
-        aggregate.eligible += summary.eligible;
-        aggregate.predicted += summary.predicted;
-        aggregate.lost += summary.lost;
-        aggregate.gross_errors += summary.gross_localization_errors_over_5px;
-        aggregate.errors.push(...targetFixture.eligible.map(id => {
-          const position = tracked.frame.faces.flatMap(face => face.points).find(point => point.semanticId === id)?.position;
-          if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
-              position.x < 0 || position.x >= expected.width || position.y < 0 || position.y >= expected.height) {
-            return null;
-          }
-          const target = expected.points.get(id);
-          return Math.hypot(position.x - target.x, position.y - target.y);
-        }).filter(error => error !== null));
-        aggregate.total_tracking_ms += durationMs;
-        aggregate.frame_runs++;
+      const run = await runOpenLoopSequence({
+        frameCount: config.frames_per_sequence,
+        getFramePixels: async frameIndex => imageAt(frameIndex),
+        reviewedSeed,
+        method: method.method,
+        options: config.locked_lk,
+        signal: new AbortController().signal,
+      });
+      const trajectory = run.predictions.map(prediction => {
+        const fixture = fixtures[prediction.frame.key.frameIndex];
+        const summary = frameError(prediction.frame, fixture);
+        summary.frame_index = prediction.frame.key.frameIndex;
+        summary.runtime_ms = prediction.runtimeMs;
+        summary.diagnostics = prediction.diagnostics;
+        summary.source_draft_key = prediction.sourceDraftKey;
+        summary.source_frame_index = prediction.sourceFrameIndex;
+        summary.image_id = prediction.imageId;
+        return summary;
+      });
+      const eligible = trajectory.reduce((sum, frame) => sum + frame.eligible, 0);
+      const predicted = trajectory.reduce((sum, frame) => sum + frame.predicted, 0);
+      const lost = trajectory.reduce((sum, frame) => sum + frame.lost, 0);
+      const grossErrors = trajectory.reduce((sum, frame) => sum + frame.gross_localization_errors_over_5px, 0);
+      const allErrors = trajectory.flatMap(frame => frame._errors);
+      const methodSummary = {
+        name: method.name,
+        algorithm_version: run.algorithmVersion,
+        reviewed_seed_key: run.lineage.reviewedSeedKey,
+        tracked_pairs: trajectory.length,
+        eligible_observations: eligible,
+        predictions: predicted,
+        lost,
+        coverage: eligible ? predicted / eligible : null,
+        gross_localization_errors_over_5px: grossErrors,
+        endpoint_mean_error_px: trajectory.at(-1)?.errors.mean_px ?? null,
+        endpoint_max_error_px: trajectory.at(-1)?.errors.max_px ?? null,
+        frame_runtime_ms_mean: trajectory.reduce((sum, frame) => sum + frame.runtime_ms, 0) / trajectory.length,
+        frame_runtime_ms_max: Math.max(...trajectory.map(frame => frame.runtime_ms)),
+        point_error_summary: summarize(allErrors),
+        frame_trajectory: trajectory.map(({_errors, ...frame}) => frame),
+        frame_predictions: run.predictions.map(prediction => ({
+          frame_key: prediction.frame.key,
+          source_frame_key: prediction.sourceDraftKey,
+          source_frame_index: prediction.sourceFrameIndex,
+          image_id: prediction.imageId,
+          runtime_ms: prediction.runtimeMs,
+          points: prediction.frame.faces.flatMap(face => face.points.map(point => ({
+            face_id: face.faceId,
+            semantic_id: point.semanticId,
+            x: point.position?.x ?? null,
+            y: point.position?.y ?? null,
+            visibility: point.visibility,
+            state: point.state,
+          }))),
+        })),
+      };
+      methodResults.push(methodSummary);
+
+      const aggregate = overview.get(method.name);
+      aggregate.eligible += eligible;
+      aggregate.predicted += predicted;
+      aggregate.lost += lost;
+      aggregate.grossErrors += grossErrors;
+      aggregate.errors.push(...allErrors);
+      aggregate.totalTrackingMs += trajectory.reduce((sum, frame) => sum + frame.runtime_ms, 0);
+      aggregate.frameRuns += trajectory.length;
+      if (Number.isFinite(methodSummary.endpoint_mean_error_px)) {
+        aggregate.endpointErrors.push(methodSummary.endpoint_mean_error_px);
       }
     }
 
@@ -203,40 +208,22 @@ for (const seed of seeds) {
       seed,
       frames: config.frames_per_sequence,
       tracked_pairs_per_method: config.frames_per_sequence - 1,
-      methods: methods.map(method => {
-        const trajectory = trajectoryByMethod.get(method.name);
-        const errors = trajectory.flatMap(frame => frame.errors.count
-          ? [{frame: frame.frame_index, mean_px: frame.errors.mean_px, max_px: frame.errors.max_px}]
-          : []);
-        const eligible = trajectory.reduce((sum, frame) => sum + frame.eligible, 0);
-        const predicted = trajectory.reduce((sum, frame) => sum + frame.predicted, 0);
-        const lost = trajectory.reduce((sum, frame) => sum + frame.lost, 0);
-        const gross = trajectory.reduce((sum, frame) => sum + frame.gross_localization_errors_over_5px, 0);
-        const allErrors = trajectory.flatMap(frame => frame._errors ?? []);
-        return {
-          name: method.name,
-          eligible_observations: eligible,
-          predictions: predicted,
-          lost: lost,
-          coverage: eligible ? predicted / eligible : null,
-          gross_localization_errors_over_5px: gross,
-          frame_mean_error_trajectory_px: errors,
-          endpoint_mean_error_px: trajectory.at(-1)?.errors.mean_px ?? null,
-          endpoint_max_error_px: trajectory.at(-1)?.errors.max_px ?? null,
-          frame_runtime_ms_mean: trajectory.reduce((sum, frame) => sum + frame.runtime_ms, 0) / trajectory.length,
-          frame_runtime_ms_max: Math.max(...trajectory.map(frame => frame.runtime_ms)),
-          point_error_summary: summarize(allErrors),
-          _trajectory: trajectory,
-        };
-      }),
+      reviewed_seed: {
+        key: {...reviewedSeed.key},
+        profile: reviewedSeed.profile,
+        faces: reviewedSeed.faces.map(face => ({
+          face_id: face.faceId,
+          points: face.points.map(point => ({
+            semantic_id: point.semanticId,
+            x: point.position?.x ?? null,
+            y: point.position?.y ?? null,
+            visibility: point.visibility,
+            state: point.state,
+          })),
+        })),
+      },
+      methods: methodResults,
     });
-  }
-}
-
-for (const result of results) {
-  for (const method of result.methods) {
-    const aggregate = overview.get(method.name);
-    if (Number.isFinite(method.endpoint_mean_error_px)) aggregate.endpoint_errors.push(method.endpoint_mean_error_px);
   }
 }
 
@@ -248,27 +235,28 @@ for (const [name, aggregate] of overview) {
     lost: aggregate.lost,
     coverage: aggregate.eligible ? aggregate.predicted / aggregate.eligible : null,
     point_error_summary: summarize(aggregate.errors),
-    gross_localization_errors_over_5px: aggregate.gross_errors,
-    mean_frame_runtime_ms: aggregate.total_tracking_ms / aggregate.frame_runs,
-    total_tracking_ms: aggregate.total_tracking_ms,
-    endpoint_mean_error_across_sequences_px: summarize(aggregate.endpoint_errors),
+    gross_localization_errors_over_5px: aggregate.grossErrors,
+    mean_frame_runtime_ms: aggregate.totalTrackingMs / aggregate.frameRuns,
+    total_tracking_ms: aggregate.totalTrackingMs,
+    endpoint_mean_error_across_sequences_px: summarize(aggregate.endpointErrors),
   };
 }
 
-const head = execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim();
 console.log(JSON.stringify({
   evidence: "synthetic-only; open-loop drift simulation, not DMD or a human review workflow",
-  research_only_input_note: "For each synthetic pair, the prior draft is represented as a source frame in the required pairwise API shape; the harness changes its state to seed only to exercise the strict validator. This does not claim that intermediate predictions were human reviewed or satisfy product apply/reseed permissions.",
+  research_only_input_note: "The multi-frame runner uses LK image primitives with the prior draft as source coordinates; it does not convert drafts to reviewed seeds, and receives no target ground truth.",
   protocol: {
+    fixture_version: config.fixture_version,
     config_sha256: configHash,
-    source_head: head,
+    implementation_sha256: implementationHash.digest("hex"),
+    source_head: execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim(),
     seeds: config.seeds,
     selected_sequence_filter: sequenceFilter,
     selected_seed_filter: seedFilter,
     frames_per_sequence: config.frames_per_sequence,
     locked_lk: config.locked_lk,
-    algorithms: {M0: "copy-baseline-v1", M1: "lucas-kanade-pyramidal-v2", M2: "lucas-kanade-pyramidal-fb-v2"},
-    gross_error_definition: "Euclidean error >5 px on eligible observations; study statistic only.",
+    algorithms: config.algorithm_versions,
+    gross_error_definition: `Euclidean error >${config.gross_error_threshold_px} px on eligible observations; study statistic only.`,
   },
   environment: {
     node: process.version,
@@ -277,11 +265,5 @@ console.log(JSON.stringify({
     cpu: cpus()[0]?.model ?? "unknown",
   },
   aggregate_by_method: aggregateByMethod,
-  sequences: results.map(result => ({
-    ...result,
-    methods: result.methods.map(method => {
-      const {_trajectory, ...summary} = method;
-      return {...summary, frame_trajectory: _trajectory.map(({_errors, ...frame}) => frame)};
-    }),
-  })),
+  sequences: results,
 }, null, 2));

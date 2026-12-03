@@ -1,5 +1,6 @@
 {
   "schema_version": 1,
+  "fixture_version": "vf50-bp1-synthetic-v2",
   "protocol": "VF-046 synthetic generalization and ablation; fixed before validation run",
   "selection_policy": "All listed cases and seeds are evaluated without parameter tuning; observed validation outcomes must not be used to revise this frozen set.",
   "validation_seeds": [73149, 146117, 230209],

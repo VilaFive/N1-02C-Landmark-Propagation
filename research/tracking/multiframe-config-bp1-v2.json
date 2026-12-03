@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "fixture_version": "vf50-bp1-synthetic-v2",
+  "protocol": "Synthetic open-loop multi-frame drift with explicit reviewed-seed lineage and intermediate drafts; target ground truth is evaluation-only.",
+  "seeds": [884213, 1399241],
+  "frames_per_sequence": 21,
+  "gross_error_threshold_px": 5,
+  "locked_lk": {
+    "windowSize": 21,
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001
+  },
+  "algorithm_versions": {
+    "M0": "copy-open-loop-research-v2",
+    "M1": "lucas-kanade-open-loop-research-v2",
+    "M2": "lucas-kanade-fb-open-loop-research-v2"
+  },
+  "sequences": [
+    {"name": "translation-drift", "group": "translation", "per_frame": {"dx": 1.2, "dy": 0.65}},
+    {"name": "subpixel-drift", "group": "subpixel", "per_frame": {"dx": 0.35, "dy": -0.22}},
+    {"name": "rotation-scale-drift", "group": "rotation-scale", "per_frame": {"angle": 0.004, "scale": 1.001}},
+    {"name": "nonrigid-local-drift", "group": "nonrigid", "deformation": {"center": [0.5, 0.5], "amplitude_per_frame": [0.22, -0.12], "sigma": 64}}
+  ]
+}

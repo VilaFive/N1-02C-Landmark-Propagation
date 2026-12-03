@@ -9,8 +9,10 @@ export {
   createCopyTracker,
   createForwardBackwardTracker,
   createLucasKanadeTracker,
+  createStepTracker,
   trackPairWithDiagnostics,
   type PointTrackingDiagnostic,
+  type StepTracker,
   type TrackingExperimentOptions,
   type TrackingRun,
 } from "./pairwise.js";

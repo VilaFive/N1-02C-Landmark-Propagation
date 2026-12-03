@@ -240,6 +240,7 @@ const head = execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim
 console.log(JSON.stringify({
   evidence: "synthetic-only; Node runtime, not browser, CVAT or DMD",
   protocol: {
+    fixture_version: config.fixture_version,
     config_sha256: configHash,
     source_head: head,
     random_seeds: config.validation_seeds,

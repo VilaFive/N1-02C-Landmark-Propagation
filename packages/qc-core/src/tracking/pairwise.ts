@@ -1,10 +1,10 @@
 import {copyBaseline} from "../baseline.js";
-import type {Face, Landmark, LandmarkFrame, PropagationResult, XY} from "../contracts/types.js";
+import type {Face, FrameKey, Landmark, LandmarkFrame, PropagationResult, XY} from "../contracts/types.js";
 import type {PairwiseTracker, TrackPairInput} from "../contracts/tracking.js";
 import {createLKConfig, type LKConfig, type LKConfigOptions, type TrackingMethod} from "./config.js";
 import {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";
 import {CooperativeScheduler, buildPyramid, estimateCoarseDisplacement, rgbaToGray, trackPointLK} from "./image.js";
-import {validateTrackPair} from "./validation.js";
+import {validateStepPair, validateTrackPair} from "./validation.js";
 
 export type PointTrackingDiagnostic = Readonly<{
   faceId: string;
@@ -55,6 +55,14 @@ function proposedPoint(point: Landmark, position: XY | null): Landmark {
   };
 }
 
+function proposedPointInBounds(point: Landmark, position: XY | null, width: number, height: number): Landmark {
+  if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y) ||
+      position.x < 0 || position.x >= width || position.y < 0 || position.y >= height) {
+    return proposedPoint(point, null);
+  }
+  return proposedPoint(point, position);
+}
+
 function frameFromSeed(seed: LandmarkFrame, target: TrackPairInput["next"], algorithm: string, faces: readonly Face[]): LandmarkFrame {
   return {
     ...seed,
@@ -93,12 +101,13 @@ async function runLK(
   method: TrackingMethod,
   config: LKConfig,
   ablation: AblationOptions,
+  allowDraftReference = false,
 ): Promise<TrackingRun> {
   if (!input) return {result: unavailable("Invalid tracking input"), diagnostics: []};
   if (!signal || typeof signal.aborted !== "boolean") {
     return {result: unavailable("Invalid AbortSignal"), diagnostics: []};
   }
-  const invalid = validateTrackPair(input, signal);
+  const invalid = allowDraftReference ? validateStepPair(input, signal) : validateTrackPair(input, signal);
   if (invalid) return {result: unavailable(invalid), diagnostics: []};
   if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
 
@@ -132,7 +141,9 @@ async function runLK(
           forwardStatus: false,
           backwardStatus: null,
           fbError: null,
-          reason: "seed-point-missing",
+          reason: point.visibility === "outside"
+            ? "seed-outside"
+            : point.state === "lost" ? "source-point-lost" : "seed-point-missing",
           levelsUsed: 0,
           iterations: 0,
           failedLevel: null,
@@ -191,8 +202,23 @@ async function runLK(
         continue;
       }
 
+      if (forward.position.x < 0 || forward.position.x >= next.width ||
+          forward.position.y < 0 || forward.position.y >= next.height) {
+        points.push(proposedPoint(point, null));
+        diagnostics.push({
+          faceId: face.faceId, semanticId: point.semanticId,
+          forwardStatus: true, backwardStatus: null, fbError: null,
+          reason: "outside-frame-bounds",
+          levelsUsed: forward.levelsUsed, iterations: forward.iterations,
+          failedLevel: null, coarseMatchMargin,
+          forwardIterationsByLevel: forward.iterationsByLevel,
+          backwardIterationsByLevel: [],
+        });
+        continue;
+      }
+
       if (method === "m1") {
-        points.push(proposedPoint(point, forward.position));
+        points.push(proposedPointInBounds(point, forward.position, next.width, next.height));
         diagnostics.push({
           faceId: face.faceId, semanticId: point.semanticId,
           forwardStatus: true, backwardStatus: null, fbError: null, reason: null,
@@ -245,7 +271,7 @@ async function runLK(
         continue;
       }
 
-      points.push(proposedPoint(point, forward.position));
+      points.push(proposedPointInBounds(point, forward.position, next.width, next.height));
       diagnostics.push({
         faceId: face.faceId, semanticId: point.semanticId,
         forwardStatus: true, backwardStatus: true, fbError, reason: null,
@@ -290,6 +316,70 @@ export async function trackPairWithDiagnostics(
     ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
     backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
   });
+}
+
+export type StepTracker = Readonly<{
+  readonly algorithm: string;
+  readonly getLineage: () => Readonly<{humanSeedKey: FrameKey | null; sourceDraftKey: FrameKey | null}>;
+  track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult>;
+}>;
+
+export function createStepTracker(
+  method: TrackingMethod,
+  options: TrackingExperimentOptions = {},
+): StepTracker {
+  if (method !== "m1" && method !== "m2") {
+    throw new RangeError("StepTracker supports only M1 or M2");
+  }
+  const config = createLKConfig(options);
+  const ablation = {
+    pyramidFallbackEnabled: options.pyramidFallbackEnabled ?? config.coarseSearchEnabled,
+    ambiguityRejectionEnabled: options.ambiguityRejectionEnabled ?? method === "m2",
+    backwardInitializationEnabled: options.backwardInitializationEnabled ?? config.coarseSearchEnabled,
+  };
+  let humanSeedKey: FrameKey | null = null;
+  let sourceDraftKey: FrameKey | null = null;
+  const suffix = config.coarseSearchEnabled ? "v2" : "v1";
+  const algorithm = method === "m1"
+    ? `step-lucas-kanade-pyramidal-${suffix}`
+    : `step-lucas-kanade-pyramidal-fb-${suffix}`;
+
+  return {
+    algorithm,
+    getLineage: () => ({
+      humanSeedKey: humanSeedKey ? {...humanSeedKey} : null,
+      sourceDraftKey: sourceDraftKey ? {...sourceDraftKey} : null,
+    }),
+    async track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult> {
+      if (!signal || typeof signal.aborted !== "boolean") return unavailable("Invalid AbortSignal");
+      if (signal.aborted) return unavailable("Tracking cancelled");
+      if (!input?.seed) return unavailable("Invalid tracking input");
+
+      const isHumanSeed = input.seed.faces.every(face =>
+        face.points.every(point => point.state === "seed" || point.state === "corrected"));
+      if (!humanSeedKey) {
+        if (!isHumanSeed) return unavailable("Human seed is required for the first step");
+        humanSeedKey = {...input.seed.key};
+      } else {
+        if (isHumanSeed) return unavailable("Human seed cannot replace an existing draft lineage");
+        if (!sourceDraftKey ||
+            input.previous.key.sequenceId !== sourceDraftKey.sequenceId ||
+            input.previous.key.frameIndex !== sourceDraftKey.frameIndex ||
+            input.previous.key.revision !== sourceDraftKey.revision ||
+            input.seed.key.sequenceId !== sourceDraftKey.sequenceId ||
+            input.seed.key.frameIndex !== sourceDraftKey.frameIndex ||
+            input.seed.key.revision !== sourceDraftKey.revision) {
+          return unavailable("Draft reference differs from the previous step");
+        }
+      }
+
+      const tracked = await runLK(input, signal, method, config, ablation, true);
+      if (tracked.result.status === "available") {
+        sourceDraftKey = {...tracked.result.frame.key};
+      }
+      return tracked.result;
+    },
+  };
 }
 
 export function createLucasKanadeTracker(options: LKConfigOptions = {}): PairwiseTracker {

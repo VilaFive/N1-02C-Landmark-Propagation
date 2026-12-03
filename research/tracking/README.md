@@ -4,6 +4,8 @@
 
 Đây là PoC browser-local bằng TypeScript thuần; benchmark ban đầu chạy bằng Node, không phải browser. Checkpoint 2026-12-02 bổ sung benchmark synthetic chạy trong browser tích hợp, không phải CVAT. Không cần model, weights hay dependency mới. Chỉ dùng synthetic pixels; không đọc video DMD, gold/hidden labels, dữ liệu trường học hoặc dữ liệu riêng tư. Kết quả không xác nhận chất lượng khuôn mặt thực.
 
+Fixture khuôn mặt hiện hành dùng bố trí VF50-BP1 (`vf50-bp1-synthetic-v2`), tách khỏi dữ liệu đo lịch sử. `baseline-2026-12-02.json`, `generalization-results-2026-12-02.json`, `multiframe-results-2026-12-02.json` và `browser-results-2026-12-02.json` được giữ nguyên; không diễn giải lại chúng theo fixture BP1. Chạy lại generalization dùng `fixture_version` trong validation config; runner multi-frame dùng config BP1 có version/hash riêng.
+
 Tái lập bằng:
 
 ```powershell
@@ -13,6 +15,7 @@ python -m unittest discover -s scripts -p "test_*.py"
 node research/tracking/run-synthetic.mjs
 node research/tracking/run-generalization.mjs
 node research/tracking/run-multiframe.mjs
+node research/tracking/run-bp1-fixture-control.mjs
 ```
 
 Browser benchmark: sau `npm run build`, chạy `node research/tracking/serve-browser-benchmark.mjs`, mở URL loopback được in ra và chờ JSON kết quả trên trang; dừng server bằng Ctrl+C. Server chỉ bind `127.0.0.1`, chỉ phục vụ research tracking và compiled qc-core source allowlist; không phải server sản phẩm.
@@ -222,9 +225,32 @@ Research controls chỉ thêm các cờ ablation cho fallback, ambiguity rejecti
 
 ### Multi-frame và drift
 
-Run độc lập: 2 seeds × 4 sequence × 20 transitions × 50 semantic ID = 480 pairwise method-runs và 8000 point-observations/method. Config SHA-256 `b7b590178728cd4278492c6ed87b3f8a3c3f91a8d290c6ed98165e5df10dd26a`. M1/M2 đều đạt 8000/8000 synthetic predictions; mean/median/p95/max error `0.053 / 0.0328 / 0.179 / 0.598 px`, không có gross error `>5 px`. Endpoint mean error qua 8 sequence là `0.081 px` (max `0.214 px`). M0 đạt coverage 100% nhưng error mean `5.918 px`, p95 `21.836 px`, max `27.295 px`, 3112 gross errors; endpoint mean qua sequence `11.279 px`.
+Kết quả multi-frame trong file `multiframe-results-2026-12-02.json` là snapshot lịch sử của runner/config cũ, giữ nguyên không sửa. Snapshot đó dùng fixture và cách biểu diễn lineage cũ; không dùng làm bằng chứng cho runner BP1 hiện tại.
 
-Đây là open-loop pairwise simulation, không phải tracking session production: harness đặt trạng thái trung gian thành `seed` để thỏa validator pairwise hiện có; không biểu thị human review hay cho phép chuyển prediction thành seed. Sequence synthetic dễ quan sát, ngắn 21 frame và không mô phỏng nhãn reviewer/visibility thực; không suy rộng sang DMD hoặc drift dài hạn thực tế.
+Runner multi-frame hiện tại nạp `multiframe-config-bp1-v2.json`, tái sử dụng các image/LK primitives nhưng không đổi trạng thái draft thành `seed`. Reviewed seed gốc được giữ riêng; mỗi frame draft giữ frame key, ID ngữ nghĩa, trạng thái `proposed`/`lost`, tọa độ hoặc `null`, key của draft nguồn, source frame index và image ID. Reader phải cung cấp frame liên tiếp, kích thước gốc, RGBA, source index và image ID duy nhất. Runner không nhận target ground truth; evaluator chỉ đọc fixture đích sau khi tracking xong. PairwiseTracker và validator nghiêm ngặt không thay đổi.
+
+Lần chạy BP1 đã kiểm tra output: 2 seed ngẫu nhiên × 4 sequence × 20 frame đích × 50 ID = 160 transition/method, 8.000 slots/method và 24.000 slots tổng. Config SHA-256 `9a0f6d8a95e62031b14fd08205520162bdfeb0062f726c14b5c6295711d10e74`; implementation SHA-256 `a3b8699e5ddf8aa164ff200664fa0198086c1a472d7e6ce9692be8f2535e56da`.
+
+| Method | Prediction | Lost | Coverage synthetic | Error trên prediction | >5 px | Runtime trung bình/frame |
+|---|---:|---:|---:|---|---:|---:|
+| M0-copy | 8.000/8.000 | 0 | 100% | mean 5,847; p95 21,836; max 27,295 px | 3.016 | 0,030 ms |
+| M1-open-loop | 4.480/8.000 | 3.520 | 56% | mean 0,157; p95 0,781; max 1,708 px | 0 | 68,248 ms |
+| M2-open-loop | 4.480/8.000 | 3.520 | 56% | mean 0,157; p95 0,781; max 1,708 px | 0 | 86,616 ms |
+
+M1/M2 giống nhau về prediction/loss/error trên fixture này; FB làm tăng latency nhưng không đổi kết quả đo. Thời gian là lần chạy đầy đủ mới nhất; runtime có biến động theo tải máy. Ngưỡng `>5 px` chỉ là thống kê synthetic, không phải guideline acceptance. Runtime tính từ Node trên máy hiện tại, gồm xử lý pixel/pyramid frame đích và tracking, không gồm tạo fixture/evaluator/browser/CVAT. Đây không phải NME, benchmark DMD, official gold coverage hay căn cứ promote method. Coverage thấp và false-match limit vẫn được báo, không giấu điểm mất.
+
+#### Phân rã fixture BP1 và lineage
+
+Thí nghiệm đối chứng `run-bp1-fixture-control.mjs` giữ seed ngẫu nhiên, bốn quỹ đạo, LK config và runner không đổi; chỉ hoán đổi độc lập layout điểm (VF50 face proxy hoặc grid cũ) và texture (face proxy hoặc random). Mỗi ô gồm 8 cặp frame đầu (4 sequence × 2 seed), 400 point slots/method. Ở cặp BP1, 22 ID sau mất ngay tại frame 1 với `low-texture-or-singular-gradient`: `0,1,3,6,8,9,11,12,14,15,21,25,26,27,30,31,32,34,35,36,37,41`. M1 và M2 trùng nhau vì các điểm này bị loại trước bước FB; chúng tiếp tục `source-point-lost` trong các frame sau. Trong multi-frame đầy đủ, đây là 22/50 điểm đầu tiên mỗi sequence/seed, cho 3.520 lost / 8.000 slots (44%) và 4.480 predictions (56%). Không có điểm mới mất ở quỹ đạo đã chạy; đây là độ phủ của synthetic proxy, không phải dữ liệu DMD.
+
+| Landmark layout | Texture | M1/M2 prediction trên cặp đầu | Coverage |
+|---|---|---:|---:|
+| VF50 face proxy | face proxy | 224/400 | 56% |
+| VF50 face proxy | random | 400/400 | 100% |
+| Grid cũ | face proxy | 48/400 | 12% |
+| Grid cũ | random | 400/400 | 100% |
+
+Random texture là đối chứng dễ và không đại diện ảnh mặt; kết quả không phải lý do để thay fixture hay tune ngưỡng. Phân rã cho thấy texture/gradient tổng hợp là yếu tố chính; layout điểm cũng ảnh hưởng khi đặt trên các vùng phẳng. Tất cả các cặp đầu (8 sequence/seed × M1/M2) được so sánh trực tiếp với PairwiseTracker runtime: positions, semantic IDs, state, visibility và diagnostics trùng chính xác. Vì mất dấu đã xảy ra ở cặp đầu từ reviewed seed, lineage intermediate draft không thể là nguyên nhân của 56%; không chạy ablation nào biến draft thành reviewed seed. Tương đương này chỉ được xác nhận cho pairwise transition; không tuyên bố API runtime hiện hỗ trợ nối draft nhiều frame.
 
 ### Browser benchmark
 
@@ -240,14 +266,29 @@ M0 median dưới độ phân giải timer (`0 ms`, p95 tối đa `0.1 ms`). Thi
 
 ### Repro, artifacts và giới hạn
 
-Raw output: `baseline-2026-12-02.json`, `generalization-results-2026-12-02.json`, `multiframe-results-2026-12-02.json`, và `browser-results-2026-12-02.json`. Các file JSON là output đo; config hash và seeds khóa giao thức. Chỉ dữ liệu synthetic được lưu.
+Raw output lịch sử: `baseline-2026-12-02.json`, `generalization-results-2026-12-02.json`, `multiframe-results-2026-12-02.json`, và `browser-results-2026-12-02.json`. Các file này không bị ghi lại; config hash và seeds của snapshot vẫn gắn với giao thức lúc đo. Các lần chạy mới ghi version/hash trong stdout. Chỉ dữ liệu synthetic được lưu.
 
-Không có reviewed DMD seed hoặc quyền truy cập batch trong checkpoint này; do đó không tuyên bố NME DMD, points corrected/frame, thời gian/sequence, hoặc chất lượng trên nhãn con người. Các kết quả synthetic này cũng chưa đủ để promote method hay gọi tracker production-ready. Mọi thay đổi trong checkpoint cần build/test/scope validation lại; worktree dirty pre-existing và giữ nguyên, không stage/commit/push.
+Batch local `04_tracking` không hiện diện tại đường dẫn được cung cấp trong lần chạy này; vì vậy không kiểm được README/mapping/checksum, count/thứ tự ảnh, guideline/version, reviewed seed hay output folder. Không đọc ảnh thật, không chạy prediction DMD, không tạo snapshot/checksum DMD và không tuyên bố NME, corrections/frame, thời gian/sequence hoặc chất lượng trên nhãn người. Kết quả synthetic cũng chưa đủ để promote method hay gọi tracker production-ready.
 
-### Verification của checkpoint
+### Kiểm chứng lịch sử (snapshot trước BP1)
 
-- `npm test` — PASS, build TypeScript và 108/108 tests.
+- `npm test` — PASS, build TypeScript và 108/108 tests tại checkpoint trước đó.
 - `python -m unittest discover -s scripts -p "test_*.py"` — PASS, 13/13.
 - `python scripts/check_scope.py --layout` — PASS (`Layout OK: Git index`); không stage file để ép checker nhận untracked artifacts.
 - `git diff --check` — PASS trên diff được Git theo dõi; JSON artifacts đã parse lại thành công sau khi chuẩn hóa UTF-8.
 - `run-generalization.mjs` — hoàn tất 840 method-runs; `run-multiframe.mjs` — hoàn tất 480 pairwise method-runs; browser page — foreground run hoàn tất 3 case. Tất cả bằng chứng synthetic.
+
+### Kiểm chứng lần cập nhật BP1/lineage
+
+- `npm run build` — PASS.
+- `npm test` — PASS, build TypeScript và 113/113 tests.
+- `python -m unittest discover -s scripts -p "test_*.py"` — PASS, 13/13.
+- `node --test packages/qc-core/tests/tracking/tracker.test.mjs` — PASS, 29/29; gồm BP1 semantic layout, draft lineage, runtime parity, lost/null, frame order và validator nghiêm ngặt.
+- `node research/tracking/run-synthetic.mjs` — PASS; 8 synthetic scenarios, output JSON parse được.
+- `node research/tracking/run-generalization.mjs` — PASS; 35 cases × 3 seeds × 8 methods = 840 method-runs, fixture `vf50-bp1-synthetic-v2`.
+- `node research/tracking/run-multiframe.mjs` — PASS; 24 sequence/method rows, 24.000 slots đã kiểm ID/state/tọa độ/frame lineage; M1/M2: 4.480 prediction, 3.520 lost mỗi method.
+- `node research/tracking/run-bp1-fixture-control.mjs` — PASS; 4 ô factorial, 8 cặp/method/ô và runtime-research parity chính xác ở cặp đầu.
+- `git diff --check` — PASS.
+- Kiểm tra allowlist `.github/scope.json` — PASS cho 9 đường dẫn dự kiến thuộc VF-046.
+- `python scripts/check_scope.py --layout` — PASS cho Git index hiện tại; chưa staging nên checker chưa bao phủ các sửa đổi chưa commit.
+- Không tạo PR/commit/push/merge; `VilaFive-Extension/` giữ nguyên và không được đưa vào danh sách stage.

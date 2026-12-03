@@ -89,3 +89,68 @@ export function validateTrackPair(
   }
   return null;
 }
+
+export function validateStepReference(seed: LandmarkFrame | null | undefined): string | null {
+  if (!seed || !validKey(seed.key) || seed.profile !== "vf50" ||
+      !["mock", "offline", "live"].includes(seed.source) ||
+      !Number.isSafeInteger(seed.width) || seed.width <= 0 ||
+      !Number.isSafeInteger(seed.height) || seed.height <= 0 ||
+      !Array.isArray(seed.faces) || seed.faces.length === 0) {
+    return "Invalid VF50 step reference";
+  }
+  const faceIds = new Set<string>();
+  for (const face of seed.faces) {
+    if (!face || typeof face.faceId !== "string" || face.faceId.length === 0 ||
+        faceIds.has(face.faceId) || !Array.isArray(face.points)) {
+      return "Invalid or duplicate face ID";
+    }
+    faceIds.add(face.faceId);
+    const pointIds = new Set<number>();
+    for (const point of face.points) {
+      if (!point || !Number.isInteger(point.semanticId) || point.semanticId < 0 || point.semanticId > 49 ||
+          pointIds.has(point.semanticId) || !VISIBILITIES.has(point.visibility) ||
+          !["seed", "corrected", "proposed", "lost"].includes(point.state)) {
+        return "Invalid landmark identity or step state";
+      }
+      pointIds.add(point.semanticId);
+      if (point.position === null) {
+        if (point.visibility === "visible" || point.visibility === "occluded") {
+          return "Visible or occluded step landmark is missing its position";
+        }
+        if (point.state !== "lost") {
+          return "Null step landmark must be lost";
+        }
+      } else if (!point.position || !Number.isFinite(point.position.x) || !Number.isFinite(point.position.y) ||
+          point.visibility === "outside") {
+        return "Invalid step landmark coordinate";
+      }
+    }
+  }
+  return null;
+}
+
+export function validateStepPair(
+  input: TrackPairInput | null | undefined,
+  signal: AbortSignal | null | undefined,
+): string | null {
+  if (!input || !validFrame(input.previous) || !validFrame(input.next)) {
+    return "Invalid frame pixels or RGBA buffer length";
+  }
+  if (!signal || typeof signal.aborted !== "boolean") {
+    return "Invalid AbortSignal";
+  }
+  const seedError = validateStepReference(input.seed);
+  if (seedError) return seedError;
+  const {previous, next, seed} = input;
+  if (!validKey(previous.key) || !validKey(next.key) || !validKey(seed.key) ||
+      !sameKey(previous.key, seed.key) ||
+      previous.key.sequenceId !== next.key.sequenceId ||
+      next.key.frameIndex !== previous.key.frameIndex + 1) {
+    return "Frame identity, sequence or order differs";
+  }
+  if (previous.width !== next.width || previous.height !== next.height ||
+      seed.width !== previous.width || seed.height !== previous.height) {
+    return "Frame and seed dimensions differ";
+  }
+  return null;
+}

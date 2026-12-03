@@ -95,23 +95,44 @@ function makeFaceProxyPoints(width, height, expression) {
     visibility: "visible",
     state: "seed",
   });
-  const arc = (firstId, count, centerX, centerY, radiusX, radiusY, start, end) => {
-    for (let i = 0; i < count; i++) {
-      const angle = start + (end - start) * i / Math.max(1, count - 1);
-      append(firstId + i, centerX + radiusX * Math.cos(angle), centerY + radiusY * Math.sin(angle));
-    }
+  const appendArcPoint = (semanticId, centerX, centerY, radiusX, radiusY, angle) => {
+    append(semanticId, centerX + radiusX * Math.cos(angle), centerY + radiusY * Math.sin(angle));
   };
 
-  arc(0, 5, cx - width * 0.14, cy - height * 0.11, width * 0.09, height * 0.025, Math.PI, 2 * Math.PI);
-  arc(5, 5, cx + width * 0.14, cy - height * 0.11, width * 0.09, height * 0.025, Math.PI, 2 * Math.PI);
-  for (let i = 0; i < 4; i++) append(10 + i, cx, cy - height * 0.15 + i * height * 0.075);
+  for (let i = 0; i < 5; i++) {
+    const angle = -Math.PI * i / 4;
+    appendArcPoint(0 + i, cx + width * 0.14, cy - height * 0.11, width * 0.09, height * 0.025, angle);
+    appendArcPoint(5 + i, cx - width * 0.14, cy - height * 0.11, width * 0.09, height * 0.025, angle);
+  }
+  [
+    cy - height * 0.045,
+    cy + height * 0.025,
+    cy + height * 0.105,
+    cy + height * 0.19,
+  ].forEach((y, index) => append(10 + index, cx, y));
   const eyeRadiusY = expression === "closed-eyes" ? 0 : height * 0.03;
-  arc(14, 8, cx - width * 0.14, cy - height * 0.045, width * 0.055, eyeRadiusY, Math.PI, 3 * Math.PI);
-  arc(22, 8, cx + width * 0.14, cy - height * 0.045, width * 0.055, eyeRadiusY, Math.PI, 3 * Math.PI);
-  arc(30, 12, cx, cy + height * 0.20, width * 0.14, height * 0.055, Math.PI, 3 * Math.PI);
+  for (let i = 0; i < 8; i++) {
+    const angle = -Math.PI * i / 4;
+    appendArcPoint(14 + i, cx + width * 0.14, cy - height * 0.045, width * 0.055, eyeRadiusY, angle);
+    appendArcPoint(22 + i, cx - width * 0.14, cy - height * 0.045, width * 0.055, eyeRadiusY, angle);
+  }
+  const mouthCenterY = cy + height * 0.20;
+  const mouthRadiusX = width * 0.14;
+  const mouthRadiusY = height * 0.055;
+  appendArcPoint(30, cx, mouthCenterY, mouthRadiusX, mouthRadiusY, 0);
+  for (let i = 1; i <= 5; i++) {
+    appendArcPoint(30 + i, cx, mouthCenterY, mouthRadiusX, mouthRadiusY, -Math.PI * i / 6);
+  }
+  appendArcPoint(36, cx, mouthCenterY, mouthRadiusX, mouthRadiusY, -Math.PI);
+  for (let i = 1; i <= 5; i++) {
+    appendArcPoint(36 + i, cx, mouthCenterY, mouthRadiusX, mouthRadiusY, -Math.PI - Math.PI * i / 6);
+  }
   const innerRadiusY = expression === "open-mouth" ? height * 0.035 : 0;
-  arc(42, 8, cx, cy + height * 0.20, width * 0.10, innerRadiusY, Math.PI, 3 * Math.PI);
-  return points;
+  for (let i = 0; i < 8; i++) {
+    const angle = -Math.PI * i / 4;
+    appendArcPoint(42 + i, cx, mouthCenterY, width * 0.10, innerRadiusY, angle);
+  }
+  return points.sort((a, b) => a.semanticId - b.semanticId);
 }
 
 function standardPoints(width, height, kind) {
