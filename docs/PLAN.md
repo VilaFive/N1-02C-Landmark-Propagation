@@ -25,7 +25,7 @@ Username, vai trò, task đầu và branch đã được Lead xác nhận. Xác 
 00_protocol chung; 06_report chỉ chứa tổng hợp được phép. Quang chỉ dùng 04, không gold. Quyền, frame gốc và cấu trúc revision: [DATA_HANDOFF](DATA_HANDOFF.md); tiến độ từng batch: CHAT_HANDOFF. S01/S02 cùng session, chỉ dùng cho dev. 10 clip ứng viên là mục tiêu xem xét, không phải quota; không buộc 200 video. Dương/Hùng gán thêm khi Hùng phân phối batch được phép, dựa vào thời gian gán thực tế, không dừng ở 4 ảnh. Nếu Hạ bận, Hải chỉ định người kiểm chéo không phải tác giả nhãn.
 
 ## 3. Kế hoạch và tài liệu từng người
-| Người | Ngày 1–7 | Ngày 8–14 | Ngày 15–21 |
+| Thành viên | Ngày 1–7 | Ngày 8–14 | Ngày 15–21 |
 |---|---|---|---|
 | Hải | Seed, pixel ảnh gốc, test hợp đồng | VF-048 tích hợp tracker, hủy/stale/reseed/apply | VF-053 kiểm thử, pilot và phát hành |
 | [Dương](roles/geometry.md) | VF-044 gold, quy tắc và mẫu tổng hợp, ánh xạ MediaPipe | VF-049 M3 TypeScript, thử cảnh báo sai | VF-054 kiểm tra độc lập bản đã chốt |
@@ -46,7 +46,7 @@ Hàng đợi cập nhật sau báo cáo Codex ngày 03/12 (để Lead giao việ
 
 **Contract C1 đã được Lead duyệt về phạm vi ngày 03/12.** Nguồn implementation: PR38 head `b43f307c20a5d198823a0739fc4f598a184d5162`, `packages/qc-core/src/contracts/lineage.ts` và `docs/CONTRACTS.md` tại ref đó cho tới khi merge main. Giữ PairwiseTracker cũ tương thích; StepTracker nhận seed hoặc draft đúng state; root human approval không giả mạo. Biên pixel 0 ≤ x < width, 0 ≤ y < height; seed sai tọa độ báo QC, prediction hữu hạn ngoài biên lost/null/unknown riêng điểm, không clamp; lỗi cấu trúc/identity/buffer/quyền từ chối input. Không sửa shared contract ngoài quyết định đã duyệt. Gói Claude là prototype lịch sử, không thay nguồn này.
 
-| Người | P0 — việc ưu tiên | P1 — đầu ra tiếp theo |
+| Thành viên | P0 — việc ưu tiên | P1 — đầu ra tiếp theo |
 |---|---|---|
 | Hải/Codex VF-048 | PR38 đã merge; reviewed seed đã bàn giao theo báo cáo Lead/Codex. Review PR42 và tích hợp M0–M2 sau nghiệm thu. | Sở hữu orchestration kết nối M3/M4 sau khi module riêng được duyệt; giữ quyền, lineage, cancellation, draft, browser acceptance; chưa bật Apply khi chưa nghiệm thu. Không viết thay thuật toán thành viên. |
 | Dương VF-044 | Đã review độc lập hai seed, kết luận reviewed; PR39 đã merge. Hoàn thiện giới hạn và stress test geometry (noise 1/1.5/2 px, eye scale 100/130 px, yaw/pitch, ngáp/chớp mắt, lag mặt/môi/mí). | Sở hữu M3: chuyển checker sang TypeScript trong scope geometry, test parity Python, input/output theo contract được Lead duyệt, cảnh báo/lý do/unknown; không sửa điểm/state. Báo FP/recall/precision/unknown, không ép ngưỡng. Không tự duyệt gold. Không sửa tracker/UI. |
