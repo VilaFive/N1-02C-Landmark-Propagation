@@ -1,212 +1,113 @@
+import {createHash} from "node:crypto";
 import {performance} from "node:perf_hooks";
-import {
-  createLKConfig,
-  DEFAULT_LK_CONFIG,
-  forwardBackwardError,
-  passesForwardBackwardCheck,
-} from "../../dist/packages/qc-core/src/tracking/index.js";
-import {
-  buildPyramid,
-  estimateCoarseDisplacement,
-  rgbaToGray,
-  trackPointLK,
-} from "../../dist/packages/qc-core/src/tracking/image.js";
-import {validateTrackPair} from "../../dist/packages/qc-core/src/tracking/validation.js";
+import {createHumanSeed, contentHash, assertHumanSeedFrame, propagate} from "../../dist/extension/src/integration/lineage.js";
+import {createStepTracker} from "../../dist/packages/qc-core/src/tracking/index.js";
+import {validateStepInput, validateStepOutput} from "../../dist/packages/qc-core/src/tracking/validation.js";
 
-function sameFrameKey(a, b) {
-  return a?.sequenceId === b?.sequenceId &&
-    a?.frameIndex === b?.frameIndex &&
-    a?.revision === b?.revision;
+const SHA256 = /^[0-9a-f]{64}$/i;
+
+export function hashRgba(rgba) {
+  if (!(rgba instanceof Uint8ClampedArray)) throw new TypeError("RGBA buffer is required for hashing");
+  return createHash("sha256")
+    .update(Buffer.from(rgba.buffer, rgba.byteOffset, rgba.byteLength))
+    .digest("hex");
 }
 
 function validPixels(frame) {
   return frame && frame.key && typeof frame.key.sequenceId === "string" &&
     Number.isSafeInteger(frame.key.frameIndex) && frame.key.frameIndex >= 0 &&
     typeof frame.key.revision === "string" && frame.key.revision.length > 0 &&
-    Number.isSafeInteger(frame.sourceFrameIndex) &&
+    Number.isSafeInteger(frame.sourceFrameIndex) && frame.sourceFrameIndex >= 0 &&
     typeof frame.imageId === "string" && frame.imageId.length > 0 &&
     Number.isSafeInteger(frame.width) && frame.width > 0 &&
     Number.isSafeInteger(frame.height) && frame.height > 0 &&
     frame.rgba instanceof Uint8ClampedArray &&
-    frame.rgba.length === frame.width * frame.height * 4;
+    frame.rgba.length === frame.width * frame.height * 4 &&
+    typeof frame.expectedRgbaSha256 === "string" && SHA256.test(frame.expectedRgbaSha256);
 }
 
-function abortError() {
-  return new Error("Research tracking cancelled");
-}
-
-async function buildFramePyramid(frame, config, signal) {
-  const gray = await rgbaToGray(frame.rgba, frame.width, frame.height, signal);
-  if (!gray) throw abortError();
-  const pyramid = await buildPyramid(gray, config.maxLevel, config.windowSize, signal);
-  if (!pyramid) throw abortError();
-  return pyramid;
-}
-
-function lost(point, reason, diagnostic = {}) {
+function createCopyStepTracker() {
+  const algorithm = "copy-open-loop-research-v3";
+  const configHash = createHash("sha256")
+    .update(JSON.stringify({method: "M0", algorithm, options: {}}))
+    .digest("hex");
   return {
-    point: {...point, position: null, visibility: "unknown", state: "lost"},
-    reason,
-    diagnostic,
+    algorithm,
+    configHash,
+    async track(input, signal) {
+      const invalid = validateStepInput(input, signal);
+      if (invalid) return {status: "unavailable", reason: invalid};
+      const reasons = {};
+      const frame = {
+        ...input.reference,
+        key: {...input.next.key},
+        width: input.next.width,
+        height: input.next.height,
+        algorithm,
+        faces: input.reference.faces.map(face => ({
+          ...face,
+          points: face.points.map(point => {
+            const key = `${face.faceId}:${point.semanticId}`;
+            if (point.position === null) {
+              reasons[key] = point.visibility === "outside" ? "seed-outside" : "tracker-lost";
+              return {...point, position: null, visibility: "unknown", state: "lost"};
+            }
+            return {
+              ...point,
+              position: {x: point.position.x, y: point.position.y},
+              visibility: "unknown",
+              state: "proposed",
+            };
+          }),
+        })),
+      };
+      const outputError = validateStepOutput(frame, input, algorithm, reasons);
+      return outputError
+        ? {status: "unavailable", reason: outputError}
+        : {status: "available", frame, reasons};
+    },
   };
 }
 
-function proposed(point, position, reason = null, diagnostic = {}) {
-  if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y)) {
-    return lost(point, reason ?? "invalid-tracked-coordinate");
-  }
+function frameFromDraft(draft, seedFrame) {
   return {
-    point: {...point, position: {x: position.x, y: position.y}, visibility: "unknown", state: "proposed"},
-    reason,
-    diagnostic,
+    key: {
+      sequenceId: draft.target.sequenceId,
+      frameIndex: draft.target.cvatFrame,
+      revision: seedFrame.key.revision,
+    },
+    source: seedFrame.source,
+    profile: seedFrame.profile,
+    width: seedFrame.width,
+    height: seedFrame.height,
+    algorithm: draft.algorithm,
+    faces: draft.faces.map(face => ({
+      faceId: face.faceId,
+      points: face.points.map(point => ({
+        semanticId: point.semanticId,
+        position: point.position ? {x: point.position.x, y: point.position.y} : null,
+        visibility: point.visibility,
+        state: point.state,
+      })),
+    })),
   };
 }
 
-async function trackPoint(source, target, point, method, config, signal) {
-  if (point.position === null) {
-    return lost(point, "source-point-lost", {
-      forwardStatus: false,
-      backwardStatus: null,
-      fbError: null,
-      levelsUsed: 0,
-      iterations: 0,
-    });
-  }
-
-  const topLevel = Math.min(source.length, target.length) - 1;
-  const coarse = config.coarseSearchEnabled
-    ? await estimateCoarseDisplacement(
-      source,
-      target,
-      point.position,
-      config.windowSize,
-      config.coarseSearchRadius,
-      config.coarseSearchMinMargin,
-      signal,
-    )
-    : null;
-  if (signal.aborted || (coarse === null && config.coarseSearchEnabled)) throw abortError();
-  if (method === "M2" && coarse && !coarse.ok && coarse.reason === "ambiguous-coarse-match") {
-    return lost(point, coarse.reason, {
-      forwardStatus: false,
-      backwardStatus: null,
-      fbError: null,
-      levelsUsed: source.length,
-      iterations: 0,
-      failedLevel: coarse.failedLevel,
-      coarseMatchMargin: null,
-    });
-  }
-
-  const initialDisplacement = coarse?.ok ? coarse.displacement : {x: 0, y: 0};
-  const initialLevel = coarse?.ok ? coarse.level : topLevel;
-  const forward = await trackPointLK(
-    source,
-    target,
-    point.position,
-    config.windowSize,
-    config.maxIterations,
-    config.epsilon,
-    config.minEigenvalue,
-    signal,
-    initialDisplacement,
-    initialLevel,
-    true,
-  );
-  if (signal.aborted) throw abortError();
-  const coarseMatchMargin = coarse?.ok ? coarse.margin : null;
-  if (!forward.ok) {
-    return lost(point, forward.reason, {
-      forwardStatus: false,
-      backwardStatus: null,
-      fbError: null,
-      levelsUsed: forward.levelsUsed,
-      iterations: forward.iterations,
-      failedLevel: forward.failedLevel,
-      coarseMatchMargin,
-      forwardIterationsByLevel: forward.iterationsByLevel,
-      backwardIterationsByLevel: [],
-    });
-  }
-  if (method === "M1") {
-    return proposed(point, forward.position, null, {
-      forwardStatus: true,
-      backwardStatus: null,
-      fbError: null,
-      levelsUsed: forward.levelsUsed,
-      iterations: forward.iterations,
-      failedLevel: null,
-      coarseMatchMargin,
-      forwardIterationsByLevel: forward.iterationsByLevel,
-      backwardIterationsByLevel: [],
-    });
-  }
-
-  const backwardInitial = config.coarseSearchEnabled
-    ? {
-      x: -(forward.position.x - point.position.x) / (2 ** initialLevel),
-      y: -(forward.position.y - point.position.y) / (2 ** initialLevel),
-    }
-    : {x: 0, y: 0};
-  const backward = await trackPointLK(
-    target,
-    source,
-    forward.position,
-    config.windowSize,
-    config.maxIterations,
-    config.epsilon,
-    config.minEigenvalue,
-    signal,
-    backwardInitial,
-    config.coarseSearchEnabled ? initialLevel : topLevel,
-    true,
-  );
-  if (signal.aborted) throw abortError();
-  if (!backward.ok) {
-    return lost(point, `backward-${backward.reason}`, {
-      forwardStatus: true,
-      backwardStatus: false,
-      fbError: null,
-      levelsUsed: forward.levelsUsed,
-      iterations: forward.iterations + backward.iterations,
-      failedLevel: backward.failedLevel,
-      coarseMatchMargin,
-      forwardIterationsByLevel: forward.iterationsByLevel,
-      backwardIterationsByLevel: backward.iterationsByLevel,
-    });
-  }
-
-  const fbError = forwardBackwardError(point.position, backward.position);
-  if (!passesForwardBackwardCheck(fbError, config.fbThreshold)) {
-    return lost(point, "forward-backward-inconsistent", {
-      forwardStatus: true,
-      backwardStatus: true,
-      fbError,
-      levelsUsed: forward.levelsUsed,
-      iterations: forward.iterations + backward.iterations,
-      failedLevel: null,
-      coarseMatchMargin,
-      forwardIterationsByLevel: forward.iterationsByLevel,
-      backwardIterationsByLevel: backward.iterationsByLevel,
-    });
-  }
-  return proposed(point, forward.position, null, {
-    forwardStatus: true,
-    backwardStatus: true,
-    fbError,
-    levelsUsed: forward.levelsUsed,
-    iterations: forward.iterations + backward.iterations,
-    failedLevel: null,
-    coarseMatchMargin,
-    forwardIterationsByLevel: forward.iterationsByLevel,
-    backwardIterationsByLevel: backward.iterationsByLevel,
+export async function makeSyntheticHumanSeed(frame, originalFrame) {
+  return createHumanSeed(frame, {
+    confirmed: true,
+    approvedBy: "synthetic-fixture-review",
+    approvedAtMs: 0,
+    originalFrame,
+    cvatFrame: frame.key.frameIndex,
   });
 }
 
 export async function runOpenLoopSequence({
   frameCount,
   getFramePixels,
-  reviewedSeed,
+  humanSeed,
+  reviewStatus,
   method,
   options = {},
   signal = new AbortController().signal,
@@ -220,109 +121,140 @@ export async function runOpenLoopSequence({
   if (!signal || typeof signal.aborted !== "boolean") {
     throw new TypeError("Research sequence requires an AbortSignal");
   }
-
-  const config = createLKConfig({...DEFAULT_LK_CONFIG, ...options});
-  const startIndex = reviewedSeed?.key?.frameIndex;
-  if (!Number.isSafeInteger(startIndex) || startIndex < 0) {
-    throw new TypeError("Reviewed seed must have a valid frame identity");
+  if (reviewStatus !== "reviewed") {
+    throw new Error("Research tracking requires a reviewed seed; pending_review is not usable");
   }
-  const firstPixels = await getFramePixels(startIndex);
-  const secondPixels = await getFramePixels(startIndex + 1);
-  if (!validPixels(firstPixels) || !validPixels(secondPixels)) {
-    throw new TypeError("Research frame reader returned invalid RGBA pixels or identity");
+  if (!humanSeed || humanSeed.guideline !== "VF50-BP1" ||
+      typeof humanSeed.approvedBy !== "string" || !humanSeed.approvedBy.trim() ||
+      !Number.isFinite(humanSeed.approvedAtMs) || humanSeed.approvedAtMs < 0) {
+    throw new TypeError("A confirmed VF50-BP1 HumanSeed is required");
   }
-  if (secondPixels.sourceFrameIndex !== firstPixels.sourceFrameIndex + 1 ||
-      secondPixels.imageId === firstPixels.imageId) {
-    throw new RangeError("Original frame mapping must be consecutive and identify distinct images");
+  assertHumanSeedFrame(humanSeed.frame);
+  if (humanSeed.ref.sequenceId !== humanSeed.frame.key.sequenceId ||
+      humanSeed.ref.cvatFrame !== humanSeed.frame.key.frameIndex ||
+      !Number.isSafeInteger(humanSeed.ref.originalFrame) || humanSeed.ref.originalFrame < 0 ||
+      !SHA256.test(humanSeed.ref.contentHash) ||
+      humanSeed.ref.contentHash !== await contentHash(humanSeed.frame)) {
+    throw new Error("HumanSeed identity or content hash mismatch");
   }
-  const initialError = validateTrackPair({
-    previous: firstPixels,
-    next: secondPixels,
-    seed: reviewedSeed,
-  }, signal);
-  if (initialError) throw new RangeError(`Invalid reviewed seed or initial frame pair: ${initialError}`);
+  if (signal.aborted) throw new Error("Research tracking cancelled");
 
-  const seedKey = {...reviewedSeed.key};
-  const algorithmVersion = method === "M0"
-    ? "copy-open-loop-research-v2"
-    : method === "M1"
-      ? "lucas-kanade-open-loop-research-v2"
-      : "lucas-kanade-fb-open-loop-research-v2";
-  const predictions = [];
-  let sourceDraft = reviewedSeed;
-  let previousPixels = firstPixels;
-  let previousPyramid = method === "M0" ? null : await buildFramePyramid(firstPixels, config, signal);
-  const seenImageIds = new Set([firstPixels.imageId]);
-
-  for (let frameIndex = startIndex + 1; frameIndex < startIndex + frameCount; frameIndex++) {
-    if (signal.aborted) throw abortError();
-    const nextPixels = frameIndex === startIndex + 1 ? secondPixels : await getFramePixels(frameIndex);
-    if (!validPixels(nextPixels) ||
-        nextPixels.key.sequenceId !== seedKey.sequenceId ||
-        nextPixels.key.frameIndex !== frameIndex ||
-        nextPixels.sourceFrameIndex !== previousPixels.sourceFrameIndex + 1 ||
-        seenImageIds.has(nextPixels.imageId) ||
-        nextPixels.width !== firstPixels.width ||
-        nextPixels.height !== firstPixels.height) {
-      throw new RangeError(`Frame identity or dimensions differ at sequence index ${frameIndex}`);
+  const startCvatFrame = humanSeed.ref.cvatFrame;
+  const startOriginalFrame = humanSeed.ref.originalFrame;
+  const expectedFrames = Array.from({length: frameCount}, (_, index) => ({
+    cvatFrame: startCvatFrame + index,
+    originalFrame: startOriginalFrame + index,
+  }));
+  const seenImageIds = new Set();
+  const imageIds = new Map();
+  const frameCache = new Map();
+  const runtimeByFrame = new Map();
+  const seedFrame = humanSeed.frame;
+  const getCheckedFrame = async (cvatFrame, readSignal) => {
+    if (readSignal.aborted) throw new Error("Research tracking cancelled");
+    const cached = frameCache.get(cvatFrame);
+    if (cached) return cached;
+    const index = cvatFrame - startCvatFrame;
+    const mapping = expectedFrames[index];
+    if (!mapping) throw new RangeError(`Frame is outside the declared sequence: ${cvatFrame}`);
+    const frame = await getFramePixels(cvatFrame);
+    if (!validPixels(frame)) {
+      throw new TypeError(`Invalid RGBA pixels or SHA-256 metadata at CVAT frame ${cvatFrame}`);
     }
-    seenImageIds.add(nextPixels.imageId);
-    if (sourceDraft.key.frameIndex !== previousPixels.key.frameIndex ||
-        !sameFrameKey(sourceDraft.key, previousPixels.key) ||
-        nextPixels.key.frameIndex !== previousPixels.key.frameIndex + 1) {
-      throw new RangeError(`Draft lineage is not adjacent at sequence index ${frameIndex}`);
-    }
-
-    const started = performance.now();
-    let nextPyramid = null;
-    if (method !== "M0") nextPyramid = await buildFramePyramid(nextPixels, config, signal);
-    const diagnostics = [];
-    const faces = [];
-    for (const face of sourceDraft.faces) {
-      const points = [];
-      for (const point of face.points) {
-        const result = method === "M0"
-          ? point.position === null ? lost(point, "source-point-lost") : proposed(point, point.position)
-          : await trackPoint(previousPyramid, nextPyramid, point, method, config, signal);
-        points.push(result.point);
-        diagnostics.push({
-          faceId: face.faceId,
-          semanticId: point.semanticId,
-          reason: result.reason,
-          ...result.diagnostic,
-        });
-      }
-      faces.push({...face, points});
-    }
-
-    const frame = {
-      ...sourceDraft,
-      key: {...nextPixels.key},
-      width: nextPixels.width,
-      height: nextPixels.height,
-      algorithm: algorithmVersion,
-      faces,
+    const expectedKey = {
+      ...seedFrame.key,
+      frameIndex: cvatFrame,
     };
-    const runtimeMs = performance.now() - started;
-    predictions.push({
-      frame,
-      sourceDraftKey: {...sourceDraft.key},
-      sourceFrameIndex: nextPixels.sourceFrameIndex ?? null,
-      imageId: nextPixels.imageId ?? null,
-      runtimeMs,
-      diagnostics,
-    });
+    if (frame.key.sequenceId !== expectedKey.sequenceId ||
+        frame.key.frameIndex !== expectedKey.frameIndex ||
+        frame.key.revision !== expectedKey.revision ||
+        frame.sourceFrameIndex !== mapping.originalFrame) {
+      throw new RangeError(`Frame identity, mapping or gap at CVAT frame ${cvatFrame}`);
+    }
+    if (seenImageIds.has(frame.imageId)) throw new RangeError(`Repeated source image at CVAT frame ${cvatFrame}`);
+    if (hashRgba(frame.rgba) !== frame.expectedRgbaSha256.toLowerCase()) {
+      throw new Error(`RGBA SHA-256 mismatch at CVAT frame ${cvatFrame}`);
+    }
+    if (cvatFrame === startCvatFrame &&
+        (frame.width !== seedFrame.width || frame.height !== seedFrame.height)) {
+      throw new RangeError("HumanSeed and first frame dimensions differ");
+    }
+    seenImageIds.add(frame.imageId);
+    imageIds.set(cvatFrame, frame.imageId);
+    const checked = {
+      cvatFrame,
+      originalFrame: frame.sourceFrameIndex,
+      pixels: frame,
+    };
+    frameCache.set(cvatFrame, checked);
+    return checked;
+  };
 
-    sourceDraft = frame;
-    previousPixels = nextPixels;
-    previousPyramid = nextPyramid;
+  const firstFrame = await getCheckedFrame(startCvatFrame, signal);
+  if (firstFrame.originalFrame !== humanSeed.ref.originalFrame ||
+      firstFrame.pixels.width !== seedFrame.width || firstFrame.pixels.height !== seedFrame.height) {
+    throw new RangeError("HumanSeed and first-frame mapping/dimensions differ");
   }
+
+  const tracker = method === "M0"
+    ? createCopyStepTracker()
+    : await createStepTracker(method.toLowerCase(), options);
+  const measuredTracker = {
+    algorithm: tracker.algorithm,
+    configHash: tracker.configHash,
+    async track(input, trackerSignal) {
+      const started = performance.now();
+      try {
+        return await tracker.track(input, trackerSignal);
+      } finally {
+        runtimeByFrame.set(input.next.key.frameIndex, performance.now() - started);
+      }
+    },
+  };
+  const drafts = [];
+  for await (const draft of propagate({
+    seed: humanSeed,
+    tracker: measuredTracker,
+    method,
+    generation: 1,
+    frames: expectedFrames,
+    readFrame: getCheckedFrame,
+    signal,
+    isCurrent: () => !signal.aborted,
+  })) {
+    drafts.push(draft);
+  }
+
+  const predictions = drafts.map(draft => ({
+    frame: frameFromDraft(draft, seedFrame),
+    originalPrediction: draft.originalPrediction,
+    sourceDraftKey: {
+      ...seedFrame.key,
+      frameIndex: draft.target.cvatFrame - 1,
+    },
+    sourceFrameIndex: draft.parentOriginalFrame,
+    imageId: imageIds.get(draft.target.cvatFrame),
+    runtimeMs: runtimeByFrame.get(draft.target.cvatFrame) ?? null,
+    diagnostics: draft.faces.flatMap(face => face.points
+      .filter(point => point.reason !== null)
+      .map(point => ({faceId: face.faceId, semanticId: point.semanticId, reason: point.reason}))),
+    lineage: {
+      humanSeed: draft.humanSeed,
+      parentOriginalFrame: draft.parentOriginalFrame,
+      hops: draft.hops,
+      method: draft.method,
+      algorithm: draft.algorithm,
+      configHash: draft.configHash,
+      generation: draft.generation,
+    },
+  }));
 
   return {
     method,
-    algorithmVersion,
-    lineage: {reviewedSeedKey: seedKey},
-    reviewedSeed: structuredClone(reviewedSeed),
+    algorithmVersion: tracker.algorithm,
+    configHash: tracker.configHash,
+    lineage: {humanSeed: structuredClone(humanSeed.ref)},
+    reviewedSeed: structuredClone(seedFrame),
     predictions,
   };
 }

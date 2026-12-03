@@ -1,9 +1,10 @@
 import {execFileSync} from "node:child_process";
-import {readFile} from "node:fs/promises";
+import {readFile, writeFile} from "node:fs/promises";
 import {cpus} from "node:os";
+import {resolve} from "node:path";
 import {createHash} from "node:crypto";
 import {makeValidationPair} from "./validation-fixtures.mjs";
-import {runOpenLoopSequence} from "./multiframe-runner.mjs";
+import {hashRgba, makeSyntheticHumanSeed, runOpenLoopSequence} from "./multiframe-runner.mjs";
 
 const configBytes = await readFile(new URL("./multiframe-config-bp1-v2.json", import.meta.url));
 const config = JSON.parse(configBytes.toString("utf8"));
@@ -16,6 +17,7 @@ for (const name of ["multiframe-runner.mjs", "run-multiframe.mjs", "validation-f
 }
 const sequenceFilter = process.argv[2] ?? null;
 const seedFilter = process.argv[3] ? Number(process.argv[3]) : null;
+const outputPath = process.argv[4] ? resolve(process.argv[4]) : null;
 const sequences = config.sequences.filter(sequence => !sequenceFilter || sequence.name === sequenceFilter);
 const seeds = seedFilter === null ? config.seeds : config.seeds.filter(seed => seed === seedFilter);
 if (sequenceFilter && sequences.length === 0) throw new RangeError(`Unknown multi-frame sequence: ${sequenceFilter}`);
@@ -118,23 +120,30 @@ for (const seed of seeds) {
     const sequenceId = `synthetic-multiframe-bp1-${sequence.name}-${seed}`;
     const fixtures = Array.from({length: config.frames_per_sequence}, (_, frameIndex) =>
       makeValidationPair(cumulativeCase(sequence, frameIndex), seed));
-    const imageAt = frameIndex => ({
-      key: {sequenceId, frameIndex, revision: `bp1-research-frame-${frameIndex}`},
-      sourceFrameIndex: frameIndex,
-      imageId: `${sequenceId}:frame-${frameIndex}`,
-      width: fixtures[frameIndex].metadata.width,
-      height: fixtures[frameIndex].metadata.height,
-      rgba: fixtures[frameIndex].input.next.rgba,
+    const images = fixtures.map((fixture, frameIndex) => {
+      const rgba = fixture.input.next.rgba;
+      return {
+        key: {sequenceId, frameIndex, revision: "bp1-research-frame"},
+        sourceFrameIndex: frameIndex,
+        imageId: `${sequenceId}:frame-${frameIndex}`,
+        width: fixture.metadata.width,
+        height: fixture.metadata.height,
+        rgba,
+        expectedRgbaSha256: hashRgba(rgba),
+      };
     });
-    const reviewedSeed = structuredClone(fixtures[0].input.seed);
-    reviewedSeed.key = {...imageAt(0).key};
+    const imageAt = frameIndex => images[frameIndex];
+    const seedFrame = structuredClone(fixtures[0].input.seed);
+    seedFrame.key = {...imageAt(0).key};
+    const humanSeed = await makeSyntheticHumanSeed(seedFrame, 0);
     const methodResults = [];
 
     for (const method of methods) {
       const run = await runOpenLoopSequence({
         frameCount: config.frames_per_sequence,
         getFramePixels: async frameIndex => imageAt(frameIndex),
-        reviewedSeed,
+        humanSeed,
+        reviewStatus: "reviewed",
         method: method.method,
         options: config.locked_lk,
         signal: new AbortController().signal,
@@ -158,7 +167,8 @@ for (const seed of seeds) {
       const methodSummary = {
         name: method.name,
         algorithm_version: run.algorithmVersion,
-        reviewed_seed_key: run.lineage.reviewedSeedKey,
+        config_sha256: run.configHash,
+        human_seed: run.lineage.humanSeed,
         tracked_pairs: trajectory.length,
         eligible_observations: eligible,
         predictions: predicted,
@@ -177,6 +187,7 @@ for (const seed of seeds) {
           source_frame_index: prediction.sourceFrameIndex,
           image_id: prediction.imageId,
           runtime_ms: prediction.runtimeMs,
+          lineage: prediction.lineage,
           points: prediction.frame.faces.flatMap(face => face.points.map(point => ({
             face_id: face.faceId,
             semantic_id: point.semanticId,
@@ -185,6 +196,13 @@ for (const seed of seeds) {
             visibility: point.visibility,
             state: point.state,
           }))),
+          original_prediction: prediction.originalPrediction.faces.flatMap(face => face.points.map(point => ({
+            face_id: face.faceId,
+            semantic_id: point.semanticId,
+            x: point.position?.x ?? null,
+            y: point.position?.y ?? null,
+          }))),
+          loss_reasons: prediction.diagnostics,
         })),
       };
       methodResults.push(methodSummary);
@@ -208,10 +226,11 @@ for (const seed of seeds) {
       seed,
       frames: config.frames_per_sequence,
       tracked_pairs_per_method: config.frames_per_sequence - 1,
-      reviewed_seed: {
-        key: {...reviewedSeed.key},
-        profile: reviewedSeed.profile,
-        faces: reviewedSeed.faces.map(face => ({
+      human_seed: {
+        ref: humanSeed.ref,
+        key: {...humanSeed.frame.key},
+        profile: humanSeed.frame.profile,
+        faces: humanSeed.frame.faces.map(face => ({
           face_id: face.faceId,
           points: face.points.map(point => ({
             semantic_id: point.semanticId,
@@ -242,9 +261,9 @@ for (const [name, aggregate] of overview) {
   };
 }
 
-console.log(JSON.stringify({
+const report = {
   evidence: "synthetic-only; open-loop drift simulation, not DMD or a human review workflow",
-  research_only_input_note: "The multi-frame runner uses LK image primitives with the prior draft as source coordinates; it does not convert drafts to reviewed seeds, and receives no target ground truth.",
+  research_only_input_note: "The runner consumes a confirmed synthetic HumanSeed and actual StepTracker drafts; pending_review, sequence gaps and SHA-256 mismatches fail closed. No target ground truth is passed to the tracker.",
   protocol: {
     fixture_version: config.fixture_version,
     config_sha256: configHash,
@@ -266,4 +285,11 @@ console.log(JSON.stringify({
   },
   aggregate_by_method: aggregateByMethod,
   sequences: results,
-}, null, 2));
+};
+const output = JSON.stringify(report, null, 2);
+if (outputPath) {
+  await writeFile(outputPath, `${output}\n`, {flag: "wx"});
+  console.log(`Saved synthetic predictions and lineage to ${outputPath}`);
+} else {
+  console.log(output);
+}

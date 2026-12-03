@@ -3,7 +3,7 @@ import {execFileSync} from "node:child_process";
 import {readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 import {makeValidationPair} from "./validation-fixtures.mjs";
-import {runOpenLoopSequence} from "./multiframe-runner.mjs";
+import {hashRgba, makeSyntheticHumanSeed, runOpenLoopSequence} from "./multiframe-runner.mjs";
 import {trackPairWithDiagnostics} from "../../dist/packages/qc-core/src/tracking/index.js";
 
 const configBytes = await readFile(new URL("./multiframe-config-bp1-v2.json", import.meta.url));
@@ -31,13 +31,15 @@ const variants = [
 ];
 
 function framePixels(sequenceId, fixture, frameIndex) {
+  const rgba = fixture.input.next.rgba;
   return {
-    key: {sequenceId, frameIndex, revision: `fixture-control-frame-${frameIndex}`},
+    key: {sequenceId, frameIndex, revision: "fixture-control-frame"},
     sourceFrameIndex: frameIndex,
     imageId: `${sequenceId}:frame-${frameIndex}`,
     width: fixture.metadata.width,
     height: fixture.metadata.height,
-    rgba: fixture.input.next.rgba,
+    rgba,
+    expectedRgbaSha256: hashRgba(rgba),
   };
 }
 
@@ -77,15 +79,17 @@ for (const variant of variants) {
         createFixture(sequence, seed, variant, frameIndex));
       const frames = fixtures.map((fixture, frameIndex) =>
         framePixels(sequenceId, fixture, frameIndex));
-      const reviewedSeed = structuredClone(fixtures[0].input.seed);
-      reviewedSeed.key = {...frames[0].key};
+      const seedFrame = structuredClone(fixtures[0].input.seed);
+      seedFrame.key = {...frames[0].key};
+      const humanSeed = await makeSyntheticHumanSeed(seedFrame, frames[0].sourceFrameIndex);
 
       for (const method of ["M1", "M2"]) {
         const signal = new AbortController().signal;
         const research = await runOpenLoopSequence({
           frameCount: 2,
           getFramePixels: async frameIndex => frames[frameIndex],
-          reviewedSeed,
+          humanSeed,
+          reviewStatus: "reviewed",
           method,
           options: config.locked_lk,
           signal,
@@ -93,11 +97,11 @@ for (const variant of variants) {
         const runtime = await trackPairWithDiagnostics({
           previous: frames[0],
           next: frames[1],
-          seed: reviewedSeed,
+          seed: humanSeed.frame,
         }, new AbortController().signal, method.toLowerCase(), config.locked_lk);
         assert.equal(runtime.result.status, "available");
         assert.deepEqual(runtime.result.frame.faces, research.predictions[0].frame.faces);
-        assert.deepEqual(runtime.diagnostics, research.predictions[0].diagnostics);
+        assert.equal(runtime.result.frame.algorithm, research.predictions[0].frame.algorithm);
 
         const points = research.predictions[0].frame.faces.flatMap(face => face.points);
         const lost = points.filter(point => point.position === null);

@@ -1,10 +1,13 @@
 import {copyBaseline} from "../baseline.js";
-import type {Face, FrameKey, Landmark, LandmarkFrame, PropagationResult, XY} from "../contracts/types.js";
+import type {LossReason, StepTracker as StepTrackerContract, TrackStepInput} from "../contracts/lineage.js";
+import type {Face, Landmark, LandmarkFrame, PropagationResult, XY} from "../contracts/types.js";
 import type {PairwiseTracker, TrackPairInput} from "../contracts/tracking.js";
 import {createLKConfig, type LKConfig, type LKConfigOptions, type TrackingMethod} from "./config.js";
 import {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";
 import {CooperativeScheduler, buildPyramid, estimateCoarseDisplacement, rgbaToGray, trackPointLK} from "./image.js";
-import {validateStepPair, validateTrackPair} from "./validation.js";
+import {validateStepInput, validateStepOutput, validateStepPair, validateTrackPair} from "./validation.js";
+
+export type {StepTracker} from "../contracts/lineage.js";
 
 export type PointTrackingDiagnostic = Readonly<{
   faceId: string;
@@ -102,6 +105,7 @@ async function runLK(
   config: LKConfig,
   ablation: AblationOptions,
   allowDraftReference = false,
+  preserveOutOfBoundsProposal = false,
 ): Promise<TrackingRun> {
   if (!input) return {result: unavailable("Invalid tracking input"), diagnostics: []};
   if (!signal || typeof signal.aborted !== "boolean") {
@@ -204,7 +208,7 @@ async function runLK(
 
       if (forward.position.x < 0 || forward.position.x >= next.width ||
           forward.position.y < 0 || forward.position.y >= next.height) {
-        points.push(proposedPoint(point, null));
+        points.push(proposedPoint(point, preserveOutOfBoundsProposal ? forward.position : null));
         diagnostics.push({
           faceId: face.faceId, semanticId: point.semanticId,
           forwardStatus: true, backwardStatus: null, fbError: null,
@@ -318,66 +322,74 @@ export async function trackPairWithDiagnostics(
   });
 }
 
-export type StepTracker = Readonly<{
-  readonly algorithm: string;
-  readonly getLineage: () => Readonly<{humanSeedKey: FrameKey | null; sourceDraftKey: FrameKey | null}>;
-  track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult>;
-}>;
+async function hashConfig(value: unknown): Promise<string> {
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi?.subtle) throw new Error("Web Crypto is required to fingerprint tracker configuration");
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const digest = new Uint8Array(await cryptoApi.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
-export function createStepTracker(
+function stepLossReason(reason: string | null): LossReason | null {
+  if (reason === "seed-outside") return "seed-outside";
+  if (reason === "outside-frame-bounds") return "edge";
+  if (reason === "forward-backward-inconsistent") return "fb-inconsistent";
+  if (reason === "ambiguous-coarse-match") return "ambiguous";
+  return reason ? "tracker-lost" : null;
+}
+
+export async function createStepTracker(
   method: TrackingMethod,
   options: TrackingExperimentOptions = {},
-): StepTracker {
+): Promise<StepTrackerContract> {
   if (method !== "m1" && method !== "m2") {
     throw new RangeError("StepTracker supports only M1 or M2");
   }
-  const config = createLKConfig(options);
+  const {
+    pyramidFallbackEnabled,
+    ambiguityRejectionEnabled,
+    backwardInitializationEnabled,
+    ...configOptions
+  } = options;
+  const config = createLKConfig(configOptions);
   const ablation = {
-    pyramidFallbackEnabled: options.pyramidFallbackEnabled ?? config.coarseSearchEnabled,
-    ambiguityRejectionEnabled: options.ambiguityRejectionEnabled ?? method === "m2",
-    backwardInitializationEnabled: options.backwardInitializationEnabled ?? config.coarseSearchEnabled,
+    pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
+    ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
+    backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
   };
-  let humanSeedKey: FrameKey | null = null;
-  let sourceDraftKey: FrameKey | null = null;
   const suffix = config.coarseSearchEnabled ? "v2" : "v1";
   const algorithm = method === "m1"
-    ? `step-lucas-kanade-pyramidal-${suffix}`
-    : `step-lucas-kanade-pyramidal-fb-${suffix}`;
+    ? `lucas-kanade-pyramidal-${suffix}`
+    : `lucas-kanade-pyramidal-fb-${suffix}`;
+  const configHash = await hashConfig({algorithm, method, config, ablation});
 
   return {
     algorithm,
-    getLineage: () => ({
-      humanSeedKey: humanSeedKey ? {...humanSeedKey} : null,
-      sourceDraftKey: sourceDraftKey ? {...sourceDraftKey} : null,
-    }),
-    async track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult> {
-      if (!signal || typeof signal.aborted !== "boolean") return unavailable("Invalid AbortSignal");
-      if (signal.aborted) return unavailable("Tracking cancelled");
-      if (!input?.seed) return unavailable("Invalid tracking input");
-
-      const isHumanSeed = input.seed.faces.every(face =>
-        face.points.every(point => point.state === "seed" || point.state === "corrected"));
-      if (!humanSeedKey) {
-        if (!isHumanSeed) return unavailable("Human seed is required for the first step");
-        humanSeedKey = {...input.seed.key};
-      } else {
-        if (isHumanSeed) return unavailable("Human seed cannot replace an existing draft lineage");
-        if (!sourceDraftKey ||
-            input.previous.key.sequenceId !== sourceDraftKey.sequenceId ||
-            input.previous.key.frameIndex !== sourceDraftKey.frameIndex ||
-            input.previous.key.revision !== sourceDraftKey.revision ||
-            input.seed.key.sequenceId !== sourceDraftKey.sequenceId ||
-            input.seed.key.frameIndex !== sourceDraftKey.frameIndex ||
-            input.seed.key.revision !== sourceDraftKey.revision) {
-          return unavailable("Draft reference differs from the previous step");
-        }
+    configHash,
+    async track(input: TrackStepInput, signal: AbortSignal): Promise<Awaited<ReturnType<StepTrackerContract["track"]>>> {
+      const invalid = validateStepInput(input, signal);
+      if (invalid) return {status: "unavailable", reason: invalid};
+      const pair: TrackPairInput = {
+        previous: input.previous,
+        next: input.next,
+        seed: input.reference,
+      };
+      const tracked = await runLK(pair, signal, method, config, ablation, true, true);
+      if (tracked.result.status !== "available") {
+        return {status: "unavailable", reason: tracked.result.reason};
       }
 
-      const tracked = await runLK(input, signal, method, config, ablation, true);
-      if (tracked.result.status === "available") {
-        sourceDraftKey = {...tracked.result.frame.key};
+      const reasons: Record<string, LossReason> = {};
+      for (const diagnostic of tracked.diagnostics) {
+        const key = `${diagnostic.faceId}:${diagnostic.semanticId}`;
+        const reason = stepLossReason(diagnostic.reason);
+        const point = tracked.result.frame.faces.find(face => face.faceId === diagnostic.faceId)
+          ?.points.find(candidate => candidate.semanticId === diagnostic.semanticId);
+        if (reason || point?.state === "lost") reasons[key] = reason ?? "tracker-lost";
       }
-      return tracked.result;
+      const outputError = validateStepOutput(tracked.result.frame, input, algorithm, reasons);
+      if (outputError) return {status: "unavailable", reason: outputError};
+      return {status: "available", frame: tracked.result.frame, reasons};
     },
   };
 }

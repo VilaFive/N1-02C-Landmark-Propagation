@@ -16,7 +16,10 @@ node research/tracking/run-synthetic.mjs
 node research/tracking/run-generalization.mjs
 node research/tracking/run-multiframe.mjs
 node research/tracking/run-bp1-fixture-control.mjs
+node research/tracking/run-steptracker-synthetic-120.mjs [output.json]
 ```
+
+The StepTracker runner generates a 120-frame synthetic sequence and writes predictions with per-frame lineage to the supplied path, or to the operating system temporary directory if omitted. It requires a reviewed synthetic seed, rejects `pending_review`, and does not read DMD images or gold labels.
 
 Browser benchmark: sau `npm run build`, chạy `node research/tracking/serve-browser-benchmark.mjs`, mở URL loopback được in ra và chờ JSON kết quả trên trang; dừng server bằng Ctrl+C. Server chỉ bind `127.0.0.1`, chỉ phục vụ research tracking và compiled qc-core source allowlist; không phải server sản phẩm.
 
