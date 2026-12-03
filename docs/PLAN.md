@@ -14,7 +14,7 @@ Phân công chính thức theo quyết định của Lead ngày 02/12/2026, đi�
 Username, vai trò, task đầu và branch đã được Lead xác nhận. Xác minh tài khoản theo [AGENTS](../AGENTS.md#danh-tính-và-quyền); không yêu cầu chọn lại role hoặc xin MSSV. Task/VF ID tiếp theo cần Lead duyệt trước khi chuyển branch.
 
 ## 2. Batch đầu (giao 02/12) và folder nhận riêng
-| Người | Nhận từ Drive (link chung, Limited access riêng) | Bàn giao đầu tiên |
+| Thành viên | Nhận từ Drive | Bàn giao đầu tiên |
 |---|---|---|
 | Hải | 01_seed | 2 frame đầu S01/S02, 100 điểm, QC độc lập; tiếp tục tích hợp |
 | Dương | 02_gold_m2 | 4 gold (200 điểm), bảng quy tắc hình học, ví dụ đúng/sai tổng hợp |
