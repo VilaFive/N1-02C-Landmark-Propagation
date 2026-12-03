@@ -1,4 +1,4 @@
-# VF-044 / VF-049 / VF-054 — Geometry Validator VF50-BP1 (prototype nghiên cứu)
+# Geometry Validator VF50-BP1 (prototype nghiên cứu)
 
 Nhiệm vụ của thư mục này: kiểm tra hình học các landmark VF50 (M3 trong METHODOLOGY), phát hiện **đảo ID, outlier, biến dạng bất thường và drift**, đồng thời **không báo nhầm** khi nhắm mắt, há miệng, cười hay quay đầu vừa phải. Validator chỉ trả về **ID nghi ngờ, lý do và bằng chứng số**. Nó không sửa tọa độ, không đổi visibility và không thay quyết định của người duyệt.
 
@@ -154,7 +154,7 @@ Mô hình dữ liệu: nhiễu σ = 1 px, d ≈ 130 px, tư thế ngẫu nhiên 
 3. **Kết hợp đạt cả hai mục tiêu.** Similarity robust lo phần "mặt di chuyển". Luật trong khung cục bộ lo phần "ID có còn đúng chỗ theo định nghĩa BP1". Cái giá là 1.8–6% frame hợp lệ bị cảnh báo sai, phần lớn do nhiễu ở vùng mắt nhỏ.
 4. **Giới hạn rõ:**
    - Outlier ≤ 8 px (≈ dung sai BP1 Visible ±5 px cộng nhiễu) chỉ bắt được khoảng 30%. Đây là mức hình học không thể tách khỏi nhiễu.
-   - Yaw 30° vượt mô hình 2D: 100% frame bị cảnh báo. Validator cần trả `unknown` khi có ước lượng tư thế, phần này để VF-049.
+   - Yaw 30° vượt mô hình 2D: 100% frame bị cảnh báo. Validator cần trả `unknown` khi có ước lượng tư thế, phần này để giai đoạn triển khai M3.
 
 Các ngưỡng được đặt trước theo hình học (§4), rồi thay đổi **chỉ dựa trên seed dev 0–199**:
 - thêm sàn nhiễu;
@@ -197,7 +197,7 @@ Các ví dụ này đều có trong `test_vf50_geometry.py` và `run_experiment.
 - **Có rò gold không?** Không. Đầu vào chỉ gồm seed (reference) và đề xuất; d lấy từ seed/candidate. Gold chỉ dùng cho evaluator (TV5).
 - **Sao biết không overfit?** Ngưỡng có căn cứ hình học. Chỉnh sửa chỉ làm trên seed dev; seed kiểm thử chạy một lần. Kết quả âm (outlier nhỏ, yaw 30°) được báo cáo rõ.
 
-## 7. Bước tiếp theo (VF-049, cần Lead duyệt)
+## 7. Bước tiếp theo (cần Lead duyệt)
 1. Chạy lại tỷ lệ cảnh báo sai trên seed/gold thật (mặt nhỏ, d ≈ 100 px) và trên chuỗi M2 đã khóa của TV4 qua evaluator.
 2. Thêm gating theo tư thế (yaw lớn → `unknown`).
 3. Thống nhất giao diện `{id, code, score, evidence}` để TV4 ghép vào M3.
