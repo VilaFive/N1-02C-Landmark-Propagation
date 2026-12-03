@@ -15,6 +15,10 @@ import {propagate} from "../../../../dist/extension/src/integration/lineage.js";
 import {blurTexture, makePair, makeTexture, transformTexture} from "../../../../research/tracking/synthetic-fixtures.mjs";
 import {makeValidationPair} from "../../../../research/tracking/validation-fixtures.mjs";
 import {hashRgba, makeSyntheticHumanSeed, runOpenLoopSequence} from "../../../../research/tracking/multiframe-runner.mjs";
+import {
+  scorePredictions,
+  summarizeMilliseconds,
+} from "../../../../research/tracking/run-steptracker-synthetic-120.mjs";
 
 const config = {windowSize: 21, maxLevel: 2, maxIterations: 30, epsilon: 0.01, minEigenvalue: 1e-5, fbThreshold: 2};
 const signal = () => new AbortController().signal;
@@ -132,6 +136,23 @@ test("M1 uses the pyramid for a larger known translation", async () => {
   assert.ok(run.diagnostics.every(item => item.levelsUsed === 4));
   assert.ok(run.diagnostics.every(item => item.forwardIterationsByLevel.length === 4));
   assert.ok(meanError(run.result.frame, pair.expected) < 0.8, `mean error ${meanError(run.result.frame, pair.expected)}`);
+
+  const previousGray = await rgbaToGray(pair.input.previous.rgba, 512, 384, signal());
+  const nextGray = await rgbaToGray(pair.input.next.rgba, 512, 384, signal());
+  const previousPyramid = await buildPyramid(previousGray, 3, 21, signal());
+  const nextPyramid = await buildPyramid(nextGray, 3, 21, signal());
+  const coarse = await estimateCoarseDisplacement(
+    previousPyramid,
+    nextPyramid,
+    pair.input.seed.faces[0].points[0].position,
+    21,
+    4,
+    0.00001,
+    signal(),
+  );
+  assert.ok(coarse?.ok);
+  assert.equal(coarse.margin, coarse.runnerUpScore - coarse.bestScore);
+  assert.notDeepEqual(coarse.displacement, coarse.runnerUpDisplacement);
 });
 
 test("M2 falls back from an edge-limited coarse level without losing large-motion points", async () => {
@@ -543,6 +564,28 @@ test("multi-frame research preserves reviewed-seed lineage and never revives los
   assert.deepEqual(run.lineage.humanSeed, humanSeed.ref);
   assert.deepEqual(run.reviewedSeed, humanSeed.frame);
   assert.equal(run.predictions.length, 2);
+  assert.equal(run.peakCachedRgbaBytes, framePixels[0].width * framePixels[0].height * 4);
+  const reuseStats = {cacheHits: 0, cacheMisses: 0, contentHashMs: 0};
+  const reusedRun = await runOpenLoopSequence({
+    frameCount: framePixels.length,
+    getFramePixels: async frameIndex => framePixels[frameIndex],
+    humanSeed,
+    reviewStatus: "reviewed",
+    method: "M1",
+    options: {
+      ...config,
+      coarseSearchEnabled: false,
+      pyramidReuseEnabled: true,
+      pyramidReuseStats: reuseStats,
+    },
+    signal: signal(),
+  });
+  assert.deepEqual(reusedRun.predictions.map(prediction => prediction.frame), run.predictions.map(prediction => prediction.frame));
+  assert.deepEqual(humanSeed, seedBefore);
+  assert.equal(reuseStats.cacheHits, 1);
+  assert.equal(reuseStats.cacheMisses, 3);
+  assert.ok(reuseStats.contentHashMs > 0);
+
   for (const [index, prediction] of run.predictions.entries()) {
     assert.deepEqual(prediction.sourceDraftKey, framePixels[index].key);
     assert.deepEqual(prediction.frame.key, framePixels[index + 1].key);
@@ -553,6 +596,102 @@ test("multi-frame research preserves reviewed-seed lineage and never revives los
     assert.ok(prediction.frame.faces[0].points.every(point =>
       point.position === null && point.state === "lost" && point.visibility === "unknown"));
   }
+});
+
+test("pyramid reuse rejects stale bytes and frame identity and keeps cancellation inert", async () => {
+  const sequenceId = "synthetic-pyramid-cache";
+  const fixtures = [0, 1].map(frameIndex => makeValidationPair({
+    name: `pyramid-cache-${frameIndex}`,
+    group: "synthetic-face-proxy",
+    texture: "face-proxy",
+    points: "face-proxy",
+    transform: {dx: frameIndex, dy: 0},
+  }, 73149));
+  const framePixels = fixtures.map((fixture, frameIndex) =>
+    makeResearchPixels(fixture, sequenceId, frameIndex, 5000 + frameIndex, "cache-revision-1"));
+  const seedFrame = structuredClone(fixtures[0].input.seed);
+  seedFrame.key = {...framePixels[0].key};
+  const humanSeed = await makeSyntheticHumanSeed(seedFrame, framePixels[0].sourceFrameIndex);
+  const stats = {cacheHits: 0, cacheMisses: 0, contentHashMs: 0};
+  const schedulerStats = {yieldCount: 0, waitMs: 0};
+  const tracker = await createStepTracker("m1", {
+    ...config,
+    coarseSearchEnabled: false,
+    pyramidReuseEnabled: true,
+    pyramidReuseStats: stats,
+    schedulerStats,
+  });
+  const originalInput = {
+    previous: framePixels[0],
+    next: framePixels[1],
+    reference: humanSeed.frame,
+    humanSeed: humanSeed.ref,
+  };
+  assert.equal((await tracker.track(originalInput, signal())).status, "available");
+  assert.equal(stats.cacheMisses, 2);
+  assert.ok(schedulerStats.yieldCount > 0);
+  assert.ok(schedulerStats.waitMs > 0);
+
+  const sequenceB = "synthetic-pyramid-cache-b";
+  const sequenceSeedFrame = structuredClone(seedFrame);
+  sequenceSeedFrame.key = {...sequenceSeedFrame.key, sequenceId: sequenceB};
+  const sequenceSeed = await makeSyntheticHumanSeed(sequenceSeedFrame, framePixels[0].sourceFrameIndex);
+  const sequenceInput = {
+    previous: {...framePixels[0], key: {...framePixels[0].key, sequenceId: sequenceB}},
+    next: {...framePixels[1], key: {...framePixels[1].key, sequenceId: sequenceB}},
+    reference: sequenceSeed.frame,
+    humanSeed: sequenceSeed.ref,
+  };
+  assert.equal((await tracker.track(sequenceInput, signal())).status, "available");
+  assert.equal(stats.cacheMisses, 4);
+  assert.equal(stats.cacheHits, 0);
+
+  const revisionSeedFrame = structuredClone(sequenceSeedFrame);
+  revisionSeedFrame.key = {...revisionSeedFrame.key, revision: "cache-revision-2"};
+  const revisionSeed = await makeSyntheticHumanSeed(revisionSeedFrame, framePixels[0].sourceFrameIndex);
+  const revisionInput = {
+    previous: {...sequenceInput.previous, key: {...sequenceInput.previous.key, revision: "cache-revision-2"}},
+    next: {...sequenceInput.next, key: {...sequenceInput.next.key, revision: "cache-revision-2"}},
+    reference: revisionSeed.frame,
+    humanSeed: revisionSeed.ref,
+  };
+  assert.equal((await tracker.track(revisionInput, signal())).status, "available");
+  assert.equal(stats.cacheMisses, 6);
+  assert.equal(stats.cacheHits, 0);
+
+  framePixels[1].rgba[0] = (framePixels[1].rgba[0] + 1) % 256;
+  const changedInput = {
+    ...revisionInput,
+    previous: {...revisionInput.previous, rgba: framePixels[0].rgba},
+    next: {...revisionInput.next, rgba: framePixels[1].rgba},
+  };
+  assert.equal((await tracker.track(changedInput, signal())).status, "available");
+  assert.equal(stats.cacheMisses, 7);
+  assert.equal(stats.cacheHits, 1);
+
+  const hitsBeforeInFlightCancel = stats.cacheHits;
+  const missesBeforeInFlightCancel = stats.cacheMisses;
+  const inFlightAbort = new AbortController();
+  const inFlight = tracker.track(originalInput, inFlightAbort.signal);
+  inFlightAbort.abort();
+  assert.equal((await inFlight).status, "unavailable");
+  assert.equal(stats.cacheHits, hitsBeforeInFlightCancel);
+  assert.equal(stats.cacheMisses, missesBeforeInFlightCancel);
+
+  const hashBeforeCancellation = stats.contentHashMs;
+  const cancelled = new AbortController();
+  cancelled.abort();
+  assert.equal((await tracker.track(originalInput, cancelled.signal)).status, "unavailable");
+  assert.equal(stats.cacheMisses, 7);
+  assert.equal(stats.contentHashMs, hashBeforeCancellation);
+
+  const changedConfigTracker = await createStepTracker("m1", {
+    ...config,
+    coarseSearchEnabled: false,
+    windowSize: 23,
+    pyramidReuseEnabled: true,
+  });
+  assert.notEqual(changedConfigTracker.configHash, tracker.configHash);
 });
 
 test("BP1 research first-pair output matches runtime M1/M2 without relabeling drafts", async () => {
@@ -590,6 +729,49 @@ test("BP1 research first-pair output matches runtime M1/M2 without relabeling dr
     assert.deepEqual(runtime.result.frame.faces, research.predictions[0].frame.faces);
     assert.equal(research.predictions[0].lineage.configHash, research.configHash);
   }
+});
+
+test("120-frame scorer keeps lost eligible slots and reports unsupported proposals separately", () => {
+  assert.deepEqual(summarizeMilliseconds([1, 2, 3, 4]), {
+    count: 4,
+    mean_ms: 2.5,
+    median_ms: 2.5,
+    p95_ms: 4,
+    max_ms: 4,
+  });
+
+  const scored = scorePredictions([{
+    frame: {
+      key: {frameIndex: 1},
+      faces: [{points: [
+        {semanticId: 0, position: {x: 13, y: 14}},
+        {semanticId: 1, position: {x: 25, y: 20}},
+        {semanticId: 2, position: {x: 36, y: 30}},
+        {semanticId: 3, position: null},
+      ]}],
+    },
+  }], [null, {
+    expected: [
+      {semanticId: 0, position: {x: 10, y: 10}},
+      {semanticId: 1, position: {x: 20, y: 20}},
+      {semanticId: 2, position: {x: 30, y: 30}},
+      {semanticId: 3, position: {x: 40, y: 40}},
+    ],
+    eligible: [0, 2, 3],
+    unobservable: [1],
+  }]);
+
+  assert.equal(scored.total_slots, 4);
+  assert.equal(scored.eligible, 3);
+  assert.equal(scored.proposed, 3);
+  assert.equal(scored.proposed_eligible, 2);
+  assert.equal(scored.lost_eligible, 1);
+  assert.equal(scored.correct_within_5px_per_eligible.count, 1);
+  assert.equal(scored.wrong_over_5px_on_eligible_proposals, 1);
+  assert.equal(scored.proposed_on_unobservable, 1);
+  assert.equal(scored.coverage, 2 / 3);
+  assert.equal(scored.error_px_on_all_proposed_with_known_truth.p95_px, 6);
+  assert.equal(scored.error_px_on_all_proposed_with_known_truth.max_px, 6);
 });
 
 test("multi-frame research drafts do not relax the reviewed-seed PairwiseTracker contract", async () => {

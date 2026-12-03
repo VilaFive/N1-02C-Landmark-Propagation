@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "fixture_version": "vf50-bp1-synthetic-v2",
+  "protocol": "Paired M2 ablation for zero-mean, unit-variance coarse-patch SSD; dev only.",
+  "selection_policy": "Freeze seeds, cases, LK settings, and selection rule before running. Never alter them using these results. Do not select on the historical regression fixture.",
+  "dev_seeds": [330146, 630146],
+  "reserved_final_evaluation_seeds": [990146, 1260146],
+  "reserved_final_evaluation_policy": "Do not run or inspect until the candidate/config is frozen by the Lead; these seeds are not used in development.",
+  "locked_lk": {
+    "windowSize": 21,
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001,
+    "coarseSearchEnabled": true
+  },
+  "baseline": {
+    "name": "M2-current",
+    "coarsePatchNormalizationEnabled": false
+  },
+  "candidate": {
+    "name": "M2-normalized-coarse-patch",
+    "coarsePatchNormalizationEnabled": true
+  },
+  "gross_error_threshold_px": 5,
+  "selection_criteria": [
+    "Candidate must not reduce count of eligible predictions within 5 px.",
+    "Candidate must not increase eligible predictions with error over 5 px.",
+    "Candidate must not reduce eligible coverage.",
+    "Any strict improvement must occur on at least two distinct dev seeds and must preserve or improve error on the common valid-point set.",
+    "Keep default unchanged unless every criterion is met."
+  ],
+  "cases": [
+    "quality-brightness",
+    "quality-contrast",
+    "quality-exposure",
+    "quality-gaussian-blur",
+    "quality-repeated-texture",
+    "geometry-leaves-frame",
+    "geometry-near-boundary",
+    "proxy-eye-closure",
+    "proxy-mouth-opening"
+  ]
+}

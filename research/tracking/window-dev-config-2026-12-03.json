@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "fixture_version": "vf50-bp1-synthetic-v2",
+  "protocol": "Paired M1 window-size ablation for first-frame gradient-related losses; dev only.",
+  "selection_policy": "Freeze seeds, cases, method, and selection rule before execution. No threshold, pyramid-level, or image fixture changes within a pair.",
+  "dev_seeds": [430146, 730146],
+  "reserved_final_evaluation_seeds": [990147, 1260147],
+  "reserved_final_evaluation_policy": "Do not run or inspect until the selected window setting and protocol are frozen.",
+  "method": "M1",
+  "locked_lk": {
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchEnabled": false
+  },
+  "baseline_window_size": 21,
+  "candidate_window_size": 31,
+  "gross_error_threshold_px": 5,
+  "selection_criteria": [
+    "Candidate must not reduce count of eligible predictions within 5 px or reduce eligible coverage.",
+    "Candidate must not increase eligible predictions with error over 5 px.",
+    "Error on baseline/candidate common valid points must not worsen.",
+    "Any strict accuracy improvement must occur on at least two dev seeds.",
+    "Keep the default at 21 unless every criterion is met; no global gradient threshold relaxation."
+  ],
+  "first_pair_transform": {
+    "dx": 1.2,
+    "dy": 0.65
+  },
+  "cases": [
+    "synthetic-bp1-first-pair",
+    "quality-low-texture",
+    "quality-repeated-texture",
+    "quality-gaussian-blur",
+    "quality-motion-blur",
+    "geometry-near-boundary",
+    "proxy-eye-closure",
+    "proxy-mouth-opening"
+  ]
+}

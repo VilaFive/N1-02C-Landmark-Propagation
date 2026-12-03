@@ -14,6 +14,9 @@ export {
   type PointTrackingDiagnostic,
   type StepTracker,
   type TrackingExperimentOptions,
+  type PyramidReuseStats,
+  type SchedulerStats,
+  type StepTrackerExperimentOptions,
   type TrackingRun,
 } from "./pairwise.js";
 export {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";

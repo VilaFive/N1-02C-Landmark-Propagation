@@ -267,6 +267,72 @@ Chạy trang `browser-benchmark.html` trong browser tích hợp (Electron 43.8.1
 
 M0 median dưới độ phân giải timer (`0 ms`, p95 tối đa `0.1 ms`). Thiết bị báo 16 logical cores/16 GB, viewport `1084×593`; đây là thông tin môi trường trình duyệt báo cáo, không phải benchmark phần cứng độc lập. Một lần đo chạy khi tab bị background ghi M2 `598399.2 ms` và bị loại khỏi thống kê; lần chạy foreground hoàn tất được báo cáo ở bảng. Điều này thể hiện scheduler/browser có thể làm nhiễu latency; với 8 mẫu, p95 nhạy với một outlier. Raw successful run và quan sát bị loại được giữ trong `browser-results-2026-12-02.json`. Server chỉ bind loopback và allowlist file nghiên cứu + compiled qc-core.
 
+Đo lại foreground ngày 2026-12-03 bằng cách reload trang benchmark sau `npm test` (build TypeScript cùng worktree), vẫn cùng seed/config, 2 warm-up + 8 phép đo xen kẽ. Raw JSON và SHA-256 các input được lưu trong [browser-results-2026-12-03.json](./browser-results-2026-12-03.json); đây là lần đo browser mới nhất, không gộp với bảng lịch sử ngày 2026-12-02 ở trên.
+
+| Case | M1 median / p95 (ms) | M2 median / p95 (ms) |
+|---|---:|---:|
+| 512×384 translation | 239,45 / 261,70 | 296,50 / 321,00 |
+| 512×384 partial occlusion | 336,20 / 340,80 | 398,85 / 412,50 |
+| 1280×720 | 1.555,60 / 1.846,70 | 1.718,85 / 2.230,80 |
+
+Ở 1280×720, median khoảng 1,56 s (M1) và 1,72 s (M2), không phải realtime. Với 8 mẫu, p95 nearest-rank bằng maximum. M0 nằm dưới độ phân giải timer. Đây vẫn là browser-local tracking trên synthetic RGBA; không đo decode, render, CVAT hay dữ liệu DMD, và không đo StepTracker pyramid-reuse cache.
+
+### Checkpoint synthetic 2026-12-03 — đo lại, ablation và cache pyramid
+
+Runner 120 frame khóa seed `46046`, 256×192, stride 1, 119 transition, 50 ID/transition, cửa sổ 15, max pyramid level 2, 30 iteration, FB 2 px và `coarseSearchEnabled=false`. M0/M1/M2 nhận cùng RGBA ở từng frame; SHA-256 pixel được so giữa method. Ground truth chỉ được scorer synthetic đọc sau tracking. Tổng số slot và eligible đều là 5.950; không có proposal trên điểm unobservable. Đối chứng lịch sử được tái lập đúng:
+
+| Method | Đúng ≤5 px / eligible | Proposed / lost | Sai >5 px | P95 / max error trên proposal (px) | Median / p95 mỗi bước (ms) |
+|---|---:|---:|---:|---:|---:|
+| M0 | 1.100/5.950 (18,49%) | 5.950 / 0 | 4.850 | 25,491 / 26,609 | 0,05 / 0,12 |
+| M1 | 3.576/5.950 (60,10%) | 3.576 / 2.374 | 0 | 0,221 / 0,421 | 17,97 / 20,46 |
+| M2 | 3.573/5.950 (60,05%) | 3.573 / 2.377 | 0 | 0,220 / 0,367 | 26,93 / 40,47 |
+| M1, pyramid reuse opt-in | 3.576/5.950 (60,10%) | 3.576 / 2.374 | 0 | 0,221 / 0,421 | 12,57 / 15,40 |
+| M2, pyramid reuse opt-in | 3.573/5.950 (60,05%) | 3.573 / 2.377 | 0 | 0,220 / 0,367 | 23,39 / 33,83 |
+
+Coverage theo frame được lưu nguyên trong JSON: M0 100%; M1/M2 từ 58% đến 64%. Các biến thể cache cho prediction/state/error giống hệt method gốc. Trong 119 bước, mỗi method cache có 118 hit, 120 miss và tốn khoảng 94–103 ms tổng SHA-256. Một lần chạy tuần tự chỉ giữ tối đa một frame RGBA trong reader cache (196.608 byte), nhưng `process.memoryUsage().arrayBuffers` peak lấy mẫu biến động mạnh giữa method/run; không có bằng chứng đủ để tuyên bố giảm working set hoặc RSS. 120-frame latency chỉ là một lần chạy, không phải ước lượng thống kê độc lập.
+
+Paired high-resolution profile dùng cùng máy/build và fixture 1280×720, ba frame, hai warm-up + sáu lượt đo xen kẽ cache-off/cache-on, seed theo `validation-config.json`. Kết quả chuỗi StepTracker:
+
+| Method | Sequence median / p95 off → on (ms) | Một bước median / p95 off → on (ms) | Hash median mỗi sequence | Cache hit / miss |
+|---|---:|---:|---:|---:|
+| M1 | 893,93 / 941,30 → 743,10 / 758,66 | 445,16 / 469,99 → 360,95 / 483,80 | 11,33 ms | 1 / 3 |
+| M2 | 975,47 / 1.021,87 → 856,62 / 963,45 | 482,70 / 542,98 → 427,17 / 641,25 | 11,36 ms | 1 / 3 |
+
+Median sequence giảm trong lần paired này, nhưng p95 của một bước tăng (đặc biệt M2); 120-frame M1 và ArrayBuffers cũng biến động. Vì vậy reuse chỉ là opt-in của `StepTracker`, mặc định tắt và không áp dụng cho `PairwiseTracker`. Cache thuộc một tracker/config bất biến; hit yêu cầu khớp sequence/frame/revision/kích thước và SHA-256 nội dung RGBA. Config hash phân biệt bật/tắt reuse. Test bao phủ thay sequence/revision, sửa bytes trên cùng buffer, hủy trước/trong lúc hash và equality đầu ra.
+
+Đo thành phần Node riêng cho PairwiseTracker 1280×720 (hai ảnh input, sáu lượt, median/p95):
+
+| Stage | M1 (ms) | M2 (ms) |
+|---|---:|---:|
+| RGBA → grayscale | 174,9 / 197,4 | 169,6 / 191,9 |
+| Gaussian pyramid | 190,5 / 206,4 | 190,3 / 204,2 |
+| Coarse search | 28,0 / 29,0 | 28,7 / 29,2 |
+| LK forward | 29,2 / 29,8 | 29,8 / 30,7 |
+| LK backward | — | 25,7 / 26,8 |
+| Forward/backward compare | — | 0,028 / 0,035 |
+| Toàn bước đo trực tiếp | 468,6 / 506,5 | 491,2 / 528,5 |
+
+Trong hai bước StepTracker, scheduler median là 12 yield / 70,38 ms wait (M1 cache-off) và 12 / 69,18 ms (cache-on); M2 là 18 / 106,96 ms và 19 / 115,02 ms. Hủy M2 sau khi bắt đầu cho median/p95 abort-to-unavailable 4,16/6,40 ms ở PairwiseTracker và 1,56/4,20 ms ở StepTracker cache-on, mỗi phép đo 5 mẫu; không xem hai đường chạy là so sánh trực tiếp. ArrayBuffers profile không ép GC và không phải retained working set. Kết quả browser ở bảng phía trên là benchmark PairwiseTracker riêng; không đo StepTracker cache. Không gộp latency Node và browser.
+
+#### Chẩn đoán chất lượng và quyết định ablation
+
+- **M2 leaves-frame, seed `146117`, ID45:** fixture chuẩn, eligible 38. M2 hiện tại đề xuất 1 điểm, đúng 0, sai >5 px 1; ID45 ở `(273,086; 294,714)` so với truth `(492,571; 237,333)`, error `226,862 px`, FB `1,650 px`. Coarse match ở level 3: best displacement `(-4,4)`, score `0,007123`; runner-up `(-3,2)`, score `0,007773`, margin `0,000651`. Tắt duy nhất backward initialization làm ID45 `lost/not-converged`, đồng thời tổng proposal giảm 1→0; số điểm đúng vẫn 0/38 ở cả hai cấu hình. Biến thể này loại một false match nhưng không tăng đúng/eligible và giảm coverage, nên giữ default.
+- **Patch chuẩn hóa sáng/tương phản:** config dev khóa trước, 9 ca × 2 seed `330146/630146` (18 cặp); seed held-out `990146/1260146` không chạy. Baseline và candidate cùng 300/778 đúng, 310 proposal, 468 lost, 10 gross errors; sai số common points không đổi. Median runtime một cặp `295,8→302,3 ms` (+2,2% trong lần chạy này), không có cải thiện chất lượng; không promote.
+- **Cửa sổ LK 21→31:** dev khóa trước, 8 ca × 2 seed `430146/730146`; held-out `990147/1260147` không chạy. Tổng đúng giảm `362/602→224/602`, lost tăng `240→378`, gross errors giữ 0. Ở first pair, mỗi seed giảm `27/50→18/50`; 16 điểm chung có mean error tăng `0,0330→0,0512 px` và `0,0335→0,0511 px`. Blur Gaussian/motion blur tăng mất 20 điểm trên mỗi ca (50 proposal → 30) dù sai số common giảm; eye closure giảm `27→16` và mean common error tăng khoảng `0,0835→0,1518 px`; mouth opening giảm `27→18` và tăng khoảng `0,0319→0,0387 px`. Repeated texture mất cả 50 điểm ở cả hai cửa sổ; low-texture case có 0 eligible điểm quan sát được. Không nới ngưỡng gradient.
+
+First-pair semantic IDs và lý do mất đầu tiên, cùng kết quả trên cả hai seed:
+
+| Cửa sổ | Vùng / semantic ID mất | Lý do đầu tiên |
+|---|---|---|
+| 21 | Lông mày trái `0,1,3`; lông mày phải `6,8,9`; mũi `11,12`; mắt trái `14,15,21`; mắt phải `25,26,27`; môi ngoài `30,31,32,34,35,36,37,41` | `low-texture-or-singular-gradient` (22 điểm; level 0/1) |
+| 21 | Môi ngoài `39` | `source-window-out-of-bounds` (level 3) |
+| 31 | Lông mày `0,1,3,6,8,9`; mũi `11,12`; mắt `14,21,26,27` | `low-texture-or-singular-gradient` (12 điểm; level 0/1) |
+| 31 | Mũi `13`; môi ngoài `30,31,32,34,35,36,37,38,39,40,41`; môi trong `42–49` | `source-window-out-of-bounds` (20 điểm; level 3) |
+
+Điểm `low-texture-or-singular-gradient` bị loại trước LK convergence và FB; cửa sổ 31 làm patch chạm biên ở level thô và tăng loss, không khắc phục được gradient phẳng. Kết quả ủng hộ giữ cửa sổ 21 và ngưỡng texture hiện hành; không kết luận có thể khôi phục điểm thật từ synthetic proxy.
+
+Raw reports và config đã khóa (chỉ synthetic): [120-frame output](./steptracker-120-pyramid-reuse-with-scheduler-2026-12-03.json), [Node profile](./node-profile-cache-with-scheduler-2026-12-03.json), [leaves-frame diagnostic](./leaves-frame-diagnostic-current-2026-12-03.json), [normalized-patch ablation](./normalized-patch-dev-current-2026-12-03.json), [window ablation](./window-dev-current-2026-12-03.json). Các report kèm source/config hashes; script từ chối ghi đè file output đã tồn tại.
+
 ### Repro, artifacts và giới hạn
 
 Raw output lịch sử: `baseline-2026-12-02.json`, `generalization-results-2026-12-02.json`, `multiframe-results-2026-12-02.json`, và `browser-results-2026-12-02.json`. Các file này không bị ghi lại; config hash và seeds của snapshot vẫn gắn với giao thức lúc đo. Các lần chạy mới ghi version/hash trong stdout. Chỉ dữ liệu synthetic được lưu.

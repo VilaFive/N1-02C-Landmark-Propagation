@@ -1,0 +1,134 @@
+{
+  "evidence": "synthetic-only; browser-local tracker timing, not DMD/CVAT end-to-end",
+  "source_head": "716c2cab7b74ddfdd83e031bbc51c61b44eeb41a",
+  "browser": {
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.148.0 Chrome/150.0.7871.250 Electron/43.8.10 Safari/537.36",
+    "hardware_concurrency": 16,
+    "device_memory_gb": 16,
+    "viewport": "1099x593"
+  },
+  "node_equivalent_config": {
+    "windowSize": 21,
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001
+  },
+  "scheduler_budget_ms": 8,
+  "random_seed": 73149,
+  "hashes_sha256": {
+    "research/tracking/browser-benchmark.html": "69b7a60bfd3b145b675d01e69c7ce55a5dd45c7608719502f62656792cd3fb86",
+    "research/tracking/validation-config.json": "19948738dbf6cc181ee41a469e063601f0459c1d1186d1a9bb53bff6fc190184",
+    "research/tracking/validation-fixtures.mjs": "9b73f54060f0f44b99796b0dc40e6cfce2367e17a3690d583987be6f7addd200",
+    "packages/qc-core/src/tracking/image.ts": "baa9450282d29adee25d5fced83d5df4600ad73029c2cc457561cb58719bf8b1",
+    "packages/qc-core/src/tracking/pairwise.ts": "cb288f9ecf70fe00e9edfee687a89cee43b068e9fd556a04c97a69defc76efd9",
+    "packages/qc-core/src/tracking/index.ts": "ce411af8d2954a07eca6ef396531cb6326639185667d77be3da041beeae22766"
+  },
+  "results": [
+    {
+      "scenario": "motion-translation-diagonal",
+      "size": "512x384",
+      "eligible_points": 50,
+      "warmup_runs_per_method": 2,
+      "measured_runs_per_method": 8,
+      "rgba_input_bytes": 1572864,
+      "methods": [
+        {
+          "name": "M0-copy",
+          "samples": 8,
+          "median_ms": 0,
+          "p95_ms": 0.30000000074505806,
+          "minimum_ms": 0,
+          "maximum_ms": 0.30000000074505806
+        },
+        {
+          "name": "M1-current",
+          "samples": 8,
+          "median_ms": 239.44999999925494,
+          "p95_ms": 261.69999999925494,
+          "minimum_ms": 232,
+          "maximum_ms": 261.69999999925494
+        },
+        {
+          "name": "M2-current",
+          "samples": 8,
+          "median_ms": 296.5,
+          "p95_ms": 321,
+          "minimum_ms": 284.90000000037253,
+          "maximum_ms": 321
+        }
+      ]
+    },
+    {
+      "scenario": "quality-partial-occlusion",
+      "size": "512x384",
+      "eligible_points": 44,
+      "warmup_runs_per_method": 2,
+      "measured_runs_per_method": 8,
+      "rgba_input_bytes": 1572864,
+      "methods": [
+        {
+          "name": "M0-copy",
+          "samples": 8,
+          "median_ms": 0.049999999813735485,
+          "p95_ms": 0.2000000011175871,
+          "minimum_ms": 0,
+          "maximum_ms": 0.2000000011175871
+        },
+        {
+          "name": "M1-current",
+          "samples": 8,
+          "median_ms": 336.19999999925494,
+          "p95_ms": 340.80000000074506,
+          "minimum_ms": 326.40000000037253,
+          "maximum_ms": 340.80000000074506
+        },
+        {
+          "name": "M2-current",
+          "samples": 8,
+          "median_ms": 398.84999999962747,
+          "p95_ms": 412.5,
+          "minimum_ms": 386.7000000011176,
+          "maximum_ms": 412.5
+        }
+      ]
+    },
+    {
+      "scenario": "geometry-1280x720",
+      "size": "1280x720",
+      "eligible_points": 50,
+      "warmup_runs_per_method": 2,
+      "measured_runs_per_method": 8,
+      "rgba_input_bytes": 7372800,
+      "methods": [
+        {
+          "name": "M0-copy",
+          "samples": 8,
+          "median_ms": 0,
+          "p95_ms": 0.10000000149011612,
+          "minimum_ms": 0,
+          "maximum_ms": 0.10000000149011612
+        },
+        {
+          "name": "M1-current",
+          "samples": 8,
+          "median_ms": 1555.5999999996275,
+          "p95_ms": 1846.699999999255,
+          "minimum_ms": 803.7999999988824,
+          "maximum_ms": 1846.699999999255
+        },
+        {
+          "name": "M2-current",
+          "samples": 8,
+          "median_ms": 1718.8500000005588,
+          "p95_ms": 2230.800000000745,
+          "minimum_ms": 941.3000000007451,
+          "maximum_ms": 2230.800000000745
+        }
+      ]
+    }
+  ]
+}

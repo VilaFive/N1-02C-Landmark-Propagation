@@ -148,6 +148,8 @@ export async function runOpenLoopSequence({
   const seenImageIds = new Set();
   const imageIds = new Map();
   const frameCache = new Map();
+  let peakCachedRgbaBytes = 0;
+  let sampledPeakArrayBuffers = process.memoryUsage().arrayBuffers;
   const runtimeByFrame = new Map();
   const seedFrame = humanSeed.frame;
   const getCheckedFrame = async (cvatFrame, readSignal) => {
@@ -158,6 +160,7 @@ export async function runOpenLoopSequence({
     const mapping = expectedFrames[index];
     if (!mapping) throw new RangeError(`Frame is outside the declared sequence: ${cvatFrame}`);
     const frame = await getFramePixels(cvatFrame);
+    sampledPeakArrayBuffers = Math.max(sampledPeakArrayBuffers, process.memoryUsage().arrayBuffers);
     if (!validPixels(frame)) {
       throw new TypeError(`Invalid RGBA pixels or SHA-256 metadata at CVAT frame ${cvatFrame}`);
     }
@@ -187,6 +190,13 @@ export async function runOpenLoopSequence({
       pixels: frame,
     };
     frameCache.set(cvatFrame, checked);
+    while (frameCache.size > 1) {
+      frameCache.delete(frameCache.keys().next().value);
+    }
+    peakCachedRgbaBytes = Math.max(
+      peakCachedRgbaBytes,
+      [...frameCache.values()].reduce((total, item) => total + item.pixels.rgba.byteLength, 0),
+    );
     return checked;
   };
 
@@ -208,6 +218,7 @@ export async function runOpenLoopSequence({
         return await tracker.track(input, trackerSignal);
       } finally {
         runtimeByFrame.set(input.next.key.frameIndex, performance.now() - started);
+        sampledPeakArrayBuffers = Math.max(sampledPeakArrayBuffers, process.memoryUsage().arrayBuffers);
       }
     },
   };
@@ -255,6 +266,8 @@ export async function runOpenLoopSequence({
     configHash: tracker.configHash,
     lineage: {humanSeed: structuredClone(humanSeed.ref)},
     reviewedSeed: structuredClone(seedFrame),
+    peakCachedRgbaBytes,
+    sampledPeakArrayBuffers,
     predictions,
   };
 }

@@ -4,7 +4,14 @@ import type {Face, Landmark, LandmarkFrame, PropagationResult, XY} from "../cont
 import type {PairwiseTracker, TrackPairInput} from "../contracts/tracking.js";
 import {createLKConfig, type LKConfig, type LKConfigOptions, type TrackingMethod} from "./config.js";
 import {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";
-import {CooperativeScheduler, buildPyramid, estimateCoarseDisplacement, rgbaToGray, trackPointLK} from "./image.js";
+import {
+  CooperativeScheduler,
+  buildPyramid,
+  estimateCoarseDisplacement,
+  rgbaToGray,
+  trackPointLK,
+  type GrayImage,
+} from "./image.js";
 import {validateStepInput, validateStepOutput, validateStepPair, validateTrackPair} from "./validation.js";
 
 export type {StepTracker} from "../contracts/lineage.js";
@@ -33,12 +40,42 @@ export type TrackingExperimentOptions = LKConfigOptions & Readonly<{
   pyramidFallbackEnabled?: boolean;
   ambiguityRejectionEnabled?: boolean;
   backwardInitializationEnabled?: boolean;
+  coarsePatchNormalizationEnabled?: boolean;
 }>;
+
+export type StepTrackerExperimentOptions = TrackingExperimentOptions & Readonly<{
+  pyramidReuseEnabled?: boolean;
+  pyramidReuseStats?: PyramidReuseStats;
+  schedulerStats?: SchedulerStats;
+}>;
+
+export type PyramidReuseStats = {
+  cacheHits: number;
+  cacheMisses: number;
+  contentHashMs: number;
+};
+
+export type SchedulerStats = {
+  yieldCount: number;
+  waitMs: number;
+};
 
 type AblationOptions = Readonly<{
   pyramidFallbackEnabled: boolean;
   ambiguityRejectionEnabled: boolean;
   backwardInitializationEnabled: boolean;
+  coarsePatchNormalizationEnabled: boolean;
+}>;
+
+type CachedFramePyramid = Readonly<{
+  sequenceId: string;
+  frameIndex: number;
+  revision: string;
+  width: number;
+  height: number;
+  rgbaHash: string;
+  gray: GrayImage;
+  pyramid: readonly GrayImage[];
 }>;
 
 function unavailable(reason: string): PropagationResult {
@@ -77,6 +114,56 @@ function frameFromSeed(seed: LandmarkFrame, target: TrackPairInput["next"], algo
   };
 }
 
+async function hashRgba(pixels: Uint8ClampedArray): Promise<string> {
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi?.subtle) throw new Error("Web Crypto is required to validate cached RGBA pixels");
+  const digest = new Uint8Array(await cryptoApi.subtle.digest("SHA-256", pixels));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function prepareFramePyramid(
+  frame: TrackPairInput["previous"],
+  config: LKConfig,
+  signal: AbortSignal,
+  cache: WeakMap<Uint8ClampedArray, CachedFramePyramid>,
+  stats?: PyramidReuseStats,
+): Promise<CachedFramePyramid | null> {
+  const hashStartedAt = performance.now();
+  const rgbaHash = await hashRgba(frame.rgba);
+  if (stats) stats.contentHashMs += performance.now() - hashStartedAt;
+  if (signal.aborted) return null;
+
+  const cached = cache.get(frame.rgba);
+  if (cached &&
+      cached.sequenceId === frame.key.sequenceId &&
+      cached.frameIndex === frame.key.frameIndex &&
+      cached.revision === frame.key.revision &&
+      cached.width === frame.width &&
+      cached.height === frame.height &&
+      cached.rgbaHash === rgbaHash) {
+    if (stats) stats.cacheHits++;
+    return cached;
+  }
+  if (stats) stats.cacheMisses++;
+
+  const gray = await rgbaToGray(frame.rgba, frame.width, frame.height, signal);
+  if (!gray || signal.aborted) return null;
+  const pyramid = await buildPyramid(gray, config.maxLevel, config.windowSize, signal);
+  if (!pyramid || signal.aborted) return null;
+  const prepared = {
+    sequenceId: frame.key.sequenceId,
+    frameIndex: frame.key.frameIndex,
+    revision: frame.key.revision,
+    width: frame.width,
+    height: frame.height,
+    rgbaHash,
+    gray,
+    pyramid,
+  };
+  cache.set(frame.rgba, prepared);
+  return prepared;
+}
+
 export function createCopyTracker(): PairwiseTracker {
   return {
     algorithm: "copy-baseline-v1",
@@ -106,6 +193,9 @@ async function runLK(
   ablation: AblationOptions,
   allowDraftReference = false,
   preserveOutOfBoundsProposal = false,
+  pyramidCache?: WeakMap<Uint8ClampedArray, CachedFramePyramid>,
+  pyramidReuseStats?: PyramidReuseStats,
+  schedulerStats?: SchedulerStats,
 ): Promise<TrackingRun> {
   if (!input) return {result: unavailable("Invalid tracking input"), diagnostics: []};
   if (!signal || typeof signal.aborted !== "boolean") {
@@ -116,19 +206,35 @@ async function runLK(
   if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
 
   const {previous, next, seed} = input;
-  const previousGray = await rgbaToGray(previous.rgba, previous.width, previous.height, signal);
-  if (!previousGray || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
-  const nextGray = await rgbaToGray(next.rgba, next.width, next.height, signal);
-  if (!nextGray || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
-  const previousPyramid = await buildPyramid(previousGray, config.maxLevel, config.windowSize, signal);
-  if (!previousPyramid || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
-  const nextPyramid = await buildPyramid(nextGray, config.maxLevel, config.windowSize, signal);
-  if (!nextPyramid || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
+  let previousPyramid: readonly GrayImage[] | null;
+  let nextPyramid: readonly GrayImage[] | null;
+  if (pyramidCache) {
+    const previousPrepared = await prepareFramePyramid(previous, config, signal, pyramidCache, pyramidReuseStats);
+    if (!previousPrepared || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
+    const nextPrepared = await prepareFramePyramid(next, config, signal, pyramidCache, pyramidReuseStats);
+    if (!nextPrepared || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
+    previousPyramid = previousPrepared.pyramid;
+    nextPyramid = nextPrepared.pyramid;
+  } else {
+    const previousGray = await rgbaToGray(previous.rgba, previous.width, previous.height, signal);
+    if (!previousGray || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
+    const nextGray = await rgbaToGray(next.rgba, next.width, next.height, signal);
+    if (!nextGray || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
+    previousPyramid = await buildPyramid(previousGray, config.maxLevel, config.windowSize, signal);
+    if (!previousPyramid || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
+    nextPyramid = await buildPyramid(nextGray, config.maxLevel, config.windowSize, signal);
+    if (!nextPyramid || signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
+  }
 
   const diagnostics: PointTrackingDiagnostic[] = [];
   const faces: Face[] = [];
   let processedPoints = 0;
-  const scheduler = new CooperativeScheduler();
+  const scheduler = schedulerStats
+    ? new CooperativeScheduler(undefined, waitMs => {
+      schedulerStats.yieldCount++;
+      schedulerStats.waitMs += waitMs;
+    })
+    : new CooperativeScheduler();
   for (const face of seed.faces) {
     const points: Landmark[] = [];
     for (const point of face.points) {
@@ -169,6 +275,7 @@ async function runLK(
           config.coarseSearchMinMargin,
           signal,
           ablation.pyramidFallbackEnabled,
+          ablation.coarsePatchNormalizationEnabled,
         )
         : null;
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
@@ -312,6 +419,7 @@ export async function trackPairWithDiagnostics(
     pyramidFallbackEnabled,
     ambiguityRejectionEnabled,
     backwardInitializationEnabled,
+    coarsePatchNormalizationEnabled,
     ...configOptions
   } = options;
   const config = createLKConfig(configOptions);
@@ -319,6 +427,7 @@ export async function trackPairWithDiagnostics(
     pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
     ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
     backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
+    coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
   });
 }
 
@@ -340,7 +449,7 @@ function stepLossReason(reason: string | null): LossReason | null {
 
 export async function createStepTracker(
   method: TrackingMethod,
-  options: TrackingExperimentOptions = {},
+  options: StepTrackerExperimentOptions = {},
 ): Promise<StepTrackerContract> {
   if (method !== "m1" && method !== "m2") {
     throw new RangeError("StepTracker supports only M1 or M2");
@@ -349,19 +458,38 @@ export async function createStepTracker(
     pyramidFallbackEnabled,
     ambiguityRejectionEnabled,
     backwardInitializationEnabled,
+    coarsePatchNormalizationEnabled,
+    pyramidReuseEnabled,
+    pyramidReuseStats,
+    schedulerStats,
     ...configOptions
   } = options;
+  if (pyramidReuseStats &&
+      (!Number.isSafeInteger(pyramidReuseStats.cacheHits) || pyramidReuseStats.cacheHits < 0 ||
+       !Number.isSafeInteger(pyramidReuseStats.cacheMisses) || pyramidReuseStats.cacheMisses < 0 ||
+       !Number.isFinite(pyramidReuseStats.contentHashMs) || pyramidReuseStats.contentHashMs < 0)) {
+    throw new RangeError("Pyramid reuse stats must start at finite non-negative values");
+  }
+  if (schedulerStats &&
+      (!Number.isSafeInteger(schedulerStats.yieldCount) || schedulerStats.yieldCount < 0 ||
+       !Number.isFinite(schedulerStats.waitMs) || schedulerStats.waitMs < 0)) {
+    throw new RangeError("Scheduler stats must start at finite non-negative values");
+  }
   const config = createLKConfig(configOptions);
   const ablation = {
     pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
     ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
     backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
+    coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
   };
   const suffix = config.coarseSearchEnabled ? "v2" : "v1";
   const algorithm = method === "m1"
     ? `lucas-kanade-pyramidal-${suffix}`
     : `lucas-kanade-pyramidal-fb-${suffix}`;
-  const configHash = await hashConfig({algorithm, method, config, ablation});
+  const configHash = await hashConfig({algorithm, method, config, ablation, pyramidReuseEnabled: Boolean(pyramidReuseEnabled)});
+  const pyramidCache = pyramidReuseEnabled
+    ? new WeakMap<Uint8ClampedArray, CachedFramePyramid>()
+    : undefined;
 
   return {
     algorithm,
@@ -374,7 +502,18 @@ export async function createStepTracker(
         next: input.next,
         seed: input.reference,
       };
-      const tracked = await runLK(pair, signal, method, config, ablation, true, true);
+      const tracked = await runLK(
+        pair,
+        signal,
+        method,
+        config,
+        ablation,
+        true,
+        true,
+        pyramidCache,
+        pyramidReuseStats,
+        schedulerStats,
+      );
       if (tracked.result.status !== "available") {
         return {status: "unavailable", reason: tracked.result.reason};
       }
@@ -403,6 +542,7 @@ export function createLucasKanadeTracker(options: LKConfigOptions = {}): Pairwis
         pyramidFallbackEnabled: config.coarseSearchEnabled,
         ambiguityRejectionEnabled: false,
         backwardInitializationEnabled: config.coarseSearchEnabled,
+        coarsePatchNormalizationEnabled: false,
       })).result;
     },
   };
@@ -417,6 +557,7 @@ export function createForwardBackwardTracker(options: LKConfigOptions = {}): Pai
         pyramidFallbackEnabled: config.coarseSearchEnabled,
         ambiguityRejectionEnabled: true,
         backwardInitializationEnabled: config.coarseSearchEnabled,
+        coarsePatchNormalizationEnabled: false,
       })).result;
     },
   };

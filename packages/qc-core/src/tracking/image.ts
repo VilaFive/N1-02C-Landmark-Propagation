@@ -18,8 +18,17 @@ export type FlowResult =
     }>;
 
 export type Gradient = Readonly<{x: number; y: number}>;
+export type SchedulerYieldObserver = (waitMs: number) => void;
 export type CoarseMatch =
-  | Readonly<{ok: true; displacement: Point; margin: number; level: number}>
+  | Readonly<{
+      ok: true;
+      displacement: Point;
+      runnerUpDisplacement: Point;
+      bestScore: number;
+      runnerUpScore: number;
+      margin: number;
+      level: number;
+    }>
   | Readonly<{
       ok: false;
       reason: "coarse-window-out-of-bounds" | "ambiguous-coarse-match";
@@ -32,13 +41,15 @@ export const DEFAULT_SCHEDULER_BUDGET_MS = 8;
 export class CooperativeScheduler {
   private readonly budgetMs: number;
   private startedAt: number;
+  private readonly onYield: SchedulerYieldObserver | undefined;
 
-  constructor(budgetMs = DEFAULT_SCHEDULER_BUDGET_MS) {
+  constructor(budgetMs = DEFAULT_SCHEDULER_BUDGET_MS, onYield?: SchedulerYieldObserver) {
     if (!Number.isFinite(budgetMs) || budgetMs <= 0) {
       throw new RangeError("scheduler budget must be a finite positive number");
     }
     this.budgetMs = budgetMs;
     this.startedAt = performance.now();
+    this.onYield = onYield;
   }
 
   shouldYield(): boolean {
@@ -48,7 +59,9 @@ export class CooperativeScheduler {
   async checkpoint(signal: AbortSignal): Promise<boolean> {
     if (signal.aborted) return false;
     if (performance.now() - this.startedAt < this.budgetMs) return true;
+    const yieldStartedAt = performance.now();
     await new Promise<void>(resolve => setTimeout(resolve, 0));
+    this.onYield?.(performance.now() - yieldStartedAt);
     this.startedAt = performance.now();
     return !signal.aborted;
   }
@@ -59,9 +72,10 @@ export async function rgbaToGray(
   width: number,
   height: number,
   signal: AbortSignal,
+  onSchedulerYield?: SchedulerYieldObserver,
 ): Promise<GrayImage | null> {
   const data = new Float32Array(width * height);
-  const scheduler = new CooperativeScheduler();
+  const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
   for (let i = 0; i < data.length; i++) {
     if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
     const offset = i * 4;
@@ -77,10 +91,14 @@ function reflected(index: number, size: number): number {
   return index;
 }
 
-async function downsampleGaussian(image: GrayImage, signal: AbortSignal): Promise<GrayImage | null> {
+async function downsampleGaussian(
+  image: GrayImage,
+  signal: AbortSignal,
+  onSchedulerYield?: SchedulerYieldObserver,
+): Promise<GrayImage | null> {
   const width = Math.floor(image.width / 2);
   const height = Math.floor(image.height / 2);
-  const scheduler = new CooperativeScheduler();
+  const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
   const horizontal = new Float32Array(width * image.height);
   for (let y = 0; y < image.height; y++) {
     const row = y * image.width;
@@ -118,6 +136,7 @@ export async function buildPyramid(
   maxLevel: number,
   windowSize: number,
   signal: AbortSignal,
+  onSchedulerYield?: SchedulerYieldObserver,
 ): Promise<readonly GrayImage[] | null> {
   const pyramid = [image];
   for (let level = 0; level < maxLevel; level++) {
@@ -125,7 +144,7 @@ export async function buildPyramid(
     const nextWidth = Math.floor(previous.width / 2);
     const nextHeight = Math.floor(previous.height / 2);
     if (nextWidth < windowSize + 2 || nextHeight < windowSize + 2) break;
-    const next = await downsampleGaussian(previous, signal);
+    const next = await downsampleGaussian(previous, signal, onSchedulerYield);
     if (!next) return null;
     pyramid.push(next);
   }
@@ -178,10 +197,12 @@ export async function estimateCoarseDisplacement(
   minMargin: number,
   signal: AbortSignal,
   allowLevelFallback = true,
+  normalizePatch = false,
+  onSchedulerYield?: SchedulerYieldObserver,
 ): Promise<CoarseMatch | null> {
   const radius = Math.floor(windowSize / 2);
   const levels = Math.min(sourcePyramid.length, targetPyramid.length);
-  const scheduler = new CooperativeScheduler();
+  const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
   let ambiguousLevel: number | null = null;
   for (let level = levels - 1; level >= (allowLevelFallback ? 0 : levels - 1); level--) {
     if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
@@ -204,6 +225,16 @@ export async function estimateCoarseDisplacement(
         sourceValues[patchIndex++] = sampleBilinearUnchecked(source, centerX + ox, centerY + oy);
       }
     }
+    let sourceMean = 0;
+    let sourceVariance = 0;
+    if (normalizePatch) {
+      sourceMean = sourceValues.reduce((sum, value) => sum + value, 0) / area;
+      sourceVariance = sourceValues.reduce((sum, value) => sum + (value - sourceMean) ** 2, 0) / area;
+      if (!Number.isFinite(sourceVariance) || sourceVariance <= Number.EPSILON) {
+        ambiguousLevel = level;
+        continue;
+      }
+    }
 
     const side = scaledSearchRadius * 2 + 1;
     const scores = new Float64Array(side * side);
@@ -214,12 +245,40 @@ export async function estimateCoarseDisplacement(
         if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
         if (patchFits(target, centerX + dx, centerY + dy, radius, false)) {
           let score = 0;
+          let targetMean = 0;
+          let targetSquareSum = 0;
           patchIndex = 0;
           for (let oy = -radius; oy <= radius; oy++) {
             for (let ox = -radius; ox <= radius; ox++) {
               const value = sampleBilinearUnchecked(target, centerX + dx + ox, centerY + dy + oy);
-              const difference = sourceValues[patchIndex++] - value;
-              score += difference * difference;
+              if (normalizePatch) {
+                targetMean += value;
+                targetSquareSum += value * value;
+              } else {
+                const difference = sourceValues[patchIndex] - value;
+                score += difference * difference;
+              }
+              patchIndex++;
+            }
+          }
+          if (normalizePatch) {
+            targetMean /= area;
+            const targetVariance = Math.max(0, targetSquareSum / area - targetMean * targetMean);
+            if (targetVariance > Number.EPSILON) {
+              const sourceScale = Math.sqrt(sourceVariance);
+              const targetScale = Math.sqrt(targetVariance);
+              patchIndex = 0;
+              for (let oy = -radius; oy <= radius; oy++) {
+                for (let ox = -radius; ox <= radius; ox++) {
+                  const value = sampleBilinearUnchecked(target, centerX + dx + ox, centerY + dy + oy);
+                  const difference = (sourceValues[patchIndex] - sourceMean) / sourceScale -
+                    (value - targetMean) / targetScale;
+                  score += difference * difference;
+                  patchIndex++;
+                }
+              }
+            } else {
+              score = Number.POSITIVE_INFINITY;
             }
           }
           scores[candidateIndex] = score / area;
@@ -240,12 +299,16 @@ export async function estimateCoarseDisplacement(
 
     const bestX = bestIndex % side - scaledSearchRadius;
     const bestY = Math.floor(bestIndex / side) - scaledSearchRadius;
+    let secondIndex = -1;
     let secondScore = Number.POSITIVE_INFINITY;
     for (let index = 0; index < scores.length; index++) {
       const candidateX = index % side - scaledSearchRadius;
       const candidateY = Math.floor(index / side) - scaledSearchRadius;
       if (Math.abs(candidateX - bestX) <= 1 && Math.abs(candidateY - bestY) <= 1) continue;
-      if (scores[index] < secondScore) secondScore = scores[index];
+      if (scores[index] < secondScore) {
+        secondIndex = index;
+        secondScore = scores[index];
+      }
     }
 
     const margin = secondScore - bestScore;
@@ -253,7 +316,18 @@ export async function estimateCoarseDisplacement(
       ambiguousLevel = level;
       continue;
     }
-    return {ok: true, displacement: {x: bestX, y: bestY}, margin, level};
+    return {
+      ok: true,
+      displacement: {x: bestX, y: bestY},
+      runnerUpDisplacement: {
+        x: secondIndex % side - scaledSearchRadius,
+        y: Math.floor(secondIndex / side) - scaledSearchRadius,
+      },
+      bestScore,
+      runnerUpScore: secondScore,
+      margin,
+      level,
+    };
   }
 
   if (ambiguousLevel !== null) {
@@ -274,6 +348,7 @@ export async function trackPointLK(
   initialDisplacement: Point = {x: 0, y: 0},
   initialLevel?: number,
   allowLevelFallback = false,
+  onSchedulerYield?: SchedulerYieldObserver,
 ): Promise<FlowResult> {
   const levels = Math.min(source.length, target.length);
   const radius = Math.floor(windowSize / 2);
@@ -299,7 +374,7 @@ export async function trackPointLK(
   let iterations = 0;
   const levelsUsed = startLevel + 1;
   const iterationsByLevel = Array<number>(levels).fill(0);
-  const scheduler = new CooperativeScheduler();
+  const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
   const area = windowSize * windowSize;
   const sourceValues = new Float32Array(area);
   const gradientX = new Float32Array(area);
