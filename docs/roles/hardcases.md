@@ -1,6 +1,6 @@
 # TV3 — Lê Trần Phi Hùng: Dữ liệu và ca khó
 
-Task đầu VF-045, branch `hardcases/VF-045-case-taxonomy`. Phạm vi: research/hardcases/, benchmark/hardcases/. Danh tính/quyền ghi theo PLAN.
+Task đầu VF-045, branch `hardcases/VF-045-case-taxonomy`. Phạm vi: research/hardcases/, benchmark/hardcases/, packages/qc-core/src/hardcases/, packages/qc-core/tests/hardcases/. Danh tính/quyền ghi theo PLAN.
 
 **Câu hỏi nghiên cứu:** Điều kiện nào làm tracking mất tin cậy, nhận ra và xử lý thế nào?
 
@@ -11,9 +11,9 @@ Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-ti�
 - Tìm hiểu phương sai Laplacian, độ sáng/tương phản, vùng tối/sáng, ROI; tạo mẫu blur/noise/exposure/resize tổng hợp, đo và ghi giới hạn. Không suy IR từ grayscale, không suy che khuất từ blur. Bàn giao 4 nhãn, review status, bảng ca khó/danh mục nếu có quyền, ví dụ chất lượng ảnh hoặc blocker.
 ## Ba tuần
 - VF-045 (ngày 1–7): quản lý dữ liệu, phân tách dev/held-out theo nguồn/người/session nếu biết; mở rộng gold được phép, tiêu chí điều kiện khó (quay đầu, kính/tay, ánh sáng, mất texture, blur). Không khẳng định có đủ mọi ca.
-- VF-050 (ngày 8–14, sau duyệt): ghi frame mất dấu đầu, ID, thời lượng, hồi phục/hồi phục sai, nguyên nhân giả thuyết vs bằng chứng; thử Gamma/CLAHE/preprocess có kiểm soát cùng input, bảo toàn tọa độ, đề xuất dừng/reseed/recovery; Quang triển khai M4, Hùng không sửa runtime tracking/UI. Không chờ tracker mới làm taxonomy/probe.
+- VF-050 (ngày 8–14, sau duyệt): ghi frame mất dấu đầu, ID, thời lượng, hồi phục/hồi phục sai, nguyên nhân giả thuyết vs bằng chứng; thử Gamma/CLAHE/preprocess có kiểm soát cùng input, bảo toàn tọa độ, đề xuất dừng/reseed/recovery; Hùng sở hữu module M4 quality/policy TypeScript và test parity; Lead/Codex kết nối. Hùng không sửa runtime tracker core/UI; đề xuất interface nếu cần thay đổi LK/FB. Không chờ tracker mới làm taxonomy/probe.
 - VF-055 (ngày 15–21): kiểm tra ca khó trên tập đã khóa qua evaluator, báo cáo trước/sau, số lượng/giới hạn, ít nhất một lỗi tái lập. Không tune held-out hoặc tiết lộ gold.
-Đọc VF50_GUIDELINE, DATA_PROTOCOL, DATA_HANDOFF, TRACKING_RESEARCH, METHODOLOGY §§2,5–7, ALGORITHM_THEORY §§7–10 (R8/R9). Script nghiên cứu được phép trong scope; không bắt buộc code production.
+Đọc VF50_GUIDELINE, DATA_PROTOCOL, DATA_HANDOFF, TRACKING_RESEARCH, METHODOLOGY §§2,5–7, ALGORITHM_THEORY §§7–10 (R8/R9). Script nghiên cứu được phép trong scope; module TypeScript/test là đầu ra tiếp theo theo PLAN §6, không ép hoàn thành hôm nay.
 
 ## Quy tắc chung
 Chỉ ghi repo sau khi Lead xác nhận username và quyền; task sau cần duyệt. Theo PLAN/AGENTS, .github/scope.json. Dữ liệu/nhãn thật chỉ Drive riêng/local được phép, không Git. Ghi phương pháp, cấu hình, test thật, kết quả hoặc blocker, giới hạn và bước tiếp; không tự duyệt nhãn mình. Không chờ việc người khác nếu có thể làm mẫu tổng hợp. Không sửa ngoài phạm vi, không tự merge/push main.

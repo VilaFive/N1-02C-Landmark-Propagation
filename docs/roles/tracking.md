@@ -1,4 +1,4 @@
-# TV4 — Nguyễn Thanh Quang: Thuật toán tracking và khôi phục
+# TV4 — Nguyễn Thanh Quang: Thuật toán tracking M0–M2
 
 Task đầu VF-046, branch `tracking/VF-046-optical-flow`. Phạm vi: packages/qc-core/src/tracking/, packages/qc-core/tests/tracking/, backend/app/tracking/, backend/tests/tracking/, research/tracking/. Danh tính/quyền ghi theo PLAN.
 
@@ -12,7 +12,7 @@ Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-ti�
 - Bàn giao code/test, cấu hình/phiên bản, prediction gốc theo frame/status và thời gian xử lý nếu đã đo. Tối đa 11.900 ID/method, không tuyên bố coverage khi chưa đo. Prediction thật ở Drive riêng, đóng băng rồi gửi evaluator.
 ## Ba tuần
 - VF-046 (ngày 1–7): đọc PairwiseTracker, duyệt dependency/license/CSP với Hải, triển khai browser-local, kiểm M0/M1/M2 cùng seed/stride/config để tách tác dụng FB; cancellation, lỗi buffer/ID, finite/bounds, stale guard. Không tự tải weights.
-- VF-051 (ngày 8–14, sau duyệt): phối hợp checker Dương (M3), chính sách chất lượng/khôi phục Hùng (M4), so sánh từng thay đổi, giữ draft lineage. MediaPipe model-only/prior/hybrid tùy chọn khi mapping/license/runtime đạt; không tự lấy model làm gold, không chuyển sang mặt khác. Mất dấu chưa giải quyết thì cảnh báo/reseed người dùng, không bịa điểm. Báo CPU/RAM/latency thật.
+- VF-051 (ngày 8–14, sau duyệt): bảo trì M0–M2, hỗ trợ interface tracker theo yêu cầu Lead, giữ draft lineage. Dương sở hữu M3, Hùng sở hữu M4 quality/policy, Lead/Codex kết nối; không port module thay họ. MediaPipe model-only/prior/hybrid chỉ là phương án nghiên cứu tùy chọn, phân công riêng khi Lead duyệt mapping/license/runtime; không tự lấy model làm gold, không chuyển sang mặt khác. Mất dấu chưa giải quyết thì cảnh báo/reseed người dùng, không bịa điểm. Báo CPU/RAM/latency thật.
 - VF-056 (ngày 15–21): khóa cấu hình, regression, bàn giao module/browser runner tái lập; không chỉnh bằng gold ẩn. Nếu không có dữ liệu thật chỉ báo synthetic.
 Đọc VF50_GUIDELINE, CONTRACTS, TRACKING_RESEARCH, METHODOLOGY §§2,3,5–7, ALGORITHM_THEORY §§2–5,8–10 (R1–R4/R6/R9). Repo tham khảo của Quang chỉ đọc, không copy nếu chưa có quyền/license. Hải/Codex làm adapter/UI/integration, không sửa chung hoặc tự thêm server/deps.
 
