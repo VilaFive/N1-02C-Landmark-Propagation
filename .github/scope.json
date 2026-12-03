@@ -9,7 +9,9 @@
   ],
   "hardcases": [
     "research/hardcases/",
-    "benchmark/hardcases/"
+    "benchmark/hardcases/",
+    "packages/qc-core/src/hardcases/",
+    "packages/qc-core/tests/hardcases/"
   ],
   "tracking": [
     "backend/app/tracking/",

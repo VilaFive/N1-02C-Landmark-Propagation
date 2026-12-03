@@ -11,9 +11,9 @@ Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-ti�
 - Đọc lý thuyết khoảng cách chuẩn hóa, Procrustes/similarity transform, affine/RANSAC; thử ví dụ có kết quả hoặc blocker. Không mặc định mặt cứng, không tự sửa tọa độ/visibility. Bàn giao 4 nhãn, trạng thái review, bảng quy tắc và ít nhất một ví dụ hợp lệ/một lỗi.
 ## Ba tuần
 - VF-044 (ngày 1–7): mở rộng gold theo batch Hùng phân phối, đo thời gian, kiểm tra guideline/side/visibility; lập bảng ánh xạ MediaPipe 478→VF50 theo từng ID (khớp trực tiếp/suy ra/không khớp), bằng chứng được phép, không ép mapping.
-- VF-049 (ngày 8–14, sau duyệt): bộ kiểm tra hình học độc lập nhận tọa độ/ID/status, trả cảnh báo/lý do/unknown, thử false warning và lỗi bỏ sót; Quang kết hợp M2→M3, Dương không sửa tracker/UI. So sánh cùng dữ liệu dev qua evaluator, không đưa gold cho Quang.
+- VF-049 (ngày 8–14, sau duyệt): bộ kiểm tra hình học độc lập nhận tọa độ/ID/status, trả cảnh báo/lý do/unknown, thử false warning và lỗi bỏ sót; Dương sở hữu checker M3 TypeScript và test parity; Lead/Codex kết nối M2→M3 sau nghiệm thu. Dương không sửa tracker/UI. So sánh cùng dữ liệu dev qua evaluator, không đưa gold cho Quang.
 - VF-054 (ngày 15–21): kiểm tra bản đã khóa, tổng hợp theo vùng, hạn chế, ví dụ bảo vệ. Không chỉnh trên gold ẩn.
-Đọc VF50_GUIDELINE, METHODOLOGY §§2,4,6,7, ALGORITHM_THEORY §§6,9–10 (R5/R7/R10), DATA_HANDOFF. Có thể nhờ agent làm script trong scope; nghiên cứu có bằng chứng là bắt buộc, không bắt buộc code production hôm nay.
+Đọc VF50_GUIDELINE, METHODOLOGY §§2,4,6,7, ALGORITHM_THEORY §§6,9–10 (R5/R7/R10), DATA_HANDOFF. Có thể nhờ agent làm script trong scope; nghiên cứu có bằng chứng là bắt buộc, module TypeScript và test là đầu ra tiếp theo theo PLAN §6, không ép hoàn thành hôm nay.
 
 ## Quy tắc chung
 Chỉ ghi repo sau khi Lead xác nhận username và quyền; task sau cần duyệt. Theo PLAN/AGENTS, .github/scope.json. Dữ liệu/nhãn thật chỉ Drive riêng/local được phép, không Git. Ghi phương pháp, cấu hình, test thật, kết quả hoặc blocker, giới hạn và bước tiếp; không tự duyệt nhãn mình. Không chờ việc người khác nếu có thể làm mẫu tổng hợp. Không sửa ngoài phạm vi, không tự merge/push main.
