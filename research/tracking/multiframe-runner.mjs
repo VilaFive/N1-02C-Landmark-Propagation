@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {performance} from "node:perf_hooks";
-import {createHumanSeed, contentHash, assertHumanSeedFrame, propagate} from "../../dist/extension/src/integration/lineage.js";
+import {contentHash, assertHumanSeedFrame, propagate} from "../../dist/extension/src/integration/lineage.js";
+import {validateResult} from "../../dist/extension/src/integration/session.js";
 import {createStepTracker} from "../../dist/packages/qc-core/src/tracking/index.js";
 import {validateStepInput, validateStepOutput} from "../../dist/packages/qc-core/src/tracking/validation.js";
 
@@ -94,13 +95,14 @@ function frameFromDraft(draft, seedFrame) {
 }
 
 export async function makeSyntheticHumanSeed(frame, originalFrame) {
-  return createHumanSeed(frame, {
-    confirmed: true,
-    approvedBy: "synthetic-fixture-review",
+  assertHumanSeedFrame(frame);
+  return {
+    frame: structuredClone(frame),
+    guideline: "VF50-BP1",
+    ref: {sequenceId: frame.key.sequenceId, originalFrame, cvatFrame: frame.key.frameIndex, contentHash: await contentHash(frame)},
+    approvedBy: "",
     approvedAtMs: 0,
-    originalFrame,
-    cvatFrame: frame.key.frameIndex,
-  });
+  };
 }
 
 export async function runOpenLoopSequence({
@@ -121,13 +123,17 @@ export async function runOpenLoopSequence({
   if (!signal || typeof signal.aborted !== "boolean") {
     throw new TypeError("Research sequence requires an AbortSignal");
   }
-  if (reviewStatus !== "reviewed") {
-    throw new Error("Research tracking requires a reviewed seed; pending_review is not usable");
+  if (!new Set(["reviewed", "synthetic_fixture"]).has(reviewStatus)) {
+    throw new Error("Research tracking requires a human-reviewed seed or an explicitly synthetic fixture; pending_review is not usable");
   }
-  if (!humanSeed || humanSeed.guideline !== "VF50-BP1" ||
-      typeof humanSeed.approvedBy !== "string" || !humanSeed.approvedBy.trim() ||
-      !Number.isFinite(humanSeed.approvedAtMs) || humanSeed.approvedAtMs < 0) {
-    throw new TypeError("A confirmed VF50-BP1 HumanSeed is required");
+  if (!humanSeed || humanSeed.guideline !== "VF50-BP1") {
+    throw new TypeError("A VF50-BP1 seed is required");
+  }
+  if (reviewStatus === "reviewed" && (typeof humanSeed.approvedBy !== "string" || !humanSeed.approvedBy.trim() || !Number.isFinite(humanSeed.approvedAtMs) || humanSeed.approvedAtMs < 0)) {
+    throw new TypeError("A confirmed human-reviewed VF50-BP1 seed is required");
+  }
+  if (reviewStatus === "synthetic_fixture" && (humanSeed.approvedBy !== "" || humanSeed.approvedAtMs !== 0)) {
+    throw new TypeError("Synthetic fixture seeds must not claim human approval");
   }
   assertHumanSeedFrame(humanSeed.frame);
   if (humanSeed.ref.sequenceId !== humanSeed.frame.key.sequenceId ||
@@ -223,17 +229,49 @@ export async function runOpenLoopSequence({
     },
   };
   const drafts = [];
-  for await (const draft of propagate({
-    seed: humanSeed,
-    tracker: measuredTracker,
-    method,
-    generation: 1,
-    frames: expectedFrames,
-    readFrame: getCheckedFrame,
-    signal,
-    isCurrent: () => !signal.aborted,
-  })) {
-    drafts.push(draft);
+  if (reviewStatus === "synthetic_fixture") {
+    let previous = firstFrame.pixels;
+    let reference = seedFrame;
+    let previousDraft = null;
+    for (let index = 1; index < expectedFrames.length; index++) {
+      if (signal.aborted) throw new DOMException("Synthetic tracking cancelled", "AbortError");
+      const target = expectedFrames[index];
+      const next = (await getCheckedFrame(target.cvatFrame, signal)).pixels;
+      const result = await measuredTracker.track({previous, next, reference, humanSeed: humanSeed.ref}, signal);
+      if (result.status !== "available") throw new Error(result.reason);
+      const normalized = validateResult(result, {previous, next}, reference, measuredTracker.algorithm);
+      const faces = normalized.faces.map(face => ({faceId: face.faceId, points: face.points.map(point => {
+        const root = seedFrame.faces.find(item => item.faceId === face.faceId).points.find(item => item.semanticId === point.semanticId);
+        const parent = previousDraft?.faces.find(item => item.faceId === face.faceId)?.points.find(item => item.semanticId === point.semanticId);
+        if (parent?.state === "lost") return parent;
+        if (root.visibility === "outside") return {semanticId: point.semanticId, position: null, visibility: "unknown", seedVisibility: root.visibility, state: "lost", lostAtOriginalFrame: null, reason: "seed-outside"};
+        const raw = result.frame.faces.find(item => item.faceId === face.faceId).points.find(item => item.semanticId === point.semanticId);
+        const edge = raw.position && (raw.position.x < 0 || raw.position.y < 0 || raw.position.x >= normalized.width || raw.position.y >= normalized.height);
+        const reason = point.position ? null : edge ? "edge" : result.reasons?.[`${face.faceId}:${point.semanticId}`] ?? "tracker-lost";
+        return {semanticId: point.semanticId, position: point.position, visibility: "unknown", seedVisibility: root.visibility,
+          state: point.position ? "proposed" : "lost", lostAtOriginalFrame: point.position ? null : target.originalFrame, reason};
+      })}));
+      const draft = {target: {sequenceId: humanSeed.ref.sequenceId, ...target}, humanSeed: humanSeed.ref,
+        parentOriginalFrame: expectedFrames[index - 1].originalFrame, hops: index, method, algorithm: measuredTracker.algorithm,
+        configHash: measuredTracker.configHash, generation: 1, faces, originalPrediction: result.frame};
+      drafts.push(draft);
+      reference = {...normalized, faces: faces.map(face => ({faceId: face.faceId, points: face.points.map(point => ({
+        semanticId: point.semanticId, position: point.position, visibility: point.visibility, state: point.state,
+      }))}))};
+      previousDraft = draft;
+      previous = next;
+    }
+  } else {
+    for await (const draft of propagate({
+      seed: humanSeed,
+      tracker: measuredTracker,
+      method,
+      generation: 1,
+      frames: expectedFrames,
+      readFrame: getCheckedFrame,
+      signal,
+      isCurrent: () => !signal.aborted,
+    })) drafts.push(draft);
   }
 
   const predictions = drafts.map(draft => ({

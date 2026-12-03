@@ -11,7 +11,7 @@ import {
 } from "../../../../dist/packages/qc-core/src/tracking/index.js";
 import {validateStepInput, validateStepOutput} from "../../../../dist/packages/qc-core/src/tracking/validation.js";
 import {buildPyramid, centralGradient, estimateCoarseDisplacement, rgbaToGray, sampleBilinear} from "../../../../dist/packages/qc-core/src/tracking/image.js";
-import {propagate} from "../../../../dist/extension/src/integration/lineage.js";
+import {createHumanSeed, propagate} from "../../../../dist/extension/src/integration/lineage.js";
 import {blurTexture, makePair, makeTexture, transformTexture} from "../../../../research/tracking/synthetic-fixtures.mjs";
 import {makeValidationPair} from "../../../../research/tracking/validation-fixtures.mjs";
 import {hashRgba, makeSyntheticHumanSeed, runOpenLoopSequence} from "../../../../research/tracking/multiframe-runner.mjs";
@@ -554,7 +554,7 @@ test("multi-frame research preserves reviewed-seed lineage and never revives los
     frameCount: framePixels.length,
     getFramePixels: async frameIndex => framePixels[frameIndex],
     humanSeed,
-    reviewStatus: "reviewed",
+    reviewStatus: "synthetic_fixture",
     method: "M1",
     options: {...config, coarseSearchEnabled: false},
     signal: signal(),
@@ -570,7 +570,7 @@ test("multi-frame research preserves reviewed-seed lineage and never revives los
     frameCount: framePixels.length,
     getFramePixels: async frameIndex => framePixels[frameIndex],
     humanSeed,
-    reviewStatus: "reviewed",
+    reviewStatus: "synthetic_fixture",
     method: "M1",
     options: {
       ...config,
@@ -719,7 +719,7 @@ test("BP1 research first-pair output matches runtime M1/M2 without relabeling dr
       frameCount: frames.length,
       getFramePixels: async frameIndex => frames[frameIndex],
       humanSeed,
-      reviewStatus: "reviewed",
+      reviewStatus: "synthetic_fixture",
       method,
       options: {...config, maxLevel: 3},
       signal: signal(),
@@ -792,7 +792,7 @@ test("multi-frame research drafts do not relax the reviewed-seed PairwiseTracker
     frameCount: framePixels.length,
     getFramePixels: async frameIndex => framePixels[frameIndex],
     humanSeed,
-    reviewStatus: "reviewed",
+    reviewStatus: "synthetic_fixture",
     method: "M0",
     signal: signal(),
   });
@@ -826,7 +826,7 @@ test("multi-frame research rejects repeated source images and nonconsecutive map
     frameCount: duplicatedImage.length,
     getFramePixels: async frameIndex => duplicatedImage[frameIndex],
     humanSeed,
-    reviewStatus: "reviewed",
+    reviewStatus: "synthetic_fixture",
     method: "M0",
     signal: signal(),
   }), /repeated source image/i);
@@ -837,7 +837,7 @@ test("multi-frame research rejects repeated source images and nonconsecutive map
     frameCount: skippedSourceIndex.length,
     getFramePixels: async frameIndex => skippedSourceIndex[frameIndex],
     humanSeed,
-    reviewStatus: "reviewed",
+    reviewStatus: "synthetic_fixture",
     method: "M0",
     signal: signal(),
   }), /identity, mapping or gap/i);
@@ -870,7 +870,7 @@ test("multi-frame research requires reviewed seed status and exact pixel hashes"
   corrupted[1].expectedRgbaSha256 = "0".repeat(64);
   await assert.rejects(() => runOpenLoopSequence({
     ...args,
-    reviewStatus: "reviewed",
+    reviewStatus: "synthetic_fixture",
     getFramePixels: async frameIndex => corrupted[frameIndex],
   }), /RGBA SHA-256 mismatch/i);
 });
@@ -1041,7 +1041,13 @@ test("lineage retains the human seed and normalizes Outside, edge, and absorbed 
     position: null,
     visibility: "outside",
   };
-  const humanSeed = await makeSyntheticHumanSeed(seedFrame, 3900);
+  const humanSeed = await createHumanSeed(seedFrame, {
+    confirmed: true,
+    approvedBy: "unit-test-only simulated reviewer",
+    approvedAtMs: 1,
+    originalFrame: 3900,
+    cvatFrame: 0,
+  });
   const pixels = Array.from({length: 3}, (_, frameIndex) => {
     const rgba = frameIndex === 0 ? pair.input.previous.rgba : pair.input.next.rgba;
     return {

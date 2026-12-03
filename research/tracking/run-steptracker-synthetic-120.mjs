@@ -176,6 +176,12 @@ function makeFixture(frameIndex) {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  const fullOutput = args.includes("--full");
+  const positionalArgs = args.filter(argument => argument !== "--full");
+  if (positionalArgs.length > 1) {
+    throw new Error("Usage: node run-steptracker-synthetic-120.mjs [output.json] [--full]");
+  }
   const firstFixture = makeFixture(0);
   const seedFrame = structuredClone(firstFixture.input.seed);
   seedFrame.key = {
@@ -229,7 +235,7 @@ async function main() {
         };
       },
       humanSeed,
-      reviewStatus: "reviewed",
+      reviewStatus: "synthetic_fixture",
       method: spec.method,
       options: {
         ...options,
@@ -288,7 +294,7 @@ async function main() {
     });
   }
 
-  const outputPath = resolve(process.argv[2] ?? join(
+  const outputPath = resolve(positionalArgs[0] ?? join(
     tmpdir(),
     `vf046-steptracker-synthetic-120-${process.pid}.json`,
   ));
@@ -320,7 +326,7 @@ async function main() {
       options,
       threshold_px: 5,
       target_ground_truth_access: "scorer only; never passed to tracker",
-      seed_status: "reviewed synthetic seed",
+      seed_status: "synthetic fixture; no human approval",
       fixture_pixel_sha256: pixelHashByFrame,
       implementation_sha256: implementationHash.digest("hex"),
       source_head: execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim(),
@@ -334,9 +340,38 @@ async function main() {
     },
     methods: methodResults,
   };
-  await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`, {flag: "wx"});
+  const compactReport = {
+    evidence: report.evidence,
+    report_format: "vf046-steptracker-summary-v1",
+    protocol: report.protocol,
+    environment: report.environment,
+    methods: report.methods.map(method => ({
+      name: method.name,
+      algorithm: method.algorithm,
+      config_hash: method.config_hash,
+      metrics: method.metrics,
+      timing_ms: method.timing_ms,
+      memory: method.memory,
+      pyramid_reuse: method.pyramid_reuse,
+      human_seed: method.human_seed,
+      frame_lineage: method.predictions.map(prediction => ({
+        frame_key: prediction.frame_key,
+        source_draft_key: prediction.source_draft_key,
+        source_frame_index: prediction.source_frame_index,
+        image_id: prediction.image_id,
+        runtime_ms: prediction.runtime_ms,
+        lineage: prediction.lineage,
+      })),
+    })),
+  };
+  const outputReport = fullOutput ? report : compactReport;
+  const outputBytes = `${JSON.stringify(outputReport, null, 2)}\n`;
+  await writeFile(outputPath, outputBytes, {flag: "wx"});
   console.log(JSON.stringify({
     outputPath,
+    reportFormat: fullOutput ? "full-predictions-v1" : compactReport.report_format,
+    reportBytes: Buffer.byteLength(outputBytes),
+    reportSha256: createHash("sha256").update(outputBytes).digest("hex"),
     frames: frameCount,
     trackedSteps: frameCount - 1,
     methods: methodResults.map(result => ({
