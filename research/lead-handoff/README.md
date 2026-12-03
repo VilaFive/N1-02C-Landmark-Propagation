@@ -1,4 +1,4 @@
-# Bàn giao C1–C4 — prototype synthetic và test nghiệm thu (Lead, VF-069)
+# Bàn giao C1–C4 — prototype synthetic và test nghiệm thu (Lead)
 
 Gói tham khảo từ review tích hợp 03/12. **Không phải code sản phẩm, không phải evaluator chính thức**, không chứa ảnh/nhãn thật, không chạy trong CI. **Người phụ trách từng phần chỉ ghi ở [PLAN §6](../../docs/PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp)**; mỗi người đưa phần của mình vào đúng scope bằng PR riêng. Đề xuất trong contract-proposal là bản lịch sử. Lead đã duyệt phạm vi C1; implementation hiện hành ở PR38 b43f307, packages/qc-core/src/contracts/lineage.ts và docs/CONTRACTS.md. Dùng phiên bản đó (hoặc main sau merge), không dùng proposal làm API chuẩn.
 
@@ -12,7 +12,7 @@ Gói tham khảo từ review tích hợp 03/12. **Không phải code sản phẩ
 | C4 | Evaluator cũ từ chối prediction dày, bỏ cả frame khi mất 1 điểm, chấm cả frame seed | E/V/coverage; NME trên điểm hợp lệ; **success@BP1** (≤5 px Visible, ≤20 px Occluded, chia \|E\|; điểm mất dấu tính là không đạt); common support; theo offset; normalizer = khoảng cách tâm mắt từ **gold**, thiếu thì đếm riêng | `prototype/eval_v2.py` | `test_eval_v2.py` 8/8 | `backend/app/benchmark.py`, `docs/BENCHMARK.md` (định nghĩa cần Lead duyệt trước khi chấm) |
 
 ## 2. Test nghiệm thu xuyên module (`acceptance/integration.test.mjs`)
-Chạy trên bản merge main + PR38 + VF-046 với tracker thật và adapter thật. Audit ban đầu 03/12: **9/9 fail**. Sau Codex b43f307, báo cáo 7/9 probe nguyên bản pass. I4 cũ yêu cầu silently lost human seed bị thay bằng QC rejection và per-point loss của prediction; I5 cần StepTracker thật từ Quang. Giữ test lịch sử để tái lập, không coi tiêu chí cũ là gate mới.
+Chạy trên bản merge main + PR38 + tracker core với tracker thật và adapter thật. Audit ban đầu 03/12: **9/9 fail**. Sau Codex b43f307, báo cáo 7/9 probe nguyên bản pass. I4 cũ yêu cầu silently lost human seed bị thay bằng QC rejection và per-point loss của prediction; I5 cần StepTracker thật từ Quang. Giữ test lịch sử để tái lập, không coi tiêu chí cũ là gate mới.
 
 | Test | Hiện tại | Phần cần sửa |
 |---|---|---|
@@ -24,7 +24,7 @@ Chạy trên bản merge main + PR38 + VF-046 với tracker thật và adapter t
 | I6 | `web_accessible_resources` thiếu `packages/qc-core/src/**` | manifest |
 
 ## 3. Tái lập
-Cần Node 22+ và Python 3.11+ (chỉ stdlib). Build một checkout có tracker VF-046; với acceptance, dùng thêm bản merge có PR38. Ví dụ trong một worktree tạm, không phải worktree đang làm việc:
+Cần Node 22+ và Python 3.11+ (chỉ stdlib). Build một checkout có tracker core; với acceptance, dùng thêm bản merge có PR38. Ví dụ trong một worktree tạm, không phải worktree đang làm việc:
 ```powershell
 git worktree add --detach ..\vf-check origin/main
 cd ..\vf-check
@@ -60,5 +60,5 @@ Prototype runner cũ có shim draft thành seed chỉ để thử toán học; *
 - Texture tổng hợp giàu chi tiết hơn da mặt; LK trên DMD có thể kém hơn nhiều.
 - Probe geometry dùng lại template 3D của PR39 cho hình dạng, chỉ đổi điều kiện.
 - Chưa chạy trong CVAT/trình duyệt. Worker/CSP, RAM tab CVAT, tham số `number` khi job có `startFrame > 0` chưa xác minh.
-- `run_offline` dùng một shim nội bộ (đổi nhãn draft thành `seed` chỉ trong lời gọi tracker) cho tới khi validation VF-046 nhận `proposed`. Shim không bao giờ xuất draft dưới dạng reviewed.
+- `run_offline` dùng một shim nội bộ (đổi nhãn draft thành `seed` chỉ trong lời gọi tracker) cho tới khi validation tracker nhận `proposed`. Shim không bao giờ xuất draft dưới dạng reviewed.
 - success@BP1 và normalizer là **ứng viên**, phải được ghi vào BENCHMARK và Lead duyệt trước khi chấm số chính thức.

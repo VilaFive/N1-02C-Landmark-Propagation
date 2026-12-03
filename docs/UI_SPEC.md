@@ -14,7 +14,7 @@ Vanilla TypeScript/DOM/CSS, dùng dependency có sẵn; không React/Vite/server
 Test popup hiện tại và synthetic page fixture, viewport nhỏ/lớn, collapse/expand, drag, resize, ready/unavailable/empty seed, stale/duplicate update, cleanup, overlay projection/no pointer capture. Đo hoặc báo số lần render/DOM listener nếu test được; không bịa RAM/CPU/FPS. UI phải nhẹ cả khi idle và khi đổi frame liên tục.
 
 ## Phạm vi và tích hợp
-VF-060 (PR24) là làn lịch sử, đã merge. Mọi thay đổi UI hiện theo scope VF-048 trong [INTEGRATION.md](INTEGRATION.md); không dùng scope lịch sử làm blocker.
+Phần UI ban đầu (PR24) đã merge. Mọi thay đổi UI hiện theo scope tích hợp trong [INTEGRATION.md](INTEGRATION.md); không dùng scope lịch sử làm blocker.
 
 UI dùng `mountUi(root, adapter, {controls})`. `ReadOnlyAdapter` cung cấp snapshot ready/unavailable, viewport nullable và subscribe; `TrackingControls` cung cấp capability tường minh. Nút thật disabled khi thiếu capability. Trạng thái demo chỉ test bằng fake dependency ghi rõ, không nhầm với live; không dùng ảnh DMD làm fixture UI. Mở rộng contract gửi đề xuất cho Lead, không tự đổi. Không inject content script hay quyền mới từ UI.
 

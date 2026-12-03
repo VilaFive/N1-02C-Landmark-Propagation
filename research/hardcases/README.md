@@ -1,4 +1,4 @@
-# VF-045 · Tín hiệu chất lượng patch
+# Tín hiệu chất lượng patch
 
 Prototype offline nhận patch tham chiếu và tâm proposal nguyên pixel trên ảnh xám 8-bit. Kết quả là các tín hiệu chất lượng và đề xuất tiếp tục, cảnh báo, dừng hoặc yêu cầu người dùng reseed. Prototype giữ nguyên tọa độ, ID và visibility.
 

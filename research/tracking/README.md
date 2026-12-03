@@ -1,4 +1,4 @@
-# VF-046 — nghiên cứu tracking
+# Nghiên cứu tracking M0–M2
 
 ## Phạm vi và khả năng tái lập
 
@@ -375,6 +375,6 @@ Batch local `04_tracking` không hiện diện tại đường dẫn được cu
 - `node research/tracking/run-multiframe.mjs` — PASS; 24 sequence/method rows, 24.000 slots đã kiểm ID/state/tọa độ/frame lineage; M1/M2: 4.480 prediction, 3.520 lost mỗi method.
 - `node research/tracking/run-bp1-fixture-control.mjs` — PASS; 4 ô factorial, 8 cặp/method/ô và runtime-research parity chính xác ở cặp đầu.
 - `git diff --check` — PASS.
-- Kiểm tra allowlist `.github/scope.json` — PASS cho 9 đường dẫn dự kiến thuộc VF-046.
+- Kiểm tra allowlist `.github/scope.json` — PASS cho 9 đường dẫn dự kiến thuộc scope tracking.
 - `python scripts/check_scope.py --layout` — PASS cho Git index hiện tại; chưa staging nên checker chưa bao phủ các sửa đổi chưa commit.
 - Không tạo PR/commit/push/merge; `VilaFive-Extension/` giữ nguyên và không được đưa vào danh sách stage.
