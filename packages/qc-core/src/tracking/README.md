@@ -1,4 +1,4 @@
-# VF-046 — tracker Pairwise browser-local
+# Tracker Pairwise browser-local
 
 Module không phụ thuộc thư viện ảnh, DOM, CVAT hay mạng; nhận hai frame RGBA gốc và một seed VF50 đã được người dùng xác nhận. Caller vẫn chịu trách nhiệm cấp quyền, xác minh danh tính tài xế và loại bỏ kết quả stale.
 

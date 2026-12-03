@@ -3,7 +3,7 @@
 Cần Git (hoặc GitHub Desktop), quyền vào repo private và Chrome/Edge cho phép Developer mode. Không cần Node.js, Python, ZIP, giải nén hay chạy script cho người chỉ dùng extension.
 
 ## Cài lần đầu
-VF-063 đã merge và branch `extension-build` đã xuất thành công. Cài demo hiện tại bằng:
+Phần phân phối đã merge và branch `extension-build` đã xuất thành công. Cài demo hiện tại bằng:
 ```powershell
 git clone --single-branch --branch extension-build https://github.com/VilaFive/N1-02C-Landmark-Propagation.git VilaFive-Extension
 ```
@@ -16,7 +16,7 @@ git pull --ff-only
 ```
 Hoặc bấm Pull origin trong GitHub Desktop khi đang ở extension-build. Vào trang extensions, bấm Reload trên VilaFive, refresh tab CVAT. Không Remove/Load lại, không build, không chạy script, không tải ZIP. Browser không tự reload unpacked extension từ Git; không tự reload trong lúc đang gán nhãn. Không sửa/commit trực tiếp branch generated. Nếu pull lỗi, giữ bản cũ và hỏi Lead; không reset dữ liệu. 
 Main là source; extension-build do CI xuất bản sau khi toàn bộ main checks pass, chỉ runtime đã build + build-info.json (source SHA/run). PR chưa merge hoặc CI fail không cập nhật branch. Kiểm tra [branch](https://github.com/VilaFive/N1-02C-Landmark-Propagation/tree/extension-build) và [Actions](https://github.com/VilaFive/N1-02C-Landmark-Propagation/actions/workflows/ci.yml) trước lần clone đầu. Nếu publisher báo skip stale, phiên bản hiện có là bản đã publish gần nhất; Lead rerun main khi cần. Không force push; publisher serialize và kiểm tra source main trước push. Bản ZIP cũ còn trên Actions làm fallback khẩn cấp, không dùng hằng ngày. 
-VF-048 checkpoint 1 (sau review/merge và CI publish): icon V chạy trực tiếp trên CVAT local 2.83.0; tracking vẫn disabled vì chưa có thuật toán. Bản phân phối không chứa job ID hay mapping của máy Lead.
+Tích hợp checkpoint 1 (sau review/merge và CI publish): icon V chạy trực tiếp trên CVAT local 2.83.0; tracking vẫn disabled vì chưa có thuật toán. Bản phân phối không chứa job ID hay mapping của máy Lead.
 
 Cấp quyền một lần: bấm icon VilaFive trên thanh extension → chọn tệp quyền local do Lead chuẩn bị từ inventory được phép → Cấp quyền → refresh tab CVAT. Tệp chỉ có origin local, job/driver identity và mapping frame; không chứa credentials hay nhãn. Quyền lưu trong extension qua Git Pull/Reload, không cần build/script/server phụ mỗi lần cập nhật. Khi đổi quyền hoặc thu hồi, phiên đang mở dừng ngay; refresh tab để nạp quyền mới. Gold phải ở tài khoản/job riêng, ngoài allowlist. Không chia sẻ tệp local hay mở proxy ra mạng khi chưa được phép.
 

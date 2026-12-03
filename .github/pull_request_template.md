@@ -1,5 +1,5 @@
 ## Nhiệm vụ
-- Mã VF:
+- Mục tiêu công việc:
 - Thành viên / vai trò được giao:
 - Các phụ thuộc đã merge:
 - Đường dẫn được phép sửa:
