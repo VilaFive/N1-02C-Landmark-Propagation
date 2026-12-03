@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "seed": 42046,
+  "image": {
+    "width": 512,
+    "height": 384,
+    "landmarks": 50
+  },
+  "lk": {
+    "windowSize": 21,
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchEnabled": true,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001
+  },
+  "warmup_runs": 2,
+  "measured_runs": 30,
+  "cases": [
+    {"name": "stationary", "dx": 0, "dy": 0},
+    {"name": "small-translation", "dx": 4, "dy": -3},
+    {"name": "large-translation", "dx": 20, "dy": 10},
+    {"name": "high-shift-limit", "dx": 24, "dy": 12},
+    {"name": "large-negative", "dx": -24, "dy": -12},
+    {"name": "large-opposite-axis", "dx": 32, "dy": -16},
+    {"name": "moderate-negative", "dx": -12, "dy": 7},
+    {"name": "subpixel-translation", "dx": 1.5, "dy": -2.25}
+  ]
+}

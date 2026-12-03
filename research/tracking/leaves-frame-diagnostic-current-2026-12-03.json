@@ -1,0 +1,151 @@
+{
+  "evidence": "synthetic-only; exact historical validation fixture, not a real face sequence",
+  "protocol": {
+    "fixture_version": "vf50-bp1-synthetic-v2",
+    "config_sha256": "19948738dbf6cc181ee41a469e063601f0459c1d1186d1a9bb53bff6fc190184",
+    "implementation_sha256": "ed0d17ff9e7d6b3b6253bad9231f7b42e5aa7e0398e954fedba4223e5308113b",
+    "source_head": "716c2cab7b74ddfdd83e031bbc51c61b44eeb41a",
+    "case": "geometry-leaves-frame",
+    "seed": 146117,
+    "semantic_id": 45,
+    "locked_lk": {
+      "windowSize": 21,
+      "maxLevel": 3,
+      "maxIterations": 30,
+      "epsilon": 0.01,
+      "minEigenvalue": 0.00001,
+      "fbThreshold": 2,
+      "coarseSearchRadius": 4,
+      "coarseSearchMinMargin": 0.00001
+    },
+    "target_ground_truth_access": "scoring and post-run diagnostic only; tracker receives pixels and source seed",
+    "input_rgba_sha256": {
+      "previous": "e419a13a96d8969bbce257a9f37bf581e0dc3520659bb302f2570c9f03c9888d",
+      "next": "fedd321e549660b5c4dd5d3750f2211c5a17d61b5bb437618dd379122998948b"
+    }
+  },
+  "coarse_match": {
+    "level": 3,
+    "scale_to_original_pixels": 8,
+    "best": {
+      "level_displacement": {
+        "x": -4,
+        "y": 4
+      },
+      "original_coordinate": {
+        "x": 280.57142857142856,
+        "y": 269.3333333333333
+      },
+      "score": 0.007122501502377273
+    },
+    "runner_up": {
+      "level_displacement": {
+        "x": -3,
+        "y": 2
+      },
+      "original_coordinate": {
+        "x": 288.57142857142856,
+        "y": 253.33333333333331
+      },
+      "score": 0.007773147843730363
+    },
+    "margin": 0.0006506463413530894
+  },
+  "variants": [
+    {
+      "name": "M2-current",
+      "backwardInitializationEnabled": true,
+      "eligible": 38,
+      "proposed": 1,
+      "lost": 37,
+      "correct_within_5px": 0,
+      "wrong_over_5px": 1,
+      "error_px": {
+        "p95": 226.86158839180663,
+        "max": 226.86158839180663
+      },
+      "target_point": {
+        "semantic_id": 45,
+        "prediction": {
+          "x": 273.0863812109222,
+          "y": 294.71359363955503
+        },
+        "ground_truth": {
+          "x": 492.57142857142856,
+          "y": 237.33333333333331
+        },
+        "error_px": 226.86158839180663,
+        "diagnostic": {
+          "faceId": "synthetic-proxy",
+          "semanticId": 45,
+          "forwardStatus": true,
+          "backwardStatus": true,
+          "fbError": 1.650018617957926,
+          "reason": null,
+          "levelsUsed": 4,
+          "iterations": 61,
+          "failedLevel": null,
+          "coarseMatchMargin": 0.0006506463413530894,
+          "forwardIterationsByLevel": [
+            13,
+            7,
+            5,
+            12
+          ],
+          "backwardIterationsByLevel": [
+            11,
+            6,
+            7,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "name": "M2-backward-initialization-disabled",
+      "backwardInitializationEnabled": false,
+      "eligible": 38,
+      "proposed": 0,
+      "lost": 38,
+      "correct_within_5px": 0,
+      "wrong_over_5px": 0,
+      "error_px": {
+        "p95": null,
+        "max": null
+      },
+      "target_point": {
+        "semantic_id": 45,
+        "prediction": null,
+        "ground_truth": {
+          "x": 492.57142857142856,
+          "y": 237.33333333333331
+        },
+        "error_px": null,
+        "diagnostic": {
+          "faceId": "synthetic-proxy",
+          "semanticId": 45,
+          "forwardStatus": true,
+          "backwardStatus": false,
+          "fbError": null,
+          "reason": "not-converged",
+          "levelsUsed": 4,
+          "iterations": 86,
+          "failedLevel": 0,
+          "coarseMatchMargin": 0.0006506463413530894,
+          "forwardIterationsByLevel": [
+            13,
+            7,
+            5,
+            12
+          ],
+          "backwardIterationsByLevel": [
+            30,
+            7,
+            12,
+            0
+          ]
+        }
+      }
+    }
+  ]
+}

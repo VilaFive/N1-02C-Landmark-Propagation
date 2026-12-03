@@ -1,0 +1,128 @@
+{
+  "evidence": "synthetic-only; browser-local tracker timing, not DMD/CVAT end-to-end",
+  "run_status": "foreground-rerun; completed successfully",
+  "environment": {
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Code/1.148.0 Chrome/150.0.7871.250 Electron/43.8.10 Safari/537.36",
+    "hardware_concurrency": 16,
+    "device_memory_gb": 16,
+    "viewport": "1084x593"
+  },
+  "configuration": {
+    "random_seed": 73149,
+    "scheduler_budget_ms": 8,
+    "windowSize": 21,
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001,
+    "warmup_runs_per_method": 2,
+    "measured_runs_per_method": 8,
+    "median": "arithmetic middle for even sample counts",
+    "p95": "nearest-rank; with 8 samples this is the maximum"
+  },
+  "results": [
+    {
+      "scenario": "motion-translation-diagonal",
+      "size": "512x384",
+      "eligible_points": 50,
+      "rgba_input_bytes": 1572864,
+      "methods": {
+        "M0-copy": {
+          "samples": 8,
+          "median_ms": 0,
+          "p95_ms": 0.09999999962747097,
+          "minimum_ms": 0,
+          "maximum_ms": 0.09999999962747097
+        },
+        "M1-current": {
+          "samples": 8,
+          "median_ms": 237.05000000074506,
+          "p95_ms": 251.5,
+          "minimum_ms": 231.09999999962747,
+          "maximum_ms": 251.5
+        },
+        "M2-current": {
+          "samples": 8,
+          "median_ms": 290.65000000037253,
+          "p95_ms": 301.5,
+          "minimum_ms": 286.1000000014901,
+          "maximum_ms": 301.5
+        }
+      }
+    },
+    {
+      "scenario": "quality-partial-occlusion",
+      "size": "512x384",
+      "eligible_points": 44,
+      "rgba_input_bytes": 1572864,
+      "methods": {
+        "M0-copy": {
+          "samples": 8,
+          "median_ms": 0,
+          "p95_ms": 0.09999999962747097,
+          "minimum_ms": 0,
+          "maximum_ms": 0.09999999962747097
+        },
+        "M1-current": {
+          "samples": 8,
+          "median_ms": 339.95000000018626,
+          "p95_ms": 364.30000000074506,
+          "minimum_ms": 330.2999999988824,
+          "maximum_ms": 364.30000000074506
+        },
+        "M2-current": {
+          "samples": 8,
+          "median_ms": 393.8999999994412,
+          "p95_ms": 404.69999999925494,
+          "minimum_ms": 385.80000000074506,
+          "maximum_ms": 404.69999999925494
+        }
+      }
+    },
+    {
+      "scenario": "geometry-1280x720",
+      "size": "1280x720",
+      "eligible_points": 50,
+      "rgba_input_bytes": 7372800,
+      "methods": {
+        "M0-copy": {
+          "samples": 8,
+          "median_ms": 0,
+          "p95_ms": 0.10000000149011612,
+          "minimum_ms": 0,
+          "maximum_ms": 0.10000000149011612
+        },
+        "M1-current": {
+          "samples": 8,
+          "median_ms": 814.7999999998137,
+          "p95_ms": 844.3000000007451,
+          "minimum_ms": 797.3000000007451,
+          "maximum_ms": 844.3000000007451
+        },
+        "M2-current": {
+          "samples": 8,
+          "median_ms": 873.1500000003725,
+          "p95_ms": 1607.7999999988824,
+          "minimum_ms": 860.8999999985099,
+          "maximum_ms": 1607.7999999988824
+        }
+      }
+    }
+  ],
+  "excluded_observation": {
+    "status": "excluded from reported statistics",
+    "scenario": "motion-translation-diagonal",
+    "method": "M2-current",
+    "elapsed_ms": 598399.1999999993,
+    "reason": "The benchmark page was backgrounded while the measurement continued; a foreground rerun completed and is reported above. This observation is retained as a harness/scheduling limitation, not treated as tracker latency."
+  },
+  "limitations": [
+    "Measures tracker execution only; excludes decoding, rendering, CVAT integration and DMD.",
+    "Browser scheduling can vary; only eight measured runs per method and case.",
+    "M0 timings are below the browser timer's effective resolution.",
+    "No accuracy or tracking-coverage conclusion is drawn from latency runs."
+  ]
+}
