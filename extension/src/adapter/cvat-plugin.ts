@@ -9,17 +9,20 @@ export type NativeLabel = {id: number; name: string; type: string; structure: nu
 export type ObjectState = {label: {id:number}; clientID:number; serverID:number|null;
   group: {id:number}|null; frame:number; shapeType:string; objectType:string;
   outside:boolean; occluded:boolean; hidden:boolean; points:number[]; elements:ObjectState[]};
+export type PublicIssue={id?:number;job:number;frame:number;position?:number[]};
 export type PageState = {annotation: {
   canvas?:{instance:CvatCanvas|null};
   job: {instance: null|{id:number; taskId:number; startFrame:number; stopFrame:number; labels:NativeLabel[];
-    annotations:{get:(frame:number,allTracks:boolean,filters:unknown[])=>Promise<ObjectState[]>;put:(states:ObjectState[])=>Promise<number[]>}};
+    annotations:{get:(frame:number,allTracks:boolean,filters:unknown[])=>Promise<ObjectState[]>;put:(states:ObjectState[])=>Promise<number[]>;hasUnsavedChanges?:()=>boolean};
+    actions?:{get:()=>Promise<{undo:[string,number|null][];redo:[string,number|null][]}>};
+    openIssue?:(issue:PublicIssue,message:string)=>Promise<PublicIssue>};
     fetching:boolean; frameNumbers:number[]; meta:null|{deletedFrames:Record<number,boolean>}};
   player: {frame: {number:number; filename:string; fetching:boolean; data:null|{width:number; height:number}}};
   annotations: {initialized:boolean; states:ObjectState[]; filters:unknown[];history?:{undo:[string,number|null][];redo:[string,number|null][]}};
 }};
 export interface PublicPluginContext {
   store:{getState():PageState};
-  core:{classes:{ObjectState:new (value:Record<string,unknown>)=>ObjectState}};
+  core:{classes:{ObjectState:new (value:Record<string,unknown>)=>ObjectState;Issue?:new(value:Record<string,unknown>)=>PublicIssue}};
   actionCreators:{changeFrameAsync:(frame:number,fillBuffer?:boolean,step?:number,forceUpdate?:boolean)=>unknown};
   dispatch:(action:unknown)=>unknown;
 }

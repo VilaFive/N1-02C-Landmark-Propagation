@@ -8,6 +8,7 @@ import type {LivePermission} from "../adapter/live.js";
 import {CvatPixelReader,decodeOriginal} from "../adapter/pixels.js";
 import {parseApplyGrant} from "./apply-permission.js";
 import {SyntheticApplyWriter} from "./apply.js";
+import {NativeReviewProvider} from "./native-review.js";
 
 const script=Array.from(document.querySelectorAll<HTMLScriptElement>("script[data-vf-config]"))
   .find(s=>s.src===import.meta.url);
@@ -36,8 +37,9 @@ async function start():Promise<void>{
   let applyGrant=null;
   try{applyGrant=parseApplyGrant(JSON.parse(script?.dataset.vfApply??"null"));}catch{/* no Apply grant by default */}
   const writer=new SyntheticApplyWriter(installed.adapter,permission,applyGrant,installed.publicContext,()=>({origin:location.origin,path:location.pathname}),text=>window.confirm(text),reader);
-  controls=new StepControls(installed.adapter,{pixels:reader,approvals,tracker,method:"M2",writer,originalFrames:Object.fromEntries(Object.entries(permission.jobs).map(([id,g])=>[id,g.originalFrames]))});
-  unmount=mountUi(element,installed.adapter,{controls});
+  const nativeApprovals=new NativeReviewProvider(installed.adapter,permission,installed.publicContext,()=>({origin:location.origin,path:location.pathname}),(url,options)=>window.fetch(url,options),reader,text=>window.confirm(text),approvals);
+  controls=new StepControls(installed.adapter,{pixels:reader,approvals:nativeApprovals,tracker,method:"M2",writer,originalFrames:Object.fromEntries(Object.entries(permission.jobs).map(([id,g])=>[id,g.originalFrames]))});
+  unmount=mountUi(element,installed.adapter,{controls,human:controls});
 }
 function revoke(event:Event):void{
   if((event as CustomEvent).detail!==session)return;

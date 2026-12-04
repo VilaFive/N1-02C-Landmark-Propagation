@@ -129,3 +129,21 @@ test('aborted Apply pixel read cannot reach native put, even if the reader resol
  f.pixels.readFrame=async(n,signal)=>{received=signal;seen();await new Promise(r=>release=r);return {cvatFrame:n,originalFrame:n,pixels:{width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,rgba:fixtureRgba(n)}};};
  const applying=f.writer.apply({...f.input(),signal:controller.signal});await entered;controller.abort();assert.equal(received.aborted,true);release();await assert.rejects(applying);assert.equal(f.mutations.length,0);
 });
+for(const mode of ['throw','delayed'])test('committed put survives '+mode+' refresh, blocks duplicate and reconciles exact native IDs',async()=>{
+ const f=await setup();f.api.dispatch=async()=>{if(mode==='throw')throw Error('synthetic refresh fault');};
+ assert.equal(await f.writer.apply(f.input()),'pending');assert.equal(f.mutations.length,1);assert.equal(f.writer.observeNative(),'pending');assert.match(f.writer.status(),/chờ đồng bộ/);
+ await assert.rejects(f.writer.apply(f.input()),/đồng bộ/);assert.equal(f.mutations.length,1);
+ f.move(1);assert.equal(f.writer.observeNative(),'applied');assert.match(f.writer.status(),/Đã Apply/);
+ f.raw.get(1)[0].elements[0].points[0]+=.25;f.move(1);assert.equal(f.writer.observeNative(),null);
+});
+test('pending refresh uses authoritative collection to detect true correction, never a blanket exemption',async()=>{
+ const f=await setup();f.api.dispatch=async()=>{};await f.writer.apply(f.input());let event;f.writer.subscribe(e=>event=e);
+ f.raw.set(1,[]);f.a.annotations.history.undo.push(['Removed objects',1]);f.move(1);assert.equal(f.writer.observeNative(),'pending');
+ for(let i=0;i<100&&!event;i++)await new Promise(r=>setTimeout(r,1));assert.equal(event.kind,'correction');assert.equal(event.frame,1);assert.equal(f.writer.status(),'');
+});
+test('unknown readback keeps commit locked without repeated reads; late result after reset cannot invalidate a new session',async()=>{
+ const f=await setup();f.api.dispatch=async()=>{};const get=f.a.job.instance.annotations.get;f.a.job.instance.annotations.get=async(n,...args)=>{if(n===1&&f.mutations.length)throw Error('declared readback fault');return get(n,...args);};
+ assert.equal(await f.writer.apply(f.input()),'pending');const calls=f.calls.length;for(let i=0;i<10;i++)assert.equal(f.writer.observeNative(),'pending');assert.equal(f.calls.length,calls);assert.match(f.writer.reason(f.draft),/đồng bộ/);
+ let release;const events=[];f.writer.subscribe(e=>events.push(e));f.a.job.instance.annotations.get=async()=>new Promise(r=>release=r);f.a.annotations.history.undo.push(['Removed objects',1]);f.writer.observeNative();
+ f.writer.reset();release([]);await new Promise(setImmediate);assert.equal(f.writer.status(),'');assert.deepEqual(events,[]);assert.equal(f.mutations.length,1);
+});

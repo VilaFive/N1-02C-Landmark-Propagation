@@ -20,6 +20,7 @@ const sessionOf=(c:TrackingControls)=>{const s=c.getState();return s.canApply===
 export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOptions={}):()=>void{
  const doc=root.ownerDocument,win=doc.defaultView!;
  const controls:TrackingControls|undefined=options.controls;
+ const human=options.human;
 
  /* ---- DOM (created once) ---- */
  const host=doc.createElement("div");
@@ -46,9 +47,10 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  const bar=doc.createElement("div");bar.className="bar";const fill=doc.createElement("i");bar.append(fill);
  const act=doc.createElement("button");act.type="button";act.className="act";
  const apply=doc.createElement("button");apply.type="button";apply.className="act";apply.textContent="Áp dụng frame này";apply.hidden=true;apply.disabled=true;
+ const review=doc.createElement("button");review.type="button";review.className="act review";review.hidden=true;review.disabled=true;
  const why=doc.createElement("p");why.className="why";why.id="vf-why";
  const note=doc.createElement("p");note.className="note";
- bd.append(st,meta,bar,act,apply,why,note);
+ bd.append(st,meta,bar,act,apply,review,why,note);
  box.append(hd,bd);
  shadow.append(svg,box);
  root.append(host);
@@ -62,7 +64,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  let overlayCount=0;
  let vm:ViewModel|null=null;
  const drag=new DragTracker();
- const cache={status:"",meta:"",why:"",note:"",label:"",progress:-1,enabled:false,hasAction:true,mock:false,open:true,secondary:false,secondaryEnabled:false};
+ const cache={status:"",meta:"",why:"",note:"",label:"",progress:-1,enabled:false,hasAction:true,mock:false,open:true,secondary:false,secondaryEnabled:false,human:0};
 
  /* ---- render ---- */
  const place=()=>{
@@ -105,6 +107,8 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
   const secondary=vm.secondaryAction;
   if(cache.secondary!==!!secondary){cache.secondary=!!secondary;apply.hidden=!secondary;}
   if(cache.secondaryEnabled!==!!secondary?.enabled){cache.secondaryEnabled=!!secondary?.enabled;apply.disabled=!secondary?.enabled;}
+  const h=human?.getReviewState(),humanMode=h?.canReseed?2:h?.canReview?1:0;
+  if(cache.human!==humanMode){cache.human=humanMode;review.hidden=humanMode===0;review.disabled=review.hidden;review.textContent=humanMode===2?"Dùng seed đã duyệt":"Xác nhận review độc lập";}
   if(cache.why!==vm.why){cache.why=vm.why;why.textContent=vm.why;why.hidden=!vm.why;
    if(vm.why)act.setAttribute("aria-describedby","vf-why");else act.removeAttribute("aria-describedby");}
   if(cache.note!==vm.note){cache.note=vm.note;note.textContent=vm.note;note.hidden=!vm.note;}
@@ -130,6 +134,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  const onControls=()=>{if(!disposed){dirty|=D_VIEW;schedule();}};
  const offAdapter=adapter.subscribe(onAdapter);
  const offControls=controls?controls.subscribe(onControls):null;
+ const offHuman=human&&human!==(controls as unknown)?human.subscribe(onControls):null;
 
  const onAct=()=>{
   const a=vm?.action;if(!a||!a.enabled||!controls)return;
@@ -139,6 +144,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  };
  act.addEventListener("click",onAct);
  apply.addEventListener("click",()=>{if(vm?.secondaryAction?.enabled&&controls?.getState().canApply===true)controls.apply?.();});
+ review.addEventListener("click",()=>{const h=human?.getReviewState();if(h?.canReseed)human!.reseed();else if(h?.canReview)human!.reviewCurrent();});
 
  const onDown=(e:PointerEvent)=>{
   if(e.button!==0)return;
@@ -183,7 +189,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  return ()=>{
   if(disposed)return;disposed=true;
   if(raf)win.cancelAnimationFrame(raf);raf=0;
-  offAdapter();offControls?.();
+  offAdapter();offControls?.();offHuman?.();
   win.removeEventListener("resize",onResize);
   host.remove(); // drops DOM and its element listeners
  };
