@@ -1,5 +1,11 @@
 # Tích hợp extension CVAT
 
+## Regression chưa sửa — chặn mở rộng Apply sang DMD
+
+Claude phát hiện tại head `7514d02`: `annotations.put()` đã thành công trong collection local nhưng refresh public lỗi, hoặc adapter chưa thấy skeleton vừa thêm, có thể làm session loại mất draft downstream hợp lệ. Put thành công chưa bảo đảm writer/adapter đã đồng bộ; các khẳng định giữ draft bên dưới chỉ áp dụng cho những ca đã kiểm, không bao gồm hai tình huống này.
+
+Đây là lỗi **bắt buộc sửa và bổ sung regression test trước khi mở rộng Apply sang DMD**. Kết quả 267/267 Node, 17/17 synthetic và 18/18 chỉ đọc tại `7514d02` chưa phủ hai tình huống trên, không phải bằng chứng Apply an toàn trên DMD. Checkpoint hiện tại chỉ nghiệm thu synthetic; DMD/gold tiếp tục khóa ghi. Chưa sửa runtime cho regression này và chưa merge PR #51.
+
 ## Ranh giới Apply — Lead duyệt 04/12/2026
 
 Đã đọc source CVAT local và probe runtime 2.83.0, không ghi annotation: `registerComponent` công khai cấp `core`, `dispatch`, `store`, `actionCreators.changeFrameAsync`; `core.classes.ObjectState`, job `annotations.get/put` hiện diện. ObjectState skeleton phải có objectType/shapeType/frame/Label thật cho cả parent và child. `annotations.put()` thêm vào collection/history local; `changeFrameAsync(frame, false, undefined, true)` là hướng refresh frame hiện tại. Chưa coi source/probe đọc là bằng chứng Apply/Undo/Save hoàn chỉnh.
