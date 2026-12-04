@@ -22,7 +22,7 @@ Writer kiểm lại seed semantic SHA256, native target không filter, mapping/d
 
 `verify_apply_runtime.mjs` kiểm chính dist qua plugin public, task synthetic riêng từ PNG generated đã có, giữ nguyên job kiểm cũ và DMD. Setup fixture dùng numeric test geometry + put/Save native; test gọi writer đóng gói với fixture lineage ghi rõ không phải review của con người, không nạp approval giả vào provider/storage. Test này chứng minh writer/Undo/Save; chưa chứng minh reviewer hay chất lượng thuật toán. `verify_step_runtime.mjs` riêng dùng hai seed reviewed thật, chặn toàn bộ annotation writes và kiểm hash/gold403. Kết quả: 251/251 Node tests, 18/18 packaged read-only checks; 12/12 synthetic writer checks, một PATCH duy nhất trong cycle và chỉ từ Save native. Native reload về frame 0: harness phải dùng navigation native quay lại target để kiểm dữ liệu đã Save, không giả định CVAT giữ vị trí viewer qua reload. Receipt/hash/request ở local ignored, không đưa ảnh/annotation thật lên Git.
 
-Lead cũng duyệt riêng bổ sung VF50_GUIDELINE ngày 04/12 (đầu mày và cặp khóe môi trùng). File này nằm ngoài allowlist VF-048 trong policy base hiện tại: scope check phải báo ngoại lệ này, không sửa policy/CI để che. Các file tích hợp còn lại phải đúng lane; Lead cần xử lý policy/ngoại lệ trước merge.
+Phần bổ sung VF50_GUIDELINE đã được Lead duyệt ngày 04/12 (đầu mày và cặp khóe môi trùng) được tách nguyên nội dung sang [PR #52](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/52), branch tài liệu `lead/VF-070-bp1-guideline`. PR #51 chỉ giữ phạm vi tích hợp, không còn thay đổi file guideline; scope policy và CI giữ nguyên.
 
 ## Checkpoint 04/12 — tracker và approval provider
 
