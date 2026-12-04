@@ -45,9 +45,10 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  const meta=doc.createElement("p");meta.className="meta";
  const bar=doc.createElement("div");bar.className="bar";const fill=doc.createElement("i");bar.append(fill);
  const act=doc.createElement("button");act.type="button";act.className="act";
+ const apply=doc.createElement("button");apply.type="button";apply.className="act";apply.textContent="Áp dụng frame này";apply.hidden=true;apply.disabled=true;
  const why=doc.createElement("p");why.className="why";why.id="vf-why";
  const note=doc.createElement("p");note.className="note";
- bd.append(st,meta,bar,act,why,note);
+ bd.append(st,meta,bar,act,apply,why,note);
  box.append(hd,bd);
  shadow.append(svg,box);
  root.append(host);
@@ -61,7 +62,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  let overlayCount=0;
  let vm:ViewModel|null=null;
  const drag=new DragTracker();
- const cache={status:"",meta:"",why:"",note:"",label:"",progress:-1,enabled:false,hasAction:true,mock:false,open:true};
+ const cache={status:"",meta:"",why:"",note:"",label:"",progress:-1,enabled:false,hasAction:true,mock:false,open:true,secondary:false,secondaryEnabled:false};
 
  /* ---- render ---- */
  const place=()=>{
@@ -101,6 +102,9 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
    if(cache.label!==a.label){cache.label=a.label;act.textContent=a.label;}
    if(cache.enabled!==a.enabled||act.disabled===a.enabled){cache.enabled=a.enabled;act.disabled=!a.enabled;}
   }
+  const secondary=vm.secondaryAction;
+  if(cache.secondary!==!!secondary){cache.secondary=!!secondary;apply.hidden=!secondary;}
+  if(cache.secondaryEnabled!==!!secondary?.enabled){cache.secondaryEnabled=!!secondary?.enabled;apply.disabled=!secondary?.enabled;}
   if(cache.why!==vm.why){cache.why=vm.why;why.textContent=vm.why;why.hidden=!vm.why;
    if(vm.why)act.setAttribute("aria-describedby","vf-why");else act.removeAttribute("aria-describedby");}
   if(cache.note!==vm.note){cache.note=vm.note;note.textContent=vm.note;note.hidden=!vm.note;}
@@ -134,6 +138,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
   else if(id==="resume")controls.resume();else controls.apply?.();
  };
  act.addEventListener("click",onAct);
+ apply.addEventListener("click",()=>{if(vm?.secondaryAction?.enabled&&controls?.getState().canApply===true)controls.apply?.();});
 
  const onDown=(e:PointerEvent)=>{
   if(e.button!==0)return;

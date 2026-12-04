@@ -17,6 +17,7 @@ export class StepControls implements TrackingControls{
   private key:FrameKey|null=null;private job:number|undefined;private controller:AbortController|null=null;
   private epoch=0;private observation=0;private disposed=false;private projecting=false;
   private nativeKeys=new Map<number,string>();private barriers=new Set<number>();
+  private applyFeedback=new Map<number,string>();private applying=false;
   private message="";private paused=false;private restartReady=false;private requiresRestart=false;private total=0;
   private frames:readonly {cvatFrame:number;originalFrame:number}[]=[];
   private config="";
@@ -24,7 +25,7 @@ export class StepControls implements TrackingControls{
   private get done(){return this.store.latest()?.hops??0;}
   private emit(){for(const fn of [...this.listeners])try{fn();}catch{/* isolated consumer */}}
   private cancel(){this.epoch++;this.controller?.abort();this.controller=null;}
-  private clear(){this.cancel();this.pin?.dispose();this.pin=null;this.seed=null;this.store=new SessionDraftStore();this.nativeKeys.clear();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
+  private clear(){this.cancel();this.pin?.dispose();this.pin=null;this.seed=null;this.store=new SessionDraftStore();this.nativeKeys.clear();this.applyFeedback.clear();this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
   private access(){return this.pin?this.pin.reason():this.deps.pixels.accessReason();}
   private observe():void{
     if(this.disposed||this.projecting)return;
@@ -44,9 +45,15 @@ export class StepControls implements TrackingControls{
       }
       const previous=this.nativeKeys.get(m.currentCvatFrame);
       if(this.seed&&m.currentCvatFrame!==this.seed.ref.cvatFrame&&(s.frame.faces.length||previous!==undefined&&previous!==s.frame.key.revision)){
-        this.cancel();this.store.onFrameEdited(m.currentCvatFrame);this.paused=true;this.requiresRestart=true;
-        if(s.frame.faces.length)this.barriers.add(m.currentCvatFrame);else this.barriers.delete(m.currentCvatFrame);
-        this.message=this.deps.writer?.matchesApplied()?"Đã Apply proposal chưa duyệt; kiểm bằng CVAT, Undo/Save native":`Frame ${m.currentCvatFrame} có nhãn native thay đổi; draft phụ thuộc bị loại`;
+        const effect=this.deps.writer?.observeNative();
+        if(effect==="applied"||effect==="undo")this.barriers.delete(m.currentCvatFrame);
+        else{
+          this.deps.writer?.invalidateFrom(m.currentCvatFrame);
+          for(const n of this.applyFeedback.keys())if(n>=m.currentCvatFrame)this.applyFeedback.delete(n);
+          this.cancel();this.store.onFrameEdited(m.currentCvatFrame);this.paused=true;this.requiresRestart=true;
+          if(s.frame.faces.length)this.barriers.add(m.currentCvatFrame);else this.barriers.delete(m.currentCvatFrame);
+          this.message=`Frame ${m.currentCvatFrame} có nhãn native thay đổi; draft phụ thuộc bị loại`;
+        }
       }
       this.nativeKeys.set(m.currentCvatFrame,s.frame.key.revision);
       if(this.seed&&m.currentCvatFrame===this.seed.ref.cvatFrame&&this.done===this.total&&!this.paused)this.restartReady=true;
@@ -76,7 +83,7 @@ export class StepControls implements TrackingControls{
   getState():SessionState{
     const s=this.adapter.getState(),m=this.adapter.getMetadata(),disabled={canStart:false,canResume:false,canApply:false};
     const progress={done:this.done,total:this.total};
-    if(this.controller&&!this.access())return {phase:"running",reason:describeLoss(this.getDraft()),progress,...(s.status==="ready"?{key:s.frame.key}:{}),jobId:this.job,currentFrame:m?.currentCvatFrame,...disabled};
+    if(this.controller&&!this.access()&&(s.status!=="ready"||!m))return {phase:"running",reason:"Đang nạp frame native",progress,jobId:this.job,...disabled};
     if(this.disposed||s.status!=="ready"||!m)return {phase:"unsupported",reason:this.disposed?"Phiên đã đóng":s.status==="unavailable"?s.reason:"Chưa xác minh job",...disabled};
     const context={key:s.frame.key,jobId:m.jobId,currentFrame:m.currentCvatFrame,range:{first:m.frameNumbers[0],last:m.frameNumbers[m.frameNumbers.length-1]},progress};
     const access=this.access();if(access||!this.deps.tracker)return {phase:"blocked",reason:access??"Chưa có StepTracker",...context,...disabled};
@@ -87,8 +94,10 @@ export class StepControls implements TrackingControls{
     const phase=!this.seed?"no-seed":this.paused?"needs-seed":ready?"ready":this.done>=this.total?"done":"needs-seed";
     const message=this.requiresRestart&&this.message?this.message:barrier!==undefined?`Frame ${barrier} có nhãn native; cần seed được duyệt tại đó`:configChanged?"Tracker/config đã đổi; cần bắt đầu phiên mới":this.message||(!this.seed?"Chưa có seed reviewed khớp nội dung":"Apply chưa được cấp quyền");
     const draft=this.getDraft(),applyReason=this.deps.writer?.reason(draft)??"Apply chưa được cấp quyền";
-    const canApply=!!this.deps.writer&&!!draft&&this.deps.writer.reason(draft)===null&&!this.requiresRestart&&!configChanged&&this.done>=this.total;
-    return {phase:canApply?"done":phase,reason:[describeLoss(draft),canApply?"":draft?applyReason:message].filter(Boolean).join(" · "),...context,...disabled,canStart:ready,canResume:resume,canApply};
+    const canApply=!!this.deps.writer&&!!draft&&this.deps.writer.reason(draft)===null&&!this.requiresRestart&&!configChanged&&!this.applying;
+    const feedback=this.applyFeedback.get(m.currentCvatFrame)||this.deps.writer?.status();
+    const reason=[describeLoss(draft),feedback,this.requiresRestart?message:draft&&!canApply?applyReason:!draft&&!feedback?message:""].filter(Boolean).join(" · ");
+    return {phase:this.controller?"running":phase,reason,...context,...disabled,canStart:ready,canResume:resume,canApply};
   }
   subscribe(fn:()=>void){this.listeners.add(fn);return()=>{this.listeners.delete(fn);};}
   start(){if(this.getState().canStart)void this.run(false);}
@@ -99,8 +108,12 @@ export class StepControls implements TrackingControls{
     if(!seed||!draft||!writer||!this.getState().canApply)return;
     const epoch=this.epoch,generation=this.store.generation;
     const config=this.config;
-    try{await writer.apply({seed,draft,isCurrent:()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&this.store.generation===generation&&this.getDraft()===draft&&this.config===config&&this.config===this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash});}
-    catch(error){this.message=error instanceof Error?error.message:"Apply bị chặn";}
+    this.applying=true;this.applyFeedback.set(draft.target.cvatFrame,"Đang kiểm tra và Apply…");this.emit();
+    try{const result=await writer.apply({seed,draft,isCurrent:()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&this.store.generation===generation&&this.getDraft()===draft&&this.config===config&&this.config===this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash});
+      if(result==="cancelled")this.applyFeedback.set(draft.target.cvatFrame,"Đã hủy Apply");else this.applyFeedback.delete(draft.target.cvatFrame);
+    }
+    catch(error){if(this.seed===seed&&this.store.generation===generation)this.applyFeedback.set(draft.target.cvatFrame,"Lỗi Apply: "+(error instanceof Error?error.message:"Apply bị chặn"));}
+    finally{this.applying=false;}
     this.display();this.emit();
   }
   async reseed(){if(this.disposed)return;this.clear();this.key=null;this.message="Cần seed reviewed khớp nội dung";this.observe();}

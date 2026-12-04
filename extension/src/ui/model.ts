@@ -9,6 +9,7 @@ export type ActionId="start"|"stop"|"resume"|"apply";
 export type ViewModel=Readonly<{
  status:string;meta:string;progress:number|null;
  action:Readonly<{id:ActionId;label:string;enabled:boolean}>|null;
+ secondaryAction?:Readonly<{id:"apply";label:string;enabled:boolean}>;
  why:string;note:string;mock:boolean;
 }>;
 
@@ -53,16 +54,16 @@ export function derive(adapter:AdapterState,mode:"mock"|"saved"|"live",session:S
    const p=session.progress;
    const frac=p&&p.total>0?Math.min(1,Math.max(0,p.done/p.total)):null;
    return {status:"Đang tracking",meta:p?`${meta}${meta?" · ":""}${p.done}/${p.total}`:meta,progress:frac,mock,
-    action:{id:"stop",label:"Dừng",enabled:true},why:reason,note:proposal};
+    action:{id:"stop",label:"Dừng",enabled:true},...(overlayCount>0?{secondaryAction:{id:"apply" as const,label:"Áp dụng frame này",enabled:adapter.status==="ready"&&session.canApply===true}}:{}),why:reason,note:proposal};
   }
   case "needs-seed":{
    const ok=session.canResume===true&&adapter.status==="ready";
-   return {status:ok?"Đã tạm dừng":"Cần seed mới",meta,progress:null,mock,action:{id:"resume",label:"Tiếp tục",enabled:ok},why:reason||(!ok?"Đặt hoặc duyệt seed mới trong CVAT":""),note:proposal};
+   return {status:ok?"Đã tạm dừng":"Cần seed mới",meta,progress:null,mock,action:{id:"resume",label:"Tiếp tục",enabled:ok},...(session.canApply===true&&adapter.status==="ready"?{secondaryAction:{id:"apply" as const,label:"Áp dụng frame này",enabled:true}}:{}),why:reason||(!ok?"Đặt hoặc duyệt seed mới trong CVAT":""),note:proposal};
   }
   case "done":{
    const note=proposal||"Đề xuất chưa duyệt";
    if(session.canApply===true&&adapter.status==="ready")
-    return {status:"Đã tạo đề xuất",meta,progress:null,mock,action:{id:"apply",label:"Áp dụng đề xuất",enabled:true},why:"",note};
+    return {status:"Đã tạo đề xuất",meta,progress:null,mock,action:{id:"apply",label:"Áp dụng đề xuất",enabled:true},why:reason,note};
    return {status:"Đã tạo đề xuất",meta,progress:null,mock,action:null,why:reason,note:`${note} · kiểm tra bằng CVAT`};
   }
  }

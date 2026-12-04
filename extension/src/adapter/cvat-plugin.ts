@@ -15,7 +15,7 @@ export type PageState = {annotation: {
     annotations:{get:(frame:number,allTracks:boolean,filters:unknown[])=>Promise<ObjectState[]>;put:(states:ObjectState[])=>Promise<number[]>}};
     fetching:boolean; frameNumbers:number[]; meta:null|{deletedFrames:Record<number,boolean>}};
   player: {frame: {number:number; filename:string; fetching:boolean; data:null|{width:number; height:number}}};
-  annotations: {initialized:boolean; states:ObjectState[]; filters:unknown[]};
+  annotations: {initialized:boolean; states:ObjectState[]; filters:unknown[];history?:{undo:[string,number|null][];redo:[string,number|null][]}};
 }};
 export interface PublicPluginContext {
   store:{getState():PageState};
