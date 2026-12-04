@@ -1,4 +1,5 @@
 import {parsePermission,GRANT_KEY} from "./permission.js";
+import {APPROVAL_KEY,importReviewedSeed,parseApprovals,type SeedApproval} from "./approval.js";
 declare const chrome:{storage:{local:{get:(key:string)=>Promise<Record<string,unknown>>;set:(value:Record<string,unknown>)=>Promise<void>;remove:(key:string)=>Promise<void>}}};
 const status=document.getElementById("status")!;
 const file=document.getElementById("grant") as HTMLInputElement;
@@ -19,3 +20,23 @@ document.getElementById("revoke")!.addEventListener("click",async()=>{
   await chrome.storage.local.remove(GRANT_KEY);status.textContent="Đã thu hồi quyền. Làm mới tab CVAT.";
 });
 void show();
+const seedStatus=document.getElementById("seed-status")!;
+document.getElementById("seed-import")!.addEventListener("click",async()=>{
+  seedStatus.textContent="Đang kiểm tra gói seed reviewed…";
+  try{
+    const files=Array.from((document.getElementById("seed-files") as HTMLInputElement).files??[]);
+    if(files.length!==2||files.some(f=>f.size>1_000_000))throw Error();
+    const manifest=files.find(f=>f.name==="manifest.reviewed.json"),normalized=files.find(f=>f.name==="seed.normalized.reviewed.json");
+    if(!manifest||!normalized)throw Error();
+    const stored=await chrome.storage.local.get(GRANT_KEY),permission=parsePermission(stored[GRANT_KEY]);
+    const entry=await importReviewedSeed(new Uint8Array(await manifest.arrayBuffer()),new Uint8Array(await normalized.arrayBuffer()),permission);
+    let entries:SeedApproval[]=[];
+    try{const old=await chrome.storage.local.get(APPROVAL_KEY),config=parseApprovals(old[APPROVAL_KEY]);if(config.origin===permission.origin)entries=[...config.entries];}catch{/* start empty */}
+    entries=entries.filter(e=>e.jobId!==entry.jobId||e.cvatFrame!==entry.cvatFrame);entries.push(entry);
+    await chrome.storage.local.set({[APPROVAL_KEY]:parseApprovals({origin:permission.origin,entries})});
+    seedStatus.textContent="Đã nạp bằng chứng seed reviewed. Làm mới CVAT; nội dung native phải khớp. Không lưu tọa độ tại đây.";
+  }catch{seedStatus.textContent="Không nạp được: kiểm tra hai file reviewed, hash, mapping và quyền pixel. Không tự duyệt seed.";}
+});
+document.getElementById("seed-revoke")!.addEventListener("click",async()=>{
+  await chrome.storage.local.remove(APPROVAL_KEY);seedStatus.textContent="Đã gỡ approval seed. Làm mới CVAT.";
+});

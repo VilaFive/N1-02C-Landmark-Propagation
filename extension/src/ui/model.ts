@@ -63,7 +63,7 @@ export function derive(adapter:AdapterState,mode:"mock"|"saved"|"live",session:S
    const note=proposal||"Đề xuất chưa duyệt";
    if(session.canApply===true&&adapter.status==="ready")
     return {status:"Đã tạo đề xuất",meta,progress:null,mock,action:{id:"apply",label:"Áp dụng đề xuất",enabled:true},why:"",note};
-   return {status:"Đã tạo đề xuất",meta,progress:null,mock,action:null,why:"",note:`${note} · kiểm tra bằng CVAT`};
+   return {status:"Đã tạo đề xuất",meta,progress:null,mock,action:null,why:reason,note:`${note} · kiểm tra bằng CVAT`};
   }
  }
 }

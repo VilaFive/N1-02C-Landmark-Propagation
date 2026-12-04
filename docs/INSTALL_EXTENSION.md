@@ -23,3 +23,6 @@ Cấp quyền một lần: bấm icon VilaFive trên thanh extension → chọn 
 Chỉ localhost/127.0.0.1:8080 được hỗ trợ; không CVAT Online, không auto-apply/save. Developer làm source trong worktree khác; npm build chỉ dành cho dev/CI.
 
 Pixel/session checkpoint: đọc pixel cần `readPixels: true` riêng từng job trong tệp quyền local; grant cũ chỉ đọc metadata/annotation, không tự mở rộng. Nạp lại tệp qua giao diện cấp quyền rồi refresh CVAT nếu Lead đã duyệt phạm vi. Không lưu ảnh/nhãn vào cấu hình quyền. Bản 0.9.0 chuẩn bị pixel pair/session; Start vẫn disabled khi chưa có tracker TV4 và cơ chế nhận seed được duyệt, không tự coi seed BP1 pending_review là đã duyệt.
+# Seed đã được review
+
+Sau khi được Lead cấp quyền job/pixel và gói reviewed hợp lệ, mở trang quyền extension; chọn cùng lúc `manifest.reviewed.json` và `seed.normalized.reviewed.json`, bấm **Nạp seed đã duyệt**, rồi refresh CVAT. Không cần build hoặc server phụ. Tệp grant phải dùng cùng driver identity và mapping với gói BP1. Nhập gói không phải thao tác duyệt mới; chỉ dùng gói có quyết định reviewer độc lập đã được Lead xác minh. Sai hash/nội dung native thì Start bị khóa. Apply hiện chưa được cấp quyền; không tự lưu.

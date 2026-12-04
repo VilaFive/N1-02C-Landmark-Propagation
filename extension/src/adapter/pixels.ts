@@ -47,6 +47,33 @@ export class CvatPixelReader implements PairReader {
   reason():string|null{try{this.context();return null;}catch(e){return e instanceof Error?e.message:"Pixel không khả dụng";}}
   /** Access check for a cached display, independent of whether another pair exists. */
   accessReason():string|null{try{this.context(false);return null;}catch(e){return e instanceof Error?e.message:"Pixel không khả dụng";}}
+  /** Authorized sequence read, anchored to the observed native frame/revision. No navigation. */
+  async readFrame(cvatFrame:number,signal:AbortSignal){
+    const context=this.context(false),numbers=context.meta.frameNumbers;
+    const index=numbers.indexOf(cvatFrame),start=numbers.indexOf(context.previous);
+    const grant=this.permission.jobs[context.meta.jobId];
+    if(index<0)throw Error("Frame ngoài mapping được phép");
+    const range=numbers.slice(Math.min(start,index),Math.max(start,index)+1);
+    if(range.some((n,i)=>context.meta.deletedCvatFrames?.includes(n)||i>0&&(n!==range[i-1]+1||grant.originalFrames[n]!==grant.originalFrames[range[i-1]]+1)))throw Error("Mapping/frame xóa không liên tiếp");
+    const controller=new AbortController(),cancel=()=>controller.abort();
+    signal.addEventListener("abort",cancel,{once:true});this.controllers.add(controller);if(signal.aborted)cancel();
+    const guard=()=>{
+      if(controller.signal.aborted)throw abortError();
+      const now=this.context(false);
+      if(now.meta.jobId!==context.meta.jobId||!sameFrameKey(now.state.frame.key,context.state.frame.key))throw abortError();
+    };
+    try{
+      guard();const url=new URL(`/api/jobs/${context.meta.jobId}/data`,this.permission.origin);
+      url.search=new URLSearchParams({type:"frame",quality:"original",number:String(cvatFrame)}).toString();
+      const response=await this.port.fetch(url.href,{method:"GET",credentials:"same-origin",redirect:"error",cache:"no-store",signal:controller.signal});
+      guard();if(!response.ok)throw Error(`Không đọc được pixel gốc (HTTP ${response.status})`);
+      if(!response.headers.get("content-type")?.toLowerCase().startsWith("image/"))throw Error("CVAT không trả ảnh gốc");
+      const blob=await response.blob();guard();const {width,height}=context.state.frame;
+      const rgba=await this.port.decode(blob,width,height);guard();
+      if(!(rgba instanceof Uint8ClampedArray)||rgba.length!==width*height*4)throw Error("Buffer pixel sai kích thước");
+      return {cvatFrame,originalFrame:grant.originalFrames[cvatFrame],pixels:{key:{...context.state.frame.key,frameIndex:index},width,height,rgba}};
+    }finally{signal.removeEventListener("abort",cancel);this.controllers.delete(controller);}
+  }
   async readPair(signal:AbortSignal):Promise<PixelPair>{
     const context=this.context(),controller=new AbortController();
     const cancel=()=>controller.abort();signal.addEventListener("abort",cancel,{once:true});
