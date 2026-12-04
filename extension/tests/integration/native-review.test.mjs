@@ -8,19 +8,19 @@ function setup(){
  const permission={origin,version:'2.83.0',jobs:{7:{sequenceId:'synthetic',readPixels:true,ungroupedDriverId:'driver',originalFrames:Object.fromEntries(Array.from({length:8},(_,i)=>[i,i]))}}};
  const native={...snapshot(),width:W,height:H,stopFrame:7,frameNumbers:[0,1,2,3,4,5,6,7]},adapter=new CvatReadOnlyAdapter(permission);adapter.update(origin,native);
  const shapes=native.skeletons.map(s=>({id:s.clientId,label_id:s.labelId,frame:0,type:'skeleton',group:0,outside:false,occluded:false,points:[],elements:s.elements.map(p=>({id:p.clientId,label_id:p.labelId,frame:0,type:'points',outside:p.outside,occluded:p.occluded,points:p.points}))}));
- let actor=1,revision='2026-12-05T00:00:00Z',unsaved=false,confirmed=true,deny=false,serial=100;
+ let actor=1,revision='2026-12-05T00:00:00Z',unsaved=false,confirmed=true,deny=false,serial=100,assignee=2;
  const issues=[],comments=[],requests=[];
- const job={id:7,taskId:3,startFrame:0,stopFrame:7,labels:labels().map(l=>({id:l.id,name:l.name,type:l.type,structure:{sublabels:l.children,svg:{querySelectorAll:kind=>(kind==='circle'?l.nodes.map(n=>({'data-node-id':n.nodeId,'data-label-id':String(n.labelId)})):l.edges.map(e=>({'data-node-from':e[0],'data-node-to':e[1]}))).map(attrs=>({getAttribute:key=>attrs[key]}))}}})),annotations:{hasUnsavedChanges:()=>unsaved,put:()=>{throw Error('Review cannot put annotations');}},openIssue:async(issue,message)=>{
+ const job={id:7,taskId:3,startFrame:0,stopFrame:7,labels:labels().map(l=>({id:l.id,name:l.name,type:l.type,structure:{sublabels:l.children,svg:{querySelectorAll:kind=>(kind==='circle'?l.nodes.map(n=>({'data-node-id':n.nodeId,'data-label-id':String(n.labelId)})):l.edges.map(e=>({'data-node-from':e[0],'data-node-to':e[1]}))).map(attrs=>({getAttribute:key=>attrs[key]}))}}})),annotations:{get:async()=>native.skeletons.map(s=>({label:{id:s.labelId},clientID:s.clientId,serverID:s.serverId,group:{id:s.groupId},frame:0,shapeType:s.shapeType,objectType:s.objectType,outside:s.outside,points:[],elements:s.elements.map(p=>({label:{id:p.labelId},clientID:p.clientId,serverID:p.serverId,points:p.points,outside:p.outside,occluded:p.occluded,hidden:false}))})),hasUnsavedChanges:()=>unsaved,put:()=>{throw Error('Review cannot put annotations');}},openIssue:async(issue,message)=>{
    const row={id:serial++,job:issue.job,frame:issue.frame,owner:{id:actor}};issues.push(row);comments.push({id:serial++,issue:row.id,owner:{id:actor},message,created_date:'2026-12-05T00:01:00Z'});return row;
  }};
  const api={store:{getState:()=>({annotation:{job:{instance:job}}})},core:{classes:{Issue:class{constructor(v){Object.assign(this,v);}}}}};
  const fetcher=async(url,opts)=>{requests.push([url,opts.method]);if(deny)return new Response('{}',{status:403});const u=new URL(url),p=u.pathname;
-   const data=p==='/api/users/self'?{id:actor,username:'fixture-'+actor}:p==='/api/tasks/3'?{owner:{id:1}}:p==='/api/jobs/7'?{updated_date:revision,assignee:{id:2,username:'fixture-reviewer'}}:p==='/api/jobs/7/annotations'?{shapes,tags:[],tracks:[]}:p==='/api/issues'?{results:issues,next:null}:p==='/api/comments'?{results:comments.filter(c=>c.issue===Number(u.searchParams.get('issue_id'))),next:null}:null;
+   const data=p==='/api/users/self'?{id:actor,username:'fixture-'+actor}:p==='/api/tasks/3'?{owner:{id:1}}:p==='/api/jobs/7'?{updated_date:revision,assignee:{id:assignee,username:'fixture-reviewer'}}:p==='/api/jobs/7/annotations'?{shapes,tags:[],tracks:[]}:p==='/api/issues'?{results:issues,next:null}:p==='/api/comments'?{results:comments.filter(c=>c.issue===Number(u.searchParams.get('issue_id'))),next:null}:null;
    assert(data,'unexpected GET '+url);return Response.json(data);
  };
  const pixels={readFrame:async n=>({cvatFrame:n,originalFrame:n,pixels:{width:W,height:H,rgba:fixtureRgba(n)}})};
  const provider=()=>new NativeReviewProvider(adapter,permission,()=>api,()=>({origin,path:'/tasks/3/jobs/7'}),fetcher,pixels,()=>confirmed,{resolve:async()=>null});
- return {adapter,native,permission,api,job,issues,comments,requests,shapes,pixels,provider,frame:()=>adapter.getState().frame,meta:()=>adapter.getMetadata(),actor:n=>actor=n,revision:v=>revision=v,unsaved:v=>unsaved=v,confirm:v=>confirmed=v,deny:v=>deny=v};
+ return {adapter,native,permission,api,job,issues,comments,requests,shapes,pixels,provider,frame:()=>adapter.getState().frame,meta:()=>adapter.getMetadata(),actor:n=>actor=n,assign:n=>assignee=n,revision:v=>revision=v,unsaved:v=>unsaved=v,confirm:v=>confirmed=v,deny:v=>deny=v};
 }
 test('server-owned grant and independent reviewer receipt transfer across provider/browser sessions',async()=>{
  const f=setup(),p=f.provider();assert.equal(await p.resolve(f.frame(),f.meta()),null);await p.createGrant(f.frame(),f.meta(),1,2,()=>true);
@@ -56,4 +56,21 @@ test('observed correction invalidates consumed evidence even after Undo; a new h
  const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);assert(await p.resolve(f.frame(),f.meta()));
  p.invalidate(0);assert.equal(await p.resolve(f.frame(),f.meta()),null);assert.equal((await p.eligibility(f.frame(),f.meta())).canReview,true);
  await p.review(f.frame(),f.meta(),()=>true);assert(await p.resolve(f.frame(),f.meta()));
+});
+
+for(const kind of ['grant','decision','assignment','revision','native-root'])test('pinned review proof is revalidated and never revived after '+kind+' changes',async()=>{
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
+ const seed=await p.resolve(f.frame(),f.meta());assert(seed);assert.equal(await p.validate(seed,f.meta()),true);
+ const issues=[...f.issues];
+ if(kind==='grant')f.issues.splice(0,1);if(kind==='decision')f.issues.splice(1,1);if(kind==='assignment')f.assign(3);
+ if(kind==='revision')f.revision('2026-12-05T00:09:00Z');if(kind==='native-root')f.native.skeletons[0].elements[0].points[0]+=.5;
+ assert.equal(await p.validate(seed,f.meta()),false);
+ f.issues.splice(0,f.issues.length,...issues);f.assign(2);f.revision('2026-12-05T00:00:00Z');if(kind==='native-root')f.native.skeletons[0].elements[0].points[0]-=.5;
+ assert.equal(await p.validate(seed,f.meta()),false);assert.equal(await p.resolve(f.frame(),f.meta()),null);
+});
+
+test('unsaved target changes do not revoke an unchanged reviewed root; unsaved root edits do',async()=>{
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
+ const seed=await p.resolve(f.frame(),f.meta());f.unsaved(true);assert.equal(await p.validate(seed,f.meta()),true);
+ f.native.skeletons[0].elements[0].points[0]+=.25;assert.equal(await p.validate(seed,f.meta()),false);
 });

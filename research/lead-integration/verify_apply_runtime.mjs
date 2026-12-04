@@ -86,6 +86,16 @@ try{
    await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('chờ đồng bộ')&&!window.__qa.c.getState().canApply);
    const ids=await page.evaluate(async n=>(await window.__publicApply.store.getState().annotation.job.instance.annotations.get(n,true,[])).map(s=>s.clientID),n);assert.equal(ids.length,7);
    await page.evaluate(()=>window.__qa.c.apply());assert.deepEqual(await page.evaluate(async n=>(await window.__publicApply.store.getState().annotation.job.instance.annotations.get(n,true,[])).map(s=>s.clientID),n),ids);
+   if(n===2){const undoDestination=await page.evaluate(()=>window.__publicApply.store.getState().annotation.annotations.history.undo.at(-1)[1]);
+    await page.getByRole('spinbutton').first().blur();await page.keyboard.press('Control+z');
+    // Failed refresh leaves CVAT's UI history stale: native Undo may navigate to frame 1
+    // while undoing the actual frame-2 collection. Check the collection, then revisit 2.
+    await page.waitForFunction(async n=>(await window.__publicApply.store.getState().annotation.job.instance.annotations.get(n,true,[])).length===0,n);
+    await ready(undoDestination);
+    await change(n);assert.match((await runtime()).session.reason,/Undo Apply/);
+    await change(n+1);assert.equal(await page.evaluate(()=>window.__qa.c.getDraft()!==null),true);await change(n);
+    await page.keyboard.press('Control+Shift+z');await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===7);
+    pass('native Undo immediately after failed refresh preserves downstream before adapter displayed the put; Redo restores exact IDs');}
    await change(n+1);const downstream=await page.evaluate(()=>{window.__qa.downstream=window.__qa.c.getDraft();return window.__qa.downstream;});assert(downstream);assert.equal(downstream.generation,d.generation);
    await change(n);await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('Đã Apply'));await change(n+1);assert.equal(await page.evaluate(()=>window.__qa.c.getDraft()===window.__qa.downstream),true);await change(n);
    assert.equal((await server(job.job_id)).hash,baseline.hash);pass(`committed put + ${mode} refresh preserves downstream, blocks duplicate and recovers on native revisit`);
@@ -149,4 +159,4 @@ try{
  assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);pass('DMD/old jobs unchanged, gold HTTP403, zero unexpected writes or browser errors');
  await options.locator('#apply-revoke').click();await page.locator('#vilafive-extension').waitFor({state:'detached'});pass('separate Apply grant revocation tears down shipped runtime');
  await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,fixture:fixture.FIXTURE_ID,consecutive_applied_frames:5,real_tracker:'M2',synthetic_confirmation_only:true,production_approval_injected:false,baseline_hash:baseline.hash,saved_hash:saved.hash,cycle_native_save_requests:writes.length-setupWrites,setup_native_save_requests:setupWrites,writes,blocked,errors},null,2));
-}catch(e){await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,blocked,errors},null,2));throw e;}finally{await ctx.close();}
+}catch(e){const p=ctx.pages().find(p=>p.url().includes('/jobs/'));if(p)await writeFile(path.join(out,'failure-state.json'),JSON.stringify(await p.evaluate(async()=>({session:window.__qa?.c.getState(),metadata:window.__runtime?.()?.adapter.getMetadata(),uiHistory:window.__publicApply?.store.getState().annotation.annotations.history,coreHistory:await window.__publicApply?.store.getState().annotation.job.instance.actions.get()}))));await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,blocked,errors},null,2));throw e;}finally{await ctx.close();}

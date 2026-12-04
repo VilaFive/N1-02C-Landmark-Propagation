@@ -46,6 +46,18 @@ async function setup(method='m2',wrap=t=>t,writer=undefined){
  await until(()=>c.getState().canStart);
  return {...f,c,pixels,requests,tracker,approvals,route:p=>route=p,access:a=>allowed=a,dispose:()=>{c.dispose();pixels.dispose();f.adapter.dispose();}};
 }
+
+test('Start and Resume recheck approval; Stop cancels a late authority check',async()=>{
+ for(const mode of ['start','resume','stop']){
+  let calls=0;const f=await setup('m2',t=>({...t,track:async(...args)=>{calls++;return t.track(...args);}}));
+  if(mode==='resume'){f.c.start();await until(()=>f.c.getState().progress.done>=1);f.c.stop();}
+  const before=calls;let release;f.approvals.validate=()=>new Promise(r=>release=r);
+  if(mode==='resume')f.c.resume();else f.c.start();assert(release);assert.equal(f.c.getState().canStart,false);
+  if(mode==='stop')f.c.stop();release(mode==='stop');await tick();await tick();
+  assert.equal(calls,before);assert.equal(f.c.getState().canApply,false);
+  if(mode!=='stop')assert.match(f.c.getState().reason,/review.*thu hồi/);else assert.equal(f.c.getState().canStart,true);f.dispose();
+ }
+});
 for(const method of ['m1','m2'])test('actual '+method+' StepTracker chains 3 frames, immutable lineage and native target overlay',async()=>{
  const f=await setup(method);f.c.start();await until(()=>f.c.getState().phase==='done');assert.equal(f.c.getState().progress.done,3);
  assert.equal(f.c.getState().canApply,false);assert.equal(f.adapter.getMetadata().currentCvatFrame,0);

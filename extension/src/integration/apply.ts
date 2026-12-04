@@ -12,7 +12,7 @@ const requireValue=(ok:unknown,message:string):void=>{if(!ok)throw Error(message
 const signature=(states:readonly ObjectState[])=>JSON.stringify(states.map(readSkeleton));
 const semantic=(f:LandmarkFrame)=>JSON.stringify([...f.faces].sort((a,b)=>a.faceId<b.faceId?-1:a.faceId>b.faceId?1:0)
   .map(face=>[face.faceId,[...face.points].sort((a,b)=>a.semanticId-b.semanticId).map(p=>[p.semanticId,p.position?.x??null,p.position?.y??null,p.visibility])]));
-export type ApplyInput=Readonly<{seed:HumanSeed;draft:DraftFrame;isCurrent:()=>boolean;signal?:AbortSignal;onWriting?:()=>void}>;
+export type ApplyInput=Readonly<{seed:HumanSeed;draft:DraftFrame;isCurrent:()=>boolean;signal?:AbortSignal;onWriting?:()=>void;revalidate?:()=>Promise<boolean>}>;
 type History={undo:[string,number|null][];redo:[string,number|null][]};
 type Applied={job:number;task:number;frame:number;ids:readonly number[];content:string;state:"applied"|"undo";history:History|null;
   pending:boolean;verified:boolean;checking:boolean;observed:string;refreshError:boolean;snapshot:CvatSnapshot};
@@ -22,7 +22,7 @@ export type ApplyEvent=Readonly<{job:number;frame:number;kind:"pending"|"correct
 export class SyntheticApplyWriter{
   private grant:ApplyGrant|null;private busy=false;
   private applied=new Map<number,Applied>();
-  private history:History|null=null;private historyJob="";
+  private history:History|null=null;private historyJob="";private visit=0;private viewer="";
   private listeners=new Set<(event:ApplyEvent)=>void>();
   subscribe(listener:(event:ApplyEvent)=>void){this.listeners.add(listener);return()=>{this.listeners.delete(listener);};}
   private emit(e:Applied,kind:ApplyEvent["kind"],hasNative:boolean){for(const fn of [...this.listeners])try{fn({job:e.job,frame:e.frame,kind,hasNative});}catch{/* isolated consumer */}}
@@ -60,7 +60,7 @@ export class SyntheticApplyWriter{
     if(!before||!history)return;
     const count=before.undo.length-history.undo.length;
     if(count<=0||JSON.stringify(history.undo)!==JSON.stringify(before.undo.slice(0,-count))||
-      JSON.stringify(history.redo)!==JSON.stringify([...before.redo,...before.undo.slice(-count).reverse()]))return;
+      JSON.stringify(history.redo)!==JSON.stringify([...before.redo,...before.undo.slice(-count).reverse()])){if(count>0)this.history=before;return;}
     for(let i=before.undo.length-1;i>=history.undo.length;i--){
       const [action,frame]=before.undo[i],e=frame===null?undefined:this.applied.get(frame);
       if(action==="Created objects"&&e?.state==="applied"&&e.history&&
@@ -70,6 +70,7 @@ export class SyntheticApplyWriter{
   /** Preserve exact Apply deltas across visits/Save. Only a proven native Undo may remove them. */
   observeNative():"applied"|"undo"|"pending"|null{
     const s=this.adapter.getState(),m=this.adapter.getMetadata();if(s.status!=="ready"||!m)return null;
+    const viewer=`${m.taskId}/${m.jobId}/${m.currentCvatFrame}`;if(viewer!==this.viewer){this.viewer=viewer;this.visit++;}
     const history=this.context()?.store.getState().annotation.annotations.history;
     this.observeHistory(history,`${m.taskId}/${m.jobId}`);
     const e=this.applied.get(m.currentCvatFrame);if(!e||e.job!==m.jobId||e.task!==m.taskId)return null;
@@ -85,7 +86,7 @@ export class SyntheticApplyWriter{
     // The adapter may still show the pre-put snapshot or an incomplete refresh. Do not
     // mistake it for a correction: compare the authoritative public collection first.
     if(e.pending){
-      const observed=JSON.stringify([s.frame.key,history]);
+      const observed=JSON.stringify([this.visit,s.frame.key,history]);
       if(!e.checking&&observed!==e.observed){const api=this.context(),job=api?.store.getState().annotation.job.instance;
         if(api&&job)void this.reconcile(e,api,job);}
       return "pending";
@@ -97,10 +98,12 @@ export class SyntheticApplyWriter{
     return e&&e.job===m.jobId&&e.task===m.taskId?(e.pending?`Đã thêm annotation; chờ đồng bộ CVAT${e.refreshError?" (refresh lỗi)":""}. Đổi frame rồi quay lại; không Apply lại`:e.state==="applied"?"Đã Apply · proposal chưa duyệt; Undo/Save native":"Đã Undo Apply · draft gốc còn nguyên"):"";
   }
   private async reconcile(e:Applied,api:PublicPluginContext,job:Job):Promise<void>{
-    e.checking=true;
-    const observed=this.adapter.getState();e.observed=JSON.stringify([observed.status==="ready"?observed.frame.key:null,api.store.getState().annotation.annotations.history]);
+    e.checking=true;e.verified=false;
+    const observed=this.adapter.getState();e.observed=JSON.stringify([this.visit,observed.status==="ready"?observed.frame.key:null,api.store.getState().annotation.annotations.history]);
     const current=()=>this.applied.get(e.frame)===e&&this.context()===api&&api.store.getState().annotation.job.instance===job&&job.id===e.job&&this.route().path===`/tasks/${e.task}/jobs/${e.job}`;
     try{
+      const history=job.actions?.get?await job.actions.get():api.store.getState().annotation.annotations.history;if(!current())return;
+      this.observeHistory(history,`${e.task}/${e.job}`);
       const raw=await job.annotations.get(e.frame,true,[]);if(!current())return;
       const checker=new CvatReadOnlyAdapter(this.permission);checker.update(this.permission.origin,{...e.snapshot,skeletons:raw.map(readSkeleton)});const state=checker.getState();checker.dispose();
       const exact=state.status==="ready"&&raw.length===7&&raw.map(s=>s.clientID).sort((a,b)=>a-b).join()===e.ids.join()&&semantic(state.frame)===e.content;
@@ -108,13 +111,14 @@ export class SyntheticApplyWriter{
         this.invalidateFrom(e.frame);this.emit(e,"correction",raw.length>0);return;
       }
       e.verified=true;
-      const observed=this.adapter.getState();e.observed=JSON.stringify([observed.status==="ready"?observed.frame.key:null,api.store.getState().annotation.annotations.history]);
+      if(exact&&!e.history&&history?.undo.at(-1)?.[0]==="Created objects"&&history.undo.at(-1)?.[1]===e.frame)e.history=structuredClone(history);
+      const observed=this.adapter.getState();e.observed=JSON.stringify([this.visit,observed.status==="ready"?observed.frame.key:null,api.store.getState().annotation.annotations.history]);
       this.emit(e,"pending",raw.length>0);
-    }catch{/* Put is already committed. Unknown readback keeps Apply locked; never retry put. */}
+    }catch{if(current()){e.verified=false;this.emit(e,"pending",false);}/* Retry only on a new native visit/history observation, never retry put. */}
     finally{e.checking=false;}
   }
   invalidateFrom(frame:number):void{for(const n of this.applied.keys())if(n>=frame)this.applied.delete(n);}
-  reset():void{this.applied.clear();this.history=null;this.historyJob="";}
+  reset():void{this.applied.clear();this.history=null;this.historyJob="";this.viewer="";this.visit++;}
   async apply(input:ApplyInput):Promise<"applied"|"pending"|"cancelled">{
     const reason=this.reason(input.draft);if(reason)throw Error(reason);
     requireValue(!input.signal?.aborted&&input.isCurrent(),"Draft stale");
@@ -126,6 +130,7 @@ export class SyntheticApplyWriter{
     const targetKey=JSON.stringify(s.frame.key),generation=draft.generation;
     requireValue(draft.humanSeed.contentHash===seed.ref.contentHash&&draft.humanSeed.sequenceId===seed.ref.sequenceId&&draft.humanSeed.cvatFrame===seed.ref.cvatFrame&&draft.humanSeed.originalFrame===seed.ref.originalFrame&&draft.hops===draft.target.originalFrame-seed.ref.originalFrame&&draft.parentOriginalFrame===draft.target.originalFrame-1&&Number.isSafeInteger(generation)&&generation>0,"Lineage không khớp seed");
     requireValue(draft.faces.every(f=>f.points.every(p=>p.seedVisibility===seed.frame.faces.find(h=>h.faceId===f.faceId)?.points.find(h=>h.semanticId===p.semanticId)?.visibility)),"Seed visibility không khớp lineage");
+    const viewer=`${m.taskId}/${m.jobId}/${m.currentCvatFrame}`;if(viewer!==this.viewer){this.viewer=viewer;this.visit++;}
     this.busy=true;
     try{
       const api=this.context();if(!api)throw Error("Public API đã đóng");
@@ -159,11 +164,17 @@ export class SyntheticApplyWriter{
         })});
       });
       guard();
+      requireValue(input.revalidate&&await input.revalidate(),"Bằng chứng review đã thu hồi hoặc không còn khớp");guard();
+      const finalSeed=await job.annotations.get(seed.ref.cvatFrame,true,[]);guard();requireValue(signature(finalSeed)===seedSignature,"Seed đổi sau kiểm review");
+      const finalTarget=await job.annotations.get(m.currentCvatFrame,true,[]);guard();requireValue(!finalTarget.length,"Target đã có annotation; không ghi đè");
       input.onWriting?.();
       const ids=await job.annotations.put(objects);
       const committed:Applied={job:m.jobId,task:m.taskId,frame:m.currentCvatFrame,ids:[...ids].sort((a,b)=>a-b),state:"applied",history:null,pending:true,verified:false,checking:true,observed:"",refreshError:false,
         snapshot:{...snapshot,frame:m.currentCvatFrame},content:semantic({...seed.frame,faces:draft.faces.map(f=>({faceId:f.faceId,points:f.points.map(p=>({...p,visibility:"visible" as const}))}))})};
       this.applied.set(m.currentCvatFrame,committed);
+      try{const history=job.actions?.get?await job.actions.get():api.store.getState().annotation.annotations.history;
+        if(history?.undo.at(-1)?.[0]==="Created objects"&&history.undo.at(-1)?.[1]===m.currentCvatFrame){committed.history=structuredClone(history);this.observeHistory(history,`${m.taskId}/${m.jobId}`);}
+      }catch{/* Missing history cannot prove Undo; readback still stays pending. */}
       // Refresh only the same live job/frame. A late completion must not navigate a different job.
       const a=api.store.getState().annotation,r=this.route();
       try{if(this.context()===api&&a.job.instance===job&&a.player.frame.number===m.currentCvatFrame&&r.path===`/tasks/${m.taskId}/jobs/${m.jobId}`)

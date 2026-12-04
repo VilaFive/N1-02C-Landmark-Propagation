@@ -50,7 +50,8 @@ export async function importReviewedSeed(manifestBytes:Uint8Array,normalizedByte
     contentHash:await contentHash(frame),approvedBy:"reviewer:"+await hash(new TextEncoder().encode(m.reviewer)),approvedAtMs:Date.parse(m.reviewed_at),decisionHash:m.review_decision_sha256,manifestHash:await hash(manifestBytes),normalizedHash:m.normalized_sha256};
   return parseApprovals({origin:permission.origin,entries:[entry]}).entries[0];
 }
-export interface ApprovalProvider {resolve(frame:LandmarkFrame,meta:LiveMetadata):Promise<HumanSeed|null>;
+export interface ApprovalProvider {validate?(seed:HumanSeed,meta:LiveMetadata):Promise<boolean>;
+  resolve(frame:LandmarkFrame,meta:LiveMetadata):Promise<HumanSeed|null>;
   eligibility?(frame:LandmarkFrame,meta:LiveMetadata):Promise<{canReview:boolean;reason:string}>;
   review?(frame:LandmarkFrame,meta:LiveMetadata,isCurrent:()=>boolean):Promise<number>;
   invalidate?(cvatFrame:number):void;

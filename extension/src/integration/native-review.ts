@@ -1,5 +1,5 @@
 import {CvatReadOnlyAdapter,type LiveMetadata,type LivePermission,type CvatSnapshot} from "../adapter/live.js";
-import {readLabels,type ObjectState,type PublicPluginContext} from "../adapter/cvat-plugin.js";
+import {readLabels,readSkeleton,type ObjectState,type PublicPluginContext} from "../adapter/cvat-plugin.js";
 import type {LandmarkFrame} from "../../../packages/qc-core/src/contracts/types.js";
 import type {HumanSeed} from "../../../packages/qc-core/src/contracts/lineage.js";
 import type {ApprovalProvider} from "./approval.js";
@@ -26,8 +26,9 @@ const nativeSeed=(frame:LandmarkFrame):LandmarkFrame=>({...structuredClone(frame
  * Task owner is the grant authority in this PoC; delegated Lead authority is not inferred.
  */
 export class NativeReviewProvider implements ApprovalProvider{
-  private accepted=new Map<string,string>();private invalidated=new Set<string>();
-  invalidate(frame:number){const key=`${this.adapter.getMetadata()?.jobId}/${frame}`,proof=this.accepted.get(key);if(proof)this.invalidated.add(proof);this.accepted.delete(key);}
+  private accepted=new Map<string,Set<string>>();private invalidated=new Set<string>();private proofs=new WeakMap<HumanSeed,string>();
+  private remember(key:string,proof:string,seed?:HumanSeed){const all=this.accepted.get(key)??new Set<string>();all.add(proof);this.accepted.set(key,all);if(seed)this.proofs.set(seed,proof);}
+  invalidate(frame:number){const key=`${this.adapter.getMetadata()?.jobId}/${frame}`,proof=this.accepted.get(key);if(proof)for(const item of proof)this.invalidated.add(item);this.accepted.delete(key);}
   constructor(private adapter:CvatReadOnlyAdapter,private permission:LivePermission,private context:()=>PublicPluginContext|null,
     private route:()=>{origin:string;path:string},private fetcher:typeof fetch,private pixels:Pick<CvatPixelReader,"readFrame">,
     private confirm:(message:string)=>boolean,private fallback:ApprovalProvider){this.permission=structuredClone(permission);}
@@ -42,11 +43,19 @@ export class NativeReviewProvider implements ApprovalProvider{
     const response=await this.fetcher(new URL(path,r.origin).href,{method:"GET",credentials:"same-origin",redirect:"error",cache:"no-store"});
     need(response.ok,`Không xác minh được review (HTTP ${response.status})`);return response.json();
   }
-  private async snapshot(frame:LandmarkFrame,meta:LiveMetadata){
+  private async nativeMatches(frame:LandmarkFrame,meta:LiveMetadata):Promise<boolean>{
+    const api=this.context(),job=api?.store.getState().annotation.job.instance,r=this.route(),grant=this.permission.jobs[meta.jobId];
+    need(job?.id===meta.jobId&&job.taskId===meta.taskId&&grant?.readPixels&&r.origin===this.permission.origin&&LOCAL_ORIGINS.some(o=>o===r.origin)&&r.path===`/tasks/${meta.taskId}/jobs/${meta.jobId}`&&grant.originalFrames[meta.currentCvatFrame]===meta.originalFrame,"Review root context changed");
+    const raw=await job!.annotations.get(meta.currentCvatFrame,true,[]),checker=new CvatReadOnlyAdapter(this.permission);
+    checker.update(this.permission.origin,{version:meta.cvatVersion,jobId:meta.jobId,taskId:meta.taskId,frame:meta.currentCvatFrame,startFrame:job!.startFrame,stopFrame:job!.stopFrame,frameNumbers:[...meta.frameNumbers],width:frame.width,height:frame.height,filename:"review-root-check",loading:false,annotationsReady:true,filtersActive:false,deleted:false,deletedFrames:[...(meta.deletedCvatFrames??[])],labels:readLabels(job!.labels),skeletons:raw.map(readSkeleton)});
+    const native=checker.getState();checker.dispose();return native.status==="ready"&&await contentHash(native.frame)===await contentHash(frame);
+  }
+  private async snapshot(frame:LandmarkFrame,meta:LiveMetadata,allowUnsaved=false){
     need(this.scope(meta),"Review trực tiếp chỉ được thử trên fixture synthetic; dùng gói reviewed");
     const api=this.context(),job=api?.store.getState().annotation.job.instance;
-    need(api&&job?.id===meta.jobId&&job.taskId===meta.taskId&&typeof job.annotations.hasUnsavedChanges==="function"&&!job.annotations.hasUnsavedChanges(),"Cần Save native và API công khai trước khi review");
+    need(api&&job?.id===meta.jobId&&job.taskId===meta.taskId&&typeof job.annotations.hasUnsavedChanges==="function"&&(allowUnsaved||!job.annotations.hasUnsavedChanges()),"Cần Save native và API công khai trước khi review");
     const source=nativeSeed(frame);assertHumanSeedFrame(source);
+    if(allowUnsaved)need(await this.nativeMatches(source,meta),"Native seed differs from reviewed root");
     const [data,jobData,task]=await Promise.all([this.read(`/api/jobs/${meta.jobId}/annotations`),this.read(`/api/jobs/${meta.jobId}`),this.read(`/api/tasks/${meta.taskId}`)]);
     need(!data.tags?.length&&!data.tracks?.length&&typeof jobData.updated_date==="string"&&Number.isSafeInteger(task.owner?.id),"Không xác minh được revision/owner native");
     const shapes=(data.shapes as Json[]).filter(s=>s.frame===meta.currentCvatFrame);
@@ -75,8 +84,8 @@ export class NativeReviewProvider implements ApprovalProvider{
     }
     return rows;
   }
-  private grant(rows:RecordEntry[],binding:Binding,owner:number):RecordEntry|undefined{
-    return rows.find(e=>e.value.schema==="vf50-review-grant-v1"&&e.owner===owner&&sameBinding(e.value,binding));
+  private grant(rows:RecordEntry[],binding:Binding,owner:number,assignee:User|null):RecordEntry|undefined{
+    return rows.find(e=>e.value.schema==="vf50-review-grant-v1"&&e.owner===owner&&e.value.annotator===owner&&e.value.reviewer!==owner&&e.value.reviewer===assignee?.id&&sameBinding(e.value,binding));
   }
   private decision(rows:RecordEntry[],grant:RecordEntry,binding:Binding):RecordEntry|undefined{
     return rows.find(e=>!this.invalidated.has(`issue:${e.id}:${e.hash}`)&&e.value.schema==="vf50-review-decision-v1"&&e.owner===grant.value.reviewer&&e.value.reviewer===e.owner&&e.value.annotator===grant.value.annotator&&
@@ -84,7 +93,7 @@ export class NativeReviewProvider implements ApprovalProvider{
   }
   async eligibility(frame:LandmarkFrame,meta:LiveMetadata):Promise<{canReview:boolean;reason:string}>{
     if(!this.scope(meta))return {canReview:false,reason:"Review trực tiếp chưa được cấp cho dữ liệu này; dùng gói reviewed"};
-    try{const s=await this.snapshot(frame,meta),[actor,rows]=await Promise.all([this.read("/api/users/self"),this.records(meta.jobId)]),grant=this.grant(rows,s.binding,s.owner);
+    try{const s=await this.snapshot(frame,meta),[actor,rows]=await Promise.all([this.read("/api/users/self"),this.records(meta.jobId)]),grant=this.grant(rows,s.binding,s.owner,s.assignee);
       need(grant&&grant.value.reviewer===actor.id&&actor.id!==grant.value.annotator,"Cần grant owner cấp cho reviewer độc lập đang đăng nhập");
       need(s.api.core.classes.Issue&&s.job.openIssue,"Thiếu API issue công khai; dùng gói reviewed");
       need(!this.decision(rows,grant!,s.binding),"Revision này đã review; dùng seed đã duyệt");
@@ -102,7 +111,7 @@ export class NativeReviewProvider implements ApprovalProvider{
     return this.publish(s,value,actor.id,isCurrent,`Cấp review SYNTHETIC job ${meta.jobId}, frame ${meta.currentCvatFrame}, annotator #${annotator}, reviewer #${reviewer}?`);
   }
   async review(frame:LandmarkFrame,meta:LiveMetadata,isCurrent:()=>boolean):Promise<number>{
-    const s=await this.snapshot(frame,meta),[actor,rows]=await Promise.all([this.read("/api/users/self"),this.records(meta.jobId)]),grant=this.grant(rows,s.binding,s.owner);
+    const s=await this.snapshot(frame,meta),[actor,rows]=await Promise.all([this.read("/api/users/self"),this.records(meta.jobId)]),grant=this.grant(rows,s.binding,s.owner,s.assignee);
     need(grant&&grant.value.reviewer===actor.id&&actor.id!==grant.value.annotator,"Reviewer không được cấp quyền hoặc đang tự review");
     need(!this.decision(rows,grant!,s.binding),"Revision này đã review; dùng seed đã duyệt");
     const value:Decision={...s.binding,schema:"vf50-review-decision-v1",annotator:grant!.value.annotator,reviewer:actor.id,grantIssue:grant!.id,grantHash:grant!.hash,decision:"reviewed"};
@@ -113,6 +122,11 @@ export class NativeReviewProvider implements ApprovalProvider{
     guard();const read=await this.pixels.readFrame(value.frame,new AbortController().signal);await verifyFixturePixels(value.frame,read.pixels);guard();
     need(this.confirm(message),"Đã hủy review");guard();
     const fresh=await this.snapshot(s.source,this.adapter.getMetadata()!);guard();need(sameBinding(fresh.binding,s.binding),"Revision đã đổi; review lại");
+    need(value.annotator===fresh.owner&&value.reviewer!==fresh.owner&&value.reviewer===fresh.assignee?.id,"Owner/assignee đã đổi; không cấp hoặc xác nhận review");
+    if(value.schema==="vf50-review-decision-v1"){
+      const rows=await this.records(value.job),grant=this.grant(rows,fresh.binding,fresh.owner,fresh.assignee);guard();
+      need(grant?.id===value.grantIssue&&grant.hash===value.grantHash,"Grant đã thu hồi hoặc đổi; không ghi quyết định");
+    }
     need(s.api.core.classes.Issue&&s.job.openIssue,"Thiếu API issue công khai; dùng gói reviewed");
     const issue=await s.job.openIssue!(new s.api.core.classes.Issue!({job:value.job,frame:value.frame,position:[0,0,FIXTURE_WIDTH-1,FIXTURE_HEIGHT-1]}),JSON.stringify(value));
     guard();const records=await this.records(value.job),stored=records.find(e=>e.id===issue.id&&e.owner===actor&&e.hash);
@@ -120,16 +134,34 @@ export class NativeReviewProvider implements ApprovalProvider{
     const after=await this.snapshot(s.source,this.adapter.getMetadata()!);guard();need(sameBinding(after.binding,s.binding),"Native revision đã đổi sau review; cần review lại");
     return issue.id!;
   }
+  /** Recheck the exact consumed proof; never substitute another receipt after revocation. */
+  async validate(seed:HumanSeed,meta:LiveMetadata):Promise<boolean>{
+    const proof=this.proofs.get(seed),sourceMeta={...meta,currentCvatFrame:seed.ref.cvatFrame,originalFrame:seed.ref.originalFrame};
+    if(!proof||this.invalidated.has(proof))return false;
+    try{
+      if(proof.startsWith("import:")){
+        const imported=await this.fallback.resolve(seed.frame,sourceMeta);
+        if(imported&&await this.nativeMatches(seed.frame,sourceMeta)&&proof===`import:${meta.jobId}/${seed.ref.cvatFrame}:${imported.ref.contentHash}:${imported.approvedBy}:${imported.approvedAtMs}`)return true;
+      }else{
+        const s=await this.snapshot(seed.frame,sourceMeta,true),rows=await this.records(meta.jobId),grant=this.grant(rows,s.binding,s.owner,s.assignee);
+        const receipt=grant&&rows.find(e=>`issue:${e.id}:${e.hash}`===proof);
+        if(grant&&receipt&&this.decision([receipt],grant,s.binding))return true;
+      }
+    }catch{/* Unknown authority/revision/readback fails closed. */}
+    this.invalidate(seed.ref.cvatFrame);return false;
+  }
   async resolve(frame:LandmarkFrame,meta:LiveMetadata):Promise<HumanSeed|null>{
     const key=`${meta.jobId}/${meta.currentCvatFrame}`,imported=await this.fallback.resolve(frame,meta);
-    if(imported){const proof=`import:${key}:${imported.ref.contentHash}:${imported.approvedBy}:${imported.approvedAtMs}`;if(!this.invalidated.has(proof)){this.accepted.set(key,proof);return imported;}}
+    if(imported){const proof=`import:${key}:${imported.ref.contentHash}:${imported.approvedBy}:${imported.approvedAtMs}`;if(!this.invalidated.has(proof)){this.remember(key,proof,imported);return imported;}}
     if(!this.scope(meta))return null;
-    try{const s=await this.snapshot(frame,meta),rows=await this.records(meta.jobId),grant=this.grant(rows,s.binding,s.owner);if(!grant)return null;
+    try{const s=await this.snapshot(frame,meta),rows=await this.records(meta.jobId),grant=this.grant(rows,s.binding,s.owner,s.assignee);if(!grant)return null;
+      for(const row of rows)if(row.value.schema==="vf50-review-decision-v1"&&sameBinding(row.value,s.binding))this.remember(key,`issue:${row.id}:${row.hash}`);
       const receipt=this.decision(rows,grant,s.binding);
       if(!receipt)return null;
       const image=await this.pixels.readFrame(meta.currentCvatFrame,new AbortController().signal);await verifyFixturePixels(meta.currentCvatFrame,image.pixels);
-      this.accepted.set(key,`issue:${receipt.id}:${receipt.hash}`);
-      return createHumanSeed(s.source,{confirmed:true,approvedBy:"reviewer:"+await reviewHash(receipt.owner),approvedAtMs:Date.parse(receipt.created),cvatFrame:meta.currentCvatFrame,originalFrame:meta.originalFrame});
+      const proof=`issue:${receipt.id}:${receipt.hash}`;
+      const seed=await createHumanSeed(s.source,{confirmed:true,approvedBy:"reviewer:"+await reviewHash(receipt.owner),approvedAtMs:Date.parse(receipt.created),cvatFrame:meta.currentCvatFrame,originalFrame:meta.originalFrame});
+      this.remember(key,proof,seed);return seed;
     }catch{return null;}
   }
 }
