@@ -67,12 +67,18 @@ export function mountUi(root, adapter, options = {}) {
     const act = doc.createElement("button");
     act.type = "button";
     act.className = "act";
+    const apply = doc.createElement("button");
+    apply.type = "button";
+    apply.className = "act";
+    apply.textContent = "Áp dụng frame này";
+    apply.hidden = true;
+    apply.disabled = true;
     const why = doc.createElement("p");
     why.className = "why";
     why.id = "vf-why";
     const note = doc.createElement("p");
     note.className = "note";
-    bd.append(st, meta, bar, act, why, note);
+    bd.append(st, meta, bar, act, apply, why, note);
     box.append(hd, bd);
     shadow.append(svg, box);
     root.append(host);
@@ -85,7 +91,7 @@ export function mountUi(root, adapter, options = {}) {
     let overlayCount = 0;
     let vm = null;
     const drag = new DragTracker();
-    const cache = { status: "", meta: "", why: "", note: "", label: "", progress: -1, enabled: false, hasAction: true, mock: false, open: true };
+    const cache = { status: "", meta: "", why: "", note: "", label: "", progress: -1, enabled: false, hasAction: true, mock: false, open: true, secondary: false, secondaryEnabled: false };
     /* ---- render ---- */
     const place = () => {
         const r = box.getBoundingClientRect();
@@ -177,6 +183,15 @@ export function mountUi(root, adapter, options = {}) {
                 act.disabled = !a.enabled;
             }
         }
+        const secondary = vm.secondaryAction;
+        if (cache.secondary !== !!secondary) {
+            cache.secondary = !!secondary;
+            apply.hidden = !secondary;
+        }
+        if (cache.secondaryEnabled !== !!secondary?.enabled) {
+            cache.secondaryEnabled = !!secondary?.enabled;
+            apply.disabled = !secondary?.enabled;
+        }
         if (cache.why !== vm.why) {
             cache.why = vm.why;
             why.textContent = vm.why;
@@ -247,6 +262,8 @@ export function mountUi(root, adapter, options = {}) {
             controls.apply?.();
     };
     act.addEventListener("click", onAct);
+    apply.addEventListener("click", () => { if (vm?.secondaryAction?.enabled && controls?.getState().canApply === true)
+        controls.apply?.(); });
     const onDown = (e) => {
         if (e.button !== 0)
             return;

@@ -1,0 +1,190 @@
+import { CvatReadOnlyAdapter } from "../adapter/live.js";
+import { readLabels, readSkeleton } from "../adapter/cvat-plugin.js";
+import { contentHash } from "./lineage.js";
+import { parseApplyGrant } from "./apply-permission.js";
+import { FIXTURE_WIDTH, FIXTURE_HEIGHT, FIXTURE_FRAMES, verifyFixturePixels } from "./synthetic-fixture.js";
+const requireValue = (ok, message) => { if (!ok)
+    throw Error(message); };
+const signature = (states) => JSON.stringify(states.map(readSkeleton));
+const semantic = (f) => JSON.stringify([...f.faces].sort((a, b) => a.faceId < b.faceId ? -1 : a.faceId > b.faceId ? 1 : 0)
+    .map(face => [face.faceId, [...face.points].sort((a, b) => a.semanticId - b.semanticId).map(p => [p.semanticId, p.position?.x ?? null, p.position?.y ?? null, p.visibility])]));
+/** The only native writer. No save API, REST mutation, raw Redux action or private hook. */
+export class SyntheticApplyWriter {
+    adapter;
+    permission;
+    context;
+    route;
+    confirm;
+    pixels;
+    grant;
+    busy = false;
+    applied = new Map();
+    history = null;
+    historyJob = "";
+    constructor(adapter, permission, grant, context, route, confirm, pixels) {
+        this.adapter = adapter;
+        this.permission = permission;
+        this.context = context;
+        this.route = route;
+        this.confirm = confirm;
+        this.pixels = pixels;
+        this.permission = structuredClone(permission);
+        this.grant = grant ? parseApplyGrant(grant) : null;
+    }
+    reason(draft) {
+        const s = this.adapter.getState(), m = this.adapter.getMetadata(), r = this.route();
+        if (this.busy)
+            return "Đang Apply; chờ CVAT cập nhật";
+        if (!m || s.status !== "ready" || !draft)
+            return "Chưa có draft tại frame này";
+        const g = this.grant?.jobs[m.jobId], p = this.permission.jobs[m.jobId];
+        if (!g || this.grant?.origin !== r.origin || r.origin !== this.permission.origin || m.cvatVersion !== this.grant.version || r.path !== `/tasks/${m.taskId}/jobs/${m.jobId}` || g.taskId !== m.taskId || g.sequenceId !== s.frame.key.sequenceId || p?.sequenceId !== g.sequenceId || p.readPixels !== true || !p.ungroupedDriverId || !g.frames.includes(m.currentCvatFrame))
+            return "Apply chỉ được cấp riêng cho frame synthetic";
+        if (!this.context())
+            return "Chưa có public CVAT writer";
+        if (!this.pixels || s.frame.width !== FIXTURE_WIDTH || s.frame.height !== FIXTURE_HEIGHT || m.frameNumbers.length !== FIXTURE_FRAMES || m.frameNumbers.some((n, i) => n !== i || p.originalFrames[n] !== i))
+            return "Chưa khớp cấu trúc fixture synthetic đã biết";
+        if (m.skeletons.length || s.frame.faces.length)
+            return "Target đã có nhãn native; không ghi đè";
+        if (draft.target.cvatFrame !== m.currentCvatFrame || draft.target.originalFrame !== m.originalFrame || draft.target.sequenceId !== g.sequenceId || draft.faces.length !== 1 || draft.faces[0].faceId !== p.ungroupedDriverId)
+            return "Draft/mapping/driver không khớp";
+        const pts = draft.faces[0].points;
+        const occluded = pts.filter(p => p.seedVisibility === "occluded" || p.visibility === "occluded").map(p => p.semanticId).sort((a, b) => a - b);
+        if (occluded.length)
+            return `Occluded cần xử lý: ID ${occluded.join(", ")}; khóa Apply, không đổi thành Visible`;
+        if (pts.length !== 50 || new Set(pts.map(p => p.semanticId)).size !== 50 || pts.some(p => !Number.isInteger(p.semanticId) || p.semanticId < 0 || p.semanticId > 49 || p.state !== "proposed" || p.visibility !== "unknown" || p.seedVisibility === "outside" || p.reason !== null || !p.position || !Number.isFinite(p.position.x) || !Number.isFinite(p.position.y) || p.position.x < 0 || p.position.y < 0 || p.position.x >= s.frame.width || p.position.y >= s.frame.height))
+            return "Apply cần đủ 50 điểm; lost/null hoặc tọa độ lỗi bị chặn";
+        return null;
+    }
+    /** Follow the public global history, including transitions on other/empty frames.
+     * A recorded Apply owns its creation prefix; a later revisit must never replace it.
+     * Missing/ambiguous history cannot prove an Undo. Exact IDs/content are still checked below.
+     */
+    observeHistory(history, job) {
+        if (this.historyJob !== job) {
+            this.history = null;
+            this.historyJob = job;
+        }
+        const before = this.history;
+        this.history = history ? structuredClone(history) : null;
+        if (!before || !history)
+            return;
+        const count = before.undo.length - history.undo.length;
+        if (count <= 0 || JSON.stringify(history.undo) !== JSON.stringify(before.undo.slice(0, -count)) ||
+            JSON.stringify(history.redo) !== JSON.stringify([...before.redo, ...before.undo.slice(-count).reverse()]))
+            return;
+        for (let i = before.undo.length - 1; i >= history.undo.length; i--) {
+            const [action, frame] = before.undo[i], e = frame === null ? undefined : this.applied.get(frame);
+            if (action === "Created objects" && e?.state === "applied" && e.history &&
+                JSON.stringify(e.history.undo) === JSON.stringify(before.undo.slice(0, i + 1)))
+                e.state = "undo";
+        }
+    }
+    /** Preserve exact Apply deltas across visits/Save. Only a proven native Undo may remove them. */
+    observeNative() {
+        const s = this.adapter.getState(), m = this.adapter.getMetadata();
+        if (s.status !== "ready" || !m)
+            return null;
+        const history = this.context()?.store.getState().annotation.annotations.history;
+        this.observeHistory(history, `${m.taskId}/${m.jobId}`);
+        const e = this.applied.get(m.currentCvatFrame);
+        if (!e || e.job !== m.jobId || e.task !== m.taskId)
+            return null;
+        if (m.skeletons.length === 7 && m.skeletons.map(s => s.clientId).sort((a, b) => a - b).join() === e.ids.join() && semantic(s.frame) === e.content) {
+            e.state = "applied";
+            if (!e.history && history?.undo.at(-1)?.[0] === "Created objects" && history.undo.at(-1)?.[1] === m.currentCvatFrame)
+                e.history = structuredClone(history);
+            return "applied";
+        }
+        if (!m.skeletons.length && !s.frame.faces.length) {
+            if (e.state === "undo")
+                return "undo";
+        }
+        this.invalidateFrom(m.currentCvatFrame);
+        return null;
+    }
+    status() {
+        const m = this.adapter.getMetadata();
+        if (!m)
+            return "";
+        const e = this.applied.get(m.currentCvatFrame);
+        return e && e.job === m.jobId && e.task === m.taskId ? (e.state === "applied" ? "Đã Apply · proposal chưa duyệt; Undo/Save native" : "Đã Undo Apply · draft gốc còn nguyên") : "";
+    }
+    invalidateFrom(frame) { for (const n of this.applied.keys())
+        if (n >= frame)
+            this.applied.delete(n); }
+    reset() { this.applied.clear(); this.history = null; this.historyJob = ""; }
+    async apply(input) {
+        const reason = this.reason(input.draft);
+        if (reason)
+            throw Error(reason);
+        requireValue(!input.signal?.aborted && input.isCurrent(), "Draft stale");
+        const seed = structuredClone(input.seed), draft = structuredClone(input.draft), m = this.adapter.getMetadata(), s = this.adapter.getState();
+        if (s.status !== "ready")
+            throw Error("Target không sẵn sàng");
+        requireValue(seed.guideline === "VF50-BP1" && seed.ref.sequenceId === s.frame.key.sequenceId && seed.frame.key.sequenceId === s.frame.key.sequenceId && seed.frame.width === s.frame.width && seed.frame.height === s.frame.height && seed.ref.cvatFrame < m.currentCvatFrame, "Seed identity/dimensions không khớp target");
+        const sourceIndex = m.frameNumbers.indexOf(seed.ref.cvatFrame), targetIndex = m.frameNumbers.indexOf(m.currentCvatFrame), mapping = this.permission.jobs[m.jobId].originalFrames;
+        requireValue(sourceIndex >= 0 && targetIndex > sourceIndex && m.frameNumbers.slice(sourceIndex, targetIndex + 1).every((n, i, ns) => !m.deletedCvatFrames?.includes(n) && (!i || n === ns[i - 1] + 1 && mapping[n] === mapping[ns[i - 1]] + 1)), "Mapping seed-target có gap/frame xóa");
+        const targetKey = JSON.stringify(s.frame.key), generation = draft.generation;
+        requireValue(draft.humanSeed.contentHash === seed.ref.contentHash && draft.humanSeed.sequenceId === seed.ref.sequenceId && draft.humanSeed.cvatFrame === seed.ref.cvatFrame && draft.humanSeed.originalFrame === seed.ref.originalFrame && draft.hops === draft.target.originalFrame - seed.ref.originalFrame && draft.parentOriginalFrame === draft.target.originalFrame - 1 && Number.isSafeInteger(generation) && generation > 0, "Lineage không khớp seed");
+        requireValue(draft.faces.every(f => f.points.every(p => p.seedVisibility === seed.frame.faces.find(h => h.faceId === f.faceId)?.points.find(h => h.semanticId === p.semanticId)?.visibility)), "Seed visibility không khớp lineage");
+        this.busy = true;
+        try {
+            const api = this.context();
+            if (!api)
+                throw Error("Public API đã đóng");
+            const job = api.store.getState().annotation.job.instance;
+            const guard = () => {
+                const now = this.adapter.getState(), a = api.store.getState().annotation, r = this.route(), g = this.grant?.jobs[m.jobId];
+                requireValue(!input.signal?.aborted && input.isCurrent() && this.context() === api && a.job.instance === job && job.id === m.jobId && job.taskId === m.taskId && now.status === "ready" && JSON.stringify(now.frame.key) === targetKey && !a.job.fetching && !a.player.frame.fetching && a.annotations.initialized && !a.annotations.filters.length && a.player.frame.number === m.currentCvatFrame && !a.annotations.states.length && r.origin === this.grant?.origin && r.path === `/tasks/${m.taskId}/jobs/${m.jobId}` && g?.frames.includes(m.currentCvatFrame), "Seed/target/quyền đã đổi; hủy Apply");
+            };
+            guard();
+            for (const n of [seed.ref.cvatFrame, m.currentCvatFrame]) {
+                const read = await this.pixels.readFrame(n, input.signal ?? new AbortController().signal);
+                guard();
+                requireValue(read.cvatFrame === n && read.originalFrame === n, "Fixture frame mapping không khớp");
+                await verifyFixturePixels(n, read.pixels);
+                guard();
+            }
+            const rawSeed = await job.annotations.get(seed.ref.cvatFrame, true, []);
+            guard();
+            const seedSignature = signature(rawSeed);
+            const frameNumbers = [...m.frameNumbers], snapshot = { version: m.cvatVersion, jobId: m.jobId, taskId: m.taskId, frame: seed.ref.cvatFrame, startFrame: job.startFrame, stopFrame: job.stopFrame, frameNumbers, width: seed.frame.width, height: seed.frame.height, filename: "apply-seed-check", loading: false, annotationsReady: true, filtersActive: false, deleted: false, deletedFrames: [...(m.deletedCvatFrames ?? [])], labels: readLabels(job.labels), skeletons: rawSeed.map(readSkeleton) };
+            const checker = new CvatReadOnlyAdapter(this.permission);
+            checker.update(this.permission.origin, snapshot);
+            const checked = checker.getState();
+            checker.dispose();
+            requireValue(checked.status === "ready" && this.permission.jobs[m.jobId].originalFrames[seed.ref.cvatFrame] === seed.ref.originalFrame && await contentHash(checked.frame) === seed.ref.contentHash, "Seed native không còn khớp review");
+            guard();
+            // Re-read both collections after the asynchronous digest. Final checks/put share a JS turn.
+            const seedAgain = await job.annotations.get(seed.ref.cvatFrame, true, []);
+            guard();
+            requireValue(signature(seedAgain) === seedSignature, "Seed đã đổi trong lúc kiểm");
+            const target = await job.annotations.get(m.currentCvatFrame, true, []);
+            guard();
+            requireValue(!target.length, "Target đã có annotation; không ghi đè");
+            if (!this.confirm(`Apply SYNTHETIC đã kiểm pixel, job ${m.jobId}, frame ${m.currentCvatFrame}, 50 điểm, generation ${generation}?\nSeed frame ${seed.ref.cvatFrame}, hash ${seed.ref.contentHash.slice(0, 12)}; ${draft.algorithm}.\nXác nhận đã xem đủ 50 điểm và đặt Visible cho bản copy native. Occluded/lost bị chặn. Proposal vẫn chưa duyệt; Undo/Save native, không tự Save.`))
+                return "cancelled";
+            const make = (value) => new api.core.classes.ObjectState({ objectType: "shape", frame: m.currentCvatFrame, attributes: {}, zOrder: 0, occluded: false, outside: false, source: "auto", ...value });
+            const objects = m.taxonomy.map(binding => {
+                const label = job.labels.find(l => l.id === binding.labelId);
+                return make({ shapeType: "skeleton", label, points: [], elements: binding.points.map(b => {
+                        const p = draft.faces[0].points.find(p => p.semanticId === b.semanticId);
+                        return make({ shapeType: "points", label: label.structure.sublabels.find(l => l.id === b.labelId), points: [p.position.x, p.position.y] });
+                    }) });
+            });
+            guard();
+            input.onWriting?.();
+            const ids = await job.annotations.put(objects);
+            this.applied.set(m.currentCvatFrame, { job: m.jobId, task: m.taskId, ids: [...ids].sort((a, b) => a - b), state: "applied", history: null, content: semantic({ ...seed.frame, faces: draft.faces.map(f => ({ faceId: f.faceId, points: f.points.map(p => ({ ...p, visibility: "visible" })) })) }) });
+            // Refresh only the same live job/frame. A late completion must not navigate a different job.
+            const a = api.store.getState().annotation, r = this.route();
+            if (this.context() === api && a.job.instance === job && a.player.frame.number === m.currentCvatFrame && r.path === `/tasks/${m.taskId}/jobs/${m.jobId}`)
+                await api.dispatch(api.actionCreators.changeFrameAsync(m.currentCvatFrame, false, undefined, true));
+            return "applied";
+        }
+        finally {
+            this.busy = false;
+        }
+    }
+}

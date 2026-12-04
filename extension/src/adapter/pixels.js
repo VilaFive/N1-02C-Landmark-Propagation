@@ -8,6 +8,7 @@ export class CvatPixelReader {
     controllers = new Set();
     off;
     key = null;
+    pins = new Set();
     permission;
     constructor(adapter, permission, port) {
         this.adapter = adapter;
@@ -61,6 +62,84 @@ export class CvatPixelReader {
     catch (e) {
         return e instanceof Error ? e.message : "Pixel không khả dụng";
     } }
+    /** Pin authorized sequence identity, not the viewer frame. Native navigation may continue. */
+    openSequence() {
+        const anchor = this.context(false), { meta, state } = anchor, grant = this.permission.jobs[meta.jobId];
+        const pending = new Set();
+        let active = true;
+        const check = () => {
+            if (!active || !this.active)
+                throw abortError();
+            if (this.port.origin() !== this.permission.origin || !['/tasks/' + meta.taskId + '/jobs/' + meta.jobId, '/tasks/' + meta.taskId + '/jobs/' + meta.jobId + '/'].includes(this.port.path()) || grant.readPixels !== true)
+                throw Error("Quyền/route chuỗi pixel đã đổi");
+            const now = this.adapter.getState(), m = this.adapter.getMetadata();
+            if (now.status !== "ready") {
+                if (["Đang chuyển job/frame hoặc nạp annotation", "Đang chuyển job"].includes(now.reason))
+                    return;
+                throw Error(now.reason);
+            }
+            if (!m || m.jobId !== meta.jobId || m.taskId !== meta.taskId || now.frame.key.sequenceId !== state.frame.key.sequenceId || now.frame.width !== state.frame.width || now.frame.height !== state.frame.height ||
+                JSON.stringify(m.frameNumbers) !== JSON.stringify(meta.frameNumbers) || JSON.stringify(m.deletedCvatFrames ?? []) !== JSON.stringify(meta.deletedCvatFrames ?? []) ||
+                now.frame.key.frameIndex === state.frame.key.frameIndex && !sameFrameKey(now.frame.key, state.frame.key))
+                throw Error("Identity/mapping/seed revision đã đổi");
+        };
+        const cancel = () => { for (const c of pending)
+            c.abort(); };
+        const off = this.adapter.subscribe(() => { try {
+            check();
+        }
+        catch {
+            dispose();
+        } });
+        const dispose = () => { if (!active)
+            return; active = false; cancel(); off(); this.pins.delete(dispose); };
+        this.pins.add(dispose);
+        return { reason: () => { try {
+                check();
+                return null;
+            }
+            catch (e) {
+                return e instanceof Error ? e.message : "Pixel không khả dụng";
+            } }, dispose,
+            readFrame: async (cvatFrame, signal) => {
+                check();
+                const index = meta.frameNumbers.indexOf(cvatFrame), start = state.frame.key.frameIndex;
+                if (index < start)
+                    throw Error("Frame ngoài chuỗi seed được ghim");
+                const range = meta.frameNumbers.slice(start, index + 1);
+                if (index < 0 || range.some((n, i) => meta.deletedCvatFrames?.includes(n) || i > 0 && (n !== range[i - 1] + 1 || grant.originalFrames[n] !== grant.originalFrames[range[i - 1]] + 1)))
+                    throw Error("Mapping/frame xóa không liên tiếp");
+                const controller = new AbortController(), abort = () => controller.abort();
+                signal.addEventListener('abort', abort, { once: true });
+                pending.add(controller);
+                if (signal.aborted)
+                    abort();
+                const guard = () => { if (controller.signal.aborted)
+                    throw abortError(); check(); };
+                try {
+                    guard();
+                    const url = new URL(`/api/jobs/${meta.jobId}/data`, this.permission.origin);
+                    url.search = new URLSearchParams({ type: 'frame', quality: 'original', number: String(cvatFrame) }).toString();
+                    const response = await this.port.fetch(url.href, { method: 'GET', credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal: controller.signal });
+                    guard();
+                    if (!response.ok)
+                        throw Error(`Không đọc được pixel gốc (HTTP ${response.status})`);
+                    if (!response.headers.get('content-type')?.toLowerCase().startsWith('image/'))
+                        throw Error('CVAT không trả ảnh gốc');
+                    const blob = await response.blob();
+                    guard();
+                    const { width, height } = state.frame, rgba = await this.port.decode(blob, width, height);
+                    guard();
+                    if (!(rgba instanceof Uint8ClampedArray) || rgba.length !== width * height * 4)
+                        throw Error('Buffer pixel sai kích thước');
+                    return { cvatFrame, originalFrame: grant.originalFrames[cvatFrame], pixels: { key: { ...state.frame.key, frameIndex: index }, width, height, rgba } };
+                }
+                finally {
+                    signal.removeEventListener('abort', abort);
+                    pending.delete(controller);
+                }
+            } };
+    }
     /** Authorized sequence read, anchored to the observed native frame/revision. No navigation. */
     async readFrame(cvatFrame, signal) {
         const context = this.context(false), numbers = context.meta.frameNumbers;
@@ -154,7 +233,8 @@ export class CvatPixelReader {
     cancel() { for (const c of this.controllers)
         c.abort(); this.controllers.clear(); }
     dispose() { if (!this.active)
-        return; this.active = false; this.cancel(); this.off(); }
+        return; this.active = false; this.cancel(); for (const close of [...this.pins])
+        close(); this.off(); }
 }
 /** Detached decode only: native display canvas, zoom, gamma and annotation overlays are irrelevant. */
 export async function decodeOriginal(blob, width, height) {

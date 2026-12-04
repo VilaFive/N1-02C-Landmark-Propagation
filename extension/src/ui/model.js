@@ -40,16 +40,16 @@ export function derive(adapter, mode, session, simulated, overlayCount) {
             const p = session.progress;
             const frac = p && p.total > 0 ? Math.min(1, Math.max(0, p.done / p.total)) : null;
             return { status: "Đang tracking", meta: p ? `${meta}${meta ? " · " : ""}${p.done}/${p.total}` : meta, progress: frac, mock,
-                action: { id: "stop", label: "Dừng", enabled: true }, why: "", note: proposal };
+                action: { id: "stop", label: "Dừng", enabled: true }, ...(adapter.status === "ready" && session.canApply === true ? { secondaryAction: { id: "apply", label: "Áp dụng frame này", enabled: true } } : {}), why: reason, note: proposal };
         }
         case "needs-seed": {
             const ok = session.canResume === true && adapter.status === "ready";
-            return { status: "Cần seed mới", meta, progress: null, mock, action: { id: "resume", label: "Tiếp tục", enabled: ok }, why: ok ? "" : (reason || "Đặt hoặc duyệt seed mới trong CVAT"), note: proposal };
+            return { status: ok ? "Đã tạm dừng" : "Cần seed mới", meta, progress: null, mock, action: { id: "resume", label: "Tiếp tục", enabled: ok }, ...(session.canApply === true && adapter.status === "ready" ? { secondaryAction: { id: "apply", label: "Áp dụng frame này", enabled: true } } : {}), why: reason || (!ok ? "Đặt hoặc duyệt seed mới trong CVAT" : ""), note: proposal };
         }
         case "done": {
             const note = proposal || "Đề xuất chưa duyệt";
             if (session.canApply === true && adapter.status === "ready")
-                return { status: "Đã tạo đề xuất", meta, progress: null, mock, action: { id: "apply", label: "Áp dụng đề xuất", enabled: true }, why: "", note };
+                return { status: "Đã tạo đề xuất", meta, progress: null, mock, action: { id: "apply", label: "Áp dụng đề xuất", enabled: true }, why: reason, note };
             return { status: "Đã tạo đề xuất", meta, progress: null, mock, action: null, why: reason, note: `${note} · kiểm tra bằng CVAT` };
         }
     }

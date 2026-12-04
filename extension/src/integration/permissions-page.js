@@ -1,5 +1,6 @@
 import { parsePermission, GRANT_KEY } from "./permission.js";
 import { APPROVAL_KEY, importReviewedSeed, parseApprovals } from "./approval.js";
+import { APPLY_KEY, parseApplyGrant } from "./apply-permission.js";
 const status = document.getElementById("status");
 const file = document.getElementById("grant");
 async function show() {
@@ -30,6 +31,24 @@ document.getElementById("revoke").addEventListener("click", async () => {
     status.textContent = "Đã thu hồi quyền. Làm mới tab CVAT.";
 });
 void show();
+document.getElementById("apply-import").addEventListener("click", async () => {
+    const status = document.getElementById("apply-status");
+    try {
+        const f = document.getElementById("apply-file").files?.[0];
+        if (!f || f.size > 100_000)
+            throw Error();
+        const grant = parseApplyGrant(JSON.parse(await f.text()));
+        await chrome.storage.local.set({ [APPLY_KEY]: grant });
+        status.textContent = "Đã nạp quyền Apply synthetic riêng. Làm mới CVAT; mỗi Apply cần xác nhận.";
+    }
+    catch {
+        status.textContent = "Quyền Apply không hợp lệ; chỉ synthetic local 2.83.0.";
+    }
+});
+document.getElementById("apply-revoke").addEventListener("click", async () => {
+    await chrome.storage.local.remove(APPLY_KEY);
+    document.getElementById("apply-status").textContent = "Đã thu hồi Apply. Làm mới CVAT.";
+});
 const seedStatus = document.getElementById("seed-status");
 document.getElementById("seed-import").addEventListener("click", async () => {
     seedStatus.textContent = "Đang kiểm tra gói seed reviewed…";

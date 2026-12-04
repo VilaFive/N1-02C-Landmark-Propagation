@@ -1,6 +1,6 @@
 import { CvatReadOnlyAdapter } from "./live.js";
 import { readViewport } from "./viewport.js";
-function readLabels(labels) {
+export function readLabels(labels) {
     return labels.map(label => {
         const svg = label.structure?.svg;
         return { id: label.id, name: label.name, type: label.type,
@@ -12,15 +12,16 @@ function readLabels(labels) {
             ]) : [] };
     });
 }
-function readSkeleton(s) {
+export function readSkeleton(s) {
     return { labelId: s.label.id, clientId: s.clientID, serverId: s.serverID ?? null, groupId: s.group?.id ?? 0,
         frame: s.frame, shapeType: s.shapeType, objectType: s.objectType, outside: s.outside,
         elements: (s.elements ?? []).map(p => ({ labelId: p.label.id, clientId: p.clientID, serverId: p.serverID ?? null,
             points: [...p.points], outside: p.outside, occluded: p.occluded, hidden: p.hidden })) };
 }
 /** Install in the page MAIN world with an explicit localhost/job allowlist.
- * This reads native unsaved edits through globalStateDidUpdate. It never invokes dispatch,
- * annotation mutation/save, private stores, cookies/tokens, or data exports.
+ * Reads unsaved edits through globalStateDidUpdate. This reader never dispatches or writes;
+ * its captured public context is consumed only by the separately authorized synthetic writer.
+ * No private stores, cookies/tokens, or data exports.
  */
 export function installCvatPlugin(win, permission, options = {}) {
     permission = structuredClone(permission);
@@ -28,6 +29,7 @@ export function installCvatPlugin(win, permission, options = {}) {
     let active = true;
     let registered = false;
     let version = "";
+    let publicContext = null;
     let canvas = null, canvasRoot = null, canvasJob = 0, viewportRaf = 0;
     let resizeObserver = null;
     const events = ["canvas.zoom", "canvas.moved", "canvas.fit", "canvas.setup"];
@@ -116,7 +118,9 @@ export function installCvatPlugin(win, permission, options = {}) {
         if (!active || registered || !version || !win.cvatUI)
             return;
         registered = true;
-        win.cvatUI.registerComponent(({ store }) => {
+        win.cvatUI.registerComponent(args => {
+            publicContext = args;
+            const { store } = args;
             update(store.getState());
             return { name: "VilaFive VF-043 read-only", destructor: () => dispose(), globalStateDidUpdate: update };
         });
@@ -126,6 +130,7 @@ export function installCvatPlugin(win, permission, options = {}) {
             return;
         bindCanvas(null, 0);
         active = false;
+        publicContext = null;
         win.document.removeEventListener("plugins.ready", register);
         win.removeEventListener("pagehide", dispose);
         adapter.dispose();
@@ -158,5 +163,5 @@ export function installCvatPlugin(win, permission, options = {}) {
                 adapter.unavailable("Không xác minh được phiên bản CVAT");
         }
     })();
-    return { adapter, dispose, ready };
+    return { adapter, dispose, ready, publicContext: () => active ? publicContext : null };
 }

@@ -52,6 +52,7 @@ export class SessionDraftStore {
     currentGeneration = 0;
     hiddenFrom = Infinity;
     get generation() { return this.currentGeneration; }
+    latest() { return [...this.drafts.values()].sort((a, b) => b.hops - a.hops)[0] ?? null; }
     begin(seed) {
         assertHumanSeedFrame(seed.frame);
         requireValue(seed.guideline === "VF50-BP1" && seed.approvedBy.trim() && seed.ref.contentHash && seed.ref.sequenceId === seed.frame.key.sequenceId, "HumanSeed confirmation không hợp lệ");
@@ -118,8 +119,14 @@ export async function* propagate(run) {
         requireValue(f.cvatFrame === frames[i].cvatFrame && f.originalFrame === frames[i].originalFrame && sameFrameKey(p.key, key) && p.width === seed.frame.width && p.height === seed.frame.height && p.rgba instanceof Uint8ClampedArray && p.rgba.length === p.width * p.height * 4, "Reader mapping/identity/buffer không hợp lệ");
         return p;
     };
-    let previous = await read(0), reference = owned(seed.frame), last = null;
-    for (let i = 1; i < frames.length; i++) {
+    let last = run.resumeFrom ? owned(run.resumeFrom) : null;
+    if (last) {
+        requireValue(last.generation === generation && sameRef(last.humanSeed, seed.ref) && last.method === method && last.algorithm === algorithm && last.configHash === configHash && last.hops > 0 && last.hops < frames.length &&
+            last.target.sequenceId === seed.ref.sequenceId && last.target.cvatFrame === frames[last.hops].cvatFrame && last.target.originalFrame === frames[last.hops].originalFrame && last.parentOriginalFrame === last.target.originalFrame - 1, "Resume lineage/config không khớp");
+    }
+    const start = last?.hops ?? 0;
+    let previous = await read(start), reference = last ? owned({ ...seed.frame, key: previous.key, algorithm, faces: last.faces.map(f => ({ faceId: f.faceId, points: f.points.map(p => ({ semanticId: p.semanticId, position: p.position, visibility: p.visibility, state: p.state })) })) }) : owned(seed.frame);
+    for (let i = start + 1; i < frames.length; i++) {
         const next = await read(i);
         guard();
         // reference retains proposed/lost states after step 1. Never present a draft as reviewed.
