@@ -18,5 +18,7 @@ export {
   type SchedulerStats,
   type StepTrackerExperimentOptions,
   type TrackingRun,
+  type EffectiveStepTrackerConfig,
+  type ConfiguredStepTracker,
 } from "./pairwise.js";
 export {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";

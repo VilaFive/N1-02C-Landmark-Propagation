@@ -64,13 +64,7 @@ export async function createSyntheticBatch(outputRoot) {
   }
   await writeFile(join(root, "mapping.csv"), `${mapping.join("\n")}\n`, {flag: "wx"});
   await writeFile(join(root, "annotation_status.csv"), `${statuses.join("\n")}\n`, {flag: "wx"});
-  const groupSizes = [5, 5, 4, 8, 8, 12, 8];
-  let firstId = 0;
-  const taxonomy = groupSizes.map((count, index) => {
-    const skeleton = {name: `synthetic-skeleton-${index + 1}`, type: "skeleton", sublabels: []};
-    for (let offset = 0; offset < count; offset++) skeleton.sublabels.push({name: String(firstId++)});
-    return skeleton;
-  });
+  const taxonomy = JSON.parse(await readFile(new URL("../../scripts/vf50_bp1_labels.json", import.meta.url), "utf8"));
   await writeFile(join(root, "taxonomy_vf50.json"), `${JSON.stringify(taxonomy, null, 2)}\n`, {flag: "wx"});
   const checksumEntries = [];
   const collect = async (directory, prefix = "") => {

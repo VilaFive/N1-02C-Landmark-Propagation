@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {mkdtemp, readFile, readdir, rm, writeFile} from "node:fs/promises";
+import {mkdtemp, readFile, readdir, rm, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test, {after, before} from "node:test";
-import {validateBatch} from "./run-dmd-offline.mjs";
+import {validateBatch, validateOutputPath} from "./run-dmd-offline.mjs";
 import {createSyntheticBatch} from "./make-dmd-synthetic-batch.mjs";
+import {createStepTracker} from "../../dist/packages/qc-core/src/tracking/index.js";
 
 let tempRoot, batchRoot;
 before(async () => {
@@ -105,6 +106,12 @@ test("positive synthetic S01/S02 end-to-end run freezes 119 x 50 points for M0/M
     assert.equal(freeze.seed.reviewer, null);
     assert.match(freeze.input_mapping_sha256, /^[a-f0-9]{64}$/);
     for (const method of ["M0", "M1", "M2"]) assert.equal(freeze.methods[method].config_hash.length, 64);
+    for (const method of ["M1", "M2"]) {
+      const tracker = await createStepTracker(method.toLowerCase());
+      assert.deepEqual(freeze.methods[method].effective_config, tracker.effectiveConfig);
+      assert.equal(freeze.methods[method].config_hash, tracker.configHash);
+    }
+    assert.ok(Object.keys(freeze.build_provenance.compiled_runtime_sha256).length > 0);
     const checks = new Map((await readFile(join(output, "checksums.sha256"), "utf8")).trim().split(/\r?\n/).map(line => {
       const [hash, name] = line.split(/\s+/, 2); return [name, hash];
     }));
@@ -196,8 +203,20 @@ test("missing semantic ID is distinct from a missing seed array element", () => 
 test("duplicate seed review metadata rows are rejected", () => expectBatchError(
   () => mutateFile("annotation_status.csv", bytes => Buffer.from(`${bytes.toString().trimEnd()}\n${bytes.toString().split(/\r?\n/)[1]}\n`)), /exactly one seed review row/));
 
-test("taxonomy semantic IDs are checked against canonical VF50 IDs", () => expectBatchError(
-  () => mutateFile("taxonomy_vf50.json", bytes => Buffer.from(bytes.toString().replace('"name": "0"', '"name": "50"'))), /taxonomy_vf50.json must contain semantic IDs/));
+test("taxonomy skeleton names and per-skeleton ID sets match VF50-BP1", async () => {
+  await expectBatchError(
+    () => mutateFile("taxonomy_vf50.json", bytes => {
+      const value = JSON.parse(bytes.toString());
+      [value[0].name, value[1].name] = [value[1].name, value[0].name];
+      return Buffer.from(JSON.stringify(value));
+    }), /skeleton names or per-skeleton semantic IDs differ/);
+  await expectBatchError(
+    () => mutateFile("taxonomy_vf50.json", bytes => {
+      const value = JSON.parse(bytes.toString());
+      value[0].sublabels.push(value[1].sublabels.shift());
+      return Buffer.from(JSON.stringify(value));
+    }), /skeleton names or per-skeleton semantic IDs differ/);
+});
 
 test("invalid seed coordinate fails without clamping", () => expectBatchError(
   () => editSeed(seed => ({...seed, points: seed.points.map((point, index) => index === 0 ? {...point, x: seed.width} : point)})), /invalid seed coordinate/));
@@ -231,7 +250,25 @@ test("CLI dry-run works and refuses an existing frozen output", async () => {
 test("invalid output path inside batch input is rejected", async () => {
   const invalid = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", join(batchRoot, "input", "bad-output")]);
   assert.notEqual(invalid.status, 0);
-  assert.match(invalid.stderr, /Output path must not be inside batch input/);
+  assert.match(invalid.stderr, /Output path cannot overlap the batch root outside its output folder/);
+});
+
+test("freeze output is permitted only under the authorized batch output folder", async () => {
+  const outputRoot = join(batchRoot, "output");
+  await import("node:fs/promises").then(({mkdir}) => mkdir(join(outputRoot, "S01"), {recursive: true}));
+  const accepted = await validateOutputPath(batchRoot, join(import.meta.dirname, "../.."), join(outputRoot, "S01", "freeze-r1"));
+  assert.equal(accepted.canonicalOut, join(outputRoot, "S01", "freeze-r1"));
+});
+
+test("canonical output path blocks a directory junction into forbidden input", async () => {
+  const link = join(tempRoot, "input-junction");
+  await symlink(join(batchRoot, "input"), link, process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(validateOutputPath(batchRoot, join(import.meta.dirname, "../.."), join(link, "freeze")), /overlap the batch root/);
+});
+
+test("output cannot be written into a Git tracked directory", async () => {
+  const repoRoot = join(import.meta.dirname, "../..");
+  await assert.rejects(validateOutputPath(batchRoot, repoRoot, join(repoRoot, "research", "tracking", "freeze")), /outside Git or inside ignored data\/handoff/);
 });
 
 test("cancellation returns without creating a partial frozen output", async () => {
@@ -239,6 +276,8 @@ test("cancellation returns without creating a partial frozen output", async () =
   const result = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", output, "--methods", "M0", "--abort-after-ms", "1"]);
   assert.equal(result.status, 130, result.stderr);
   await assert.rejects(readFile(join(output, "freeze.json")));
+  const leftovers = (await readdir(tempRoot)).filter(name => name.includes("cancelled-freeze.vf046-"));
+  assert.deepEqual(leftovers, []);
 });
 
 test("runner refuses any mapping path that could read outside batch root", () => expectBatchError(
