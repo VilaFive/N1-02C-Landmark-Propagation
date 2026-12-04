@@ -6,10 +6,11 @@
 import assert from 'node:assert/strict';import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';import path from 'node:path';import {createHash} from 'node:crypto';import {deflateSync} from 'node:zlib';
 const {chromium}=await import(pathToFileURL(path.resolve(process.argv[2])).href);
-const pack=path.resolve(process.argv[4]),config=path.resolve(process.argv[5]),out=path.resolve('.local/apply-multiframe-20261204/browser');await mkdir(out,{recursive:true});
+const pack=path.resolve(process.argv[4]),config=path.resolve(process.argv[5]),out=path.resolve(process.argv.find(a=>a.startsWith('--output-dir='))?.slice('--output-dir='.length)??'.local/apply-undo-20261205/browser');await mkdir(out,{recursive:true});
 const fixture=await import(pathToFileURL(path.join(pack,'extension/src/integration/synthetic-fixture.js')).href);
 const accounts=JSON.parse(await readFile(path.join(config,'.local/vf043/accounts.json'),'utf8')),oldJobs=JSON.parse(await readFile(path.join(config,'data/build_phase/cvat_jobs.json'),'utf8'));
 const base='http://localhost:8080',checks=[],errors=[],writes=[],blocked=[];let saveAllowed=false,failPixel=false;
+let holdPixel=null;
 const pass=s=>{checks.push(s);console.log('PASS',s);};
 // CVAT may reorder records after Save. Compare every field, with stable server IDs as keys.
 const canonicalShapes=shapes=>[...shapes].sort((a,b)=>a.id-b.id).map(s=>({...s,elements:[...(s.elements??[])].sort((a,b)=>a.id-b.id)}));
@@ -42,7 +43,7 @@ try{
  const grant={origin:base,version:'2.83.0',jobs:{[job.job_id]:{sequenceId:'synthetic-apply-noise',readPixels:true,ungroupedDriverId:'fixture-driver',originalFrames:mapping}}};
  const applyGrant={origin:base,version:'2.83.0',kind:'synthetic',jobs:{[job.job_id]:{taskId:job.task_id,sequenceId:'synthetic-apply-noise',frames:numbers.slice(1),fixture:fixture.FIXTURE_ID}}};
  await ctx.route('**/api/jobs/*/annotations*',async route=>{const r=route.request();if(r.method()==='GET')return route.continue();const allowed=saveAllowed&&new URL(r.url()).pathname===`/api/jobs/${job.job_id}/annotations`,item={method:r.method(),path:new URL(r.url()).pathname,nativeSave:allowed};if(allowed){writes.push(item);await route.continue();}else{blocked.push(item);await route.abort();}});
- await ctx.route('**/api/jobs/*/data?*',async route=>{const u=new URL(route.request().url());if(failPixel&&u.pathname===`/api/jobs/${job.job_id}/data`&&u.searchParams.get('quality')==='original'){failPixel=false;await route.fulfill({status:503,body:'declared synthetic network-fault probe'});}else await route.continue();});
+ await ctx.route('**/api/jobs/*/data?*',async route=>{const u=new URL(route.request().url()),isOriginal=u.pathname===`/api/jobs/${job.job_id}/data`&&u.searchParams.get('quality')==='original';if(holdPixel&&isOriginal){const held=holdPixel;holdPixel=null;held.enter();await held.pending;await route.continue().catch(()=>{});}else if(failPixel&&isOriginal){failPixel=false;await route.fulfill({status:503,body:'declared synthetic network-fault probe'});}else await route.continue();});
  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
  const runtime=()=>page.evaluate(async()=>{const root=document.getElementById('vilafive-extension');if(!root)return null;window.__runtime=(await import(root.dataset.vfEntry)).getRuntime;const r=window.__runtime();return r?{state:r.adapter.getState(),meta:r.adapter.getMetadata(),session:window.__qa?.c.getState()??r.controls?.getState()??null}:null;});
  const ready=async n=>{for(let i=0;i<600;i++){const r=await runtime();if(r?.state.status==='ready'&&r.meta.currentCvatFrame===n&&r.state.viewport&&r.session)return r;await page.waitForTimeout(100);}throw Error('Native frame not ready');};
@@ -82,16 +83,42 @@ try{
   await page.evaluate(n=>{window.__qa.applied[n]=structuredClone(window.__runtime().adapter.getState().frame.faces);},n);
   assert.equal((await server(job.job_id)).hash,baseline.hash);assert.equal(writes.length,setupWrites);
   pass(`frame ${n}: exact Apply keeps running tracker/generation/downstream; server unchanged`);
+  await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).waitFor({state:'hidden'});
  }
  assert.deepEqual(await page.evaluate(()=>window.__qa.calls),[1,2,3,4,5,6]);
- await page.getByRole('spinbutton').first().blur();await page.keyboard.press('Control+z');await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===0);
- assert.equal((await runtime()).session.phase,'running');assert.equal((await runtime()).session.canApply,true);assert.match((await runtime()).session.reason,/Undo Apply/);
- assert.equal(await page.evaluate(()=>window.__qa.c.getDraft().generation===window.__qa.drafts[5].generation),true);await applyCurrent();
- pass('native Undo of Apply retains original draft/lineage; re-Apply needs no reload or tracking replay');
- await change(1);assert.match((await runtime()).session.reason,/Đã Apply/);assert.equal((await runtime()).session.phase,'running');
- await page.evaluate(()=>window.__qa.release());await page.waitForFunction(()=>window.__qa.c.getState().progress.done===7,{},{timeout:90000});await change(7);
- assert.equal(await page.evaluate(()=>window.__qa.c.getDraft().humanSeed.contentHash===window.__qa.seed.ref.contentHash),true);assert.deepEqual(await page.evaluate(()=>window.__qa.calls),[1,2,3,4,5,6,7]);
- pass('tracker finishes untouched suffix once; same HumanSeed and generation after five Apply operations');
+ const undo=async n=>{await page.getByRole('spinbutton').first().blur();await page.keyboard.press('Control+z');await ready(n);await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===0);const r=await runtime();assert.equal(r.session.phase,'running');assert.equal(r.session.canApply,true);assert.match(r.session.reason,/Undo Apply/);assert.equal(await page.evaluate(n=>window.__qa.c.getDraft()===window.__qa.drafts[n],n),true);};
+ for(let n=5;n>=1;n--)await undo(n);
+ assert.equal((await server(job.job_id)).hash,baseline.hash);assert.equal(writes.length,setupWrites);
+ pass('five consecutive native Undo preserve every immutable draft, downstream and generation');
+ for(let n=1;n<=5;n++){await page.keyboard.press('Control+Shift+z');await ready(n);await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===7);assert.match((await runtime()).session.reason,/Đã Apply/);assert.equal((await runtime()).session.progress.done,5);}
+ pass('five native Redo restore exact Apply identities without tracking replay');
+ await undo(5);await undo(4);for(const n of [4,5]){await change(n);await applyCurrent();}
+ pass('Undo multiple frames then re-Apply retains downstream; duplicate stays blocked');
+ // Real original-image requests are held; navigation/Stop must prevent a put.
+ await change(5);await undo(5);const draftBefore=await page.evaluate(()=>window.__qa.c.getDraft());
+ const holdNextPixel=()=>{let release,enter;const pending=new Promise(r=>release=r),seen=new Promise(r=>enter=r);holdPixel={pending,enter};return {release,seen};};
+ const stalePixel=holdNextPixel();await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).click();await stalePixel.seen;
+ await change(4);stalePixel.release();await page.waitForFunction(()=>!window.__qa.c.getState().reason.includes('Đang kiểm tra'));
+ await change(5);await page.waitForFunction(()=>window.__qa.c.getState().canApply&&window.__qa.c.getState().reason.includes('Lỗi Apply:'));
+ assert.equal((await runtime()).meta.skeletons.length,0);assert.equal((await server(job.job_id)).hash,baseline.hash);
+ pass('changing viewer during Apply preflight rejects stale target without a put; frozen draft survives');
+ const stopPixel=holdNextPixel();
+ await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).click();await stopPixel.seen;
+ await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).waitFor({state:'hidden'});await page.evaluate(()=>window.__qa.c.apply());
+ await page.getByRole('button',{name:'Dừng',exact:true}).click();stopPixel.release();
+ await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('Đã hủy kiểm tra Apply do Dừng')&&window.__qa.c.getState().canApply);
+ const cancellation=page.locator('#vf-declared-synthetic-session .why').filter({hasText:'Đã hủy kiểm tra Apply do Dừng'});await cancellation.waitFor();assert.match(await cancellation.innerText(),/Đã hủy kiểm tra Apply do Dừng.*chưa ghi annotation/);
+ assert.equal((await runtime()).meta.skeletons.length,0);assert.deepEqual(await page.evaluate(()=>window.__qa.c.getDraft()),draftBefore);assert.equal((await server(job.job_id)).hash,baseline.hash);assert.equal(writes.length,setupWrites);
+ pass('Stop aborts in-flight Apply pixel preflight with an explicit cancellation, no put or server write');
+ // Resume runs the unchanged real suffix. The old held step must be released but discarded.
+ await page.getByRole('button',{name:'Tiếp tục',exact:true}).click();await page.evaluate(()=>window.__qa.release());
+ await page.waitForFunction(()=>window.__qa.c.getState().progress.done===7,{},{timeout:90000});
+ // Phase is done: the main Apply action is the only visible Apply control.
+ page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Áp dụng đề xuất',exact:true}).click();await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===7);
+ await change(1);assert.match((await runtime()).session.reason,/Đã Apply/);assert.equal((await runtime()).session.phase,'done');
+ await change(7);
+ assert.equal(await page.evaluate(()=>window.__qa.c.getDraft().humanSeed.contentHash===window.__qa.seed.ref.contentHash),true);assert.deepEqual(await page.evaluate(()=>window.__qa.calls),[1,2,3,4,5,6,6,7]);
+ pass('Stop/Resume discards held step then finishes suffix with unchanged HumanSeed/generation');
  await change(2);const beforeEdit=await runtime(),point=beforeEdit.meta.skeletons.at(-1).elements[0],node=page.locator('#cvat_canvas_shape_'+point.clientId);
  const coordinates=JSON.stringify(beforeEdit.state.frame.faces.map(f=>f.points.map(p=>p.position))),box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
  // Move the real pointer first: CVAT activates the skeleton's handles on hover. A wrapping

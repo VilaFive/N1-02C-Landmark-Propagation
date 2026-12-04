@@ -26,13 +26,14 @@ async function setup(g=grant,occludedIds=[]){
  const draft={humanSeed:seed.ref,target:{sequenceId:'synthetic',cvatFrame:1,originalFrame:1,contentHash:'fixture-target'},hops:1,parentOriginalFrame:0,generation:1,method:'M0',algorithm:'fixture-only',configHash:'fixture',faces:seed.frame.faces.map(f=>({...f,points:f.points.map(p=>({...p,position:p.position?{...p.position}:null,state:'proposed',visibility:'unknown',seedVisibility:p.visibility,reason:null,lostAtOriginalFrame:null}))}))};
  const raw=new Map([[0,nativeSource.skeletons.map(native)],[1,[]]]),calls=[],mutations=[],actions=[];let hook=()=>{},confirmed=true,current=true,route={origin,path:'/tasks/3/jobs/7'},serial=2000;
  class ObjectState{constructor(v){Object.assign(this,v);this.clientID=null;this.serverID=null;this.group={id:0};this.hidden=false;this.elements=v.elements??[];}}
- const job={id:7,taskId:3,startFrame:0,stopFrame:7,labels:nativeLabels(),annotations:{get:async(n,all,filters)=>{calls.push([n,all,filters]);hook(n,calls.length);return raw.get(n)??[];},put:async states=>{mutations.push(states);for(const s of states){s.clientID=serial++;for(const p of s.elements)p.clientID=serial++;}raw.set(1,states);a.annotations.history.undo.push(['Created objects',1]);return states.map(s=>s.clientID);}}};
+ const job={id:7,taskId:3,startFrame:0,stopFrame:7,labels:nativeLabels(),annotations:{get:async(n,all,filters)=>{calls.push([n,all,filters]);hook(n,calls.length);return raw.get(n)??[];},put:async states=>{mutations.push(states);for(const s of states){s.clientID=serial++;for(const p of s.elements)p.clientID=serial++;}const n=a.player.frame.number;raw.set(n,states);a.annotations.history.undo.push(['Created objects',n]);a.annotations.history.redo=[];return states.map(s=>s.clientID);}}};
  const a={job:{instance:job,fetching:false},player:{frame:{number:1,fetching:false}},annotations:{initialized:true,states:[],filters:[],history:{undo:[],redo:[]}}};
- const api={store:{getState:()=>({annotation:a})},core:{classes:{ObjectState}},actionCreators:{changeFrameAsync:(...args)=>{actions.push(args);return {publicRefresh:true};}},dispatch:async()=>{a.annotations.states=raw.get(1);const snap=fixtureSnapshot(1);snap.skeletons=raw.get(1).map(s=>({labelId:s.label.id,clientId:s.clientID,serverId:null,groupId:0,frame:1,shapeType:'skeleton',objectType:'shape',outside:false,elements:s.elements.map(p=>({labelId:p.label.id,clientId:p.clientID,serverId:null,points:p.points,outside:p.outside,occluded:p.occluded,hidden:false}))}));f.adapter.update(origin,snap);}};
+ const move=n=>{a.player.frame.number=n;a.annotations.states=raw.get(n)??[];const snap=fixtureSnapshot(n);snap.skeletons=a.annotations.states.map(s=>({labelId:s.label.id,clientId:s.clientID,serverId:null,groupId:0,frame:n,shapeType:'skeleton',objectType:'shape',outside:false,elements:s.elements.map(p=>({labelId:p.label.id,clientId:p.clientID,serverId:null,points:p.points,outside:p.outside,occluded:p.occluded,hidden:false}))}));f.adapter.update(origin,snap);};
+ const api={store:{getState:()=>({annotation:a})},core:{classes:{ObjectState}},actionCreators:{changeFrameAsync:(...args)=>{actions.push(args);return {publicRefresh:true};}},dispatch:async()=>move(a.player.frame.number)};
  f.adapter.update(origin,fixtureSnapshot(1));
  const pixels={readFrame:async n=>({cvatFrame:n,originalFrame:n,pixels:{width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,rgba:fixtureRgba(n)}})};
  const writer=new SyntheticApplyWriter(f.adapter,permission,g,()=>api,()=>route,()=>confirmed,pixels);
- return {...f,writer,seed,draft,raw,calls,mutations,actions,a,api,pixels,input:()=>({seed,draft,isCurrent:()=>current}),hook:fn=>hook=fn,confirm:v=>confirmed=v,stale:()=>current=false,route:v=>route=v};
+ return {...f,writer,seed,draft,raw,calls,mutations,actions,a,api,pixels,move,input:()=>({seed,draft,isCurrent:()=>current}),hook:fn=>hook=fn,confirm:v=>confirmed=v,stale:()=>current=false,route:v=>route=v};
 }
 test('Apply permission is separate, strict, synthetic-only; online/real sequences and malformed frames rejected',()=>{
  assert.deepEqual(parseApplyGrant(grant),grant);
@@ -97,4 +98,34 @@ test('exact native Undo preserves Apply identity; deleting all shapes is a corre
  await f.writer.apply(f.input());assert.equal(f.writer.observeNative(),'applied');
  f.a.annotations.history.redo=[];f.a.annotations.history.undo.push(['Removed objects',1]);f.adapter.update(origin,fixtureSnapshot(1));
  assert.equal(f.writer.observeNative(),null);assert.equal(f.writer.status(),'');
+});
+test('Apply 1–5, multiple native Undo/Redo and re-Apply retain identity; correction stays strict',async()=>{
+ const f=await setup({...grant,jobs:{7:{...grant.jobs[7],frames:[1,2,3,4,5]}}}),saved=new Map();
+ const target=n=>{f.draft.target={...f.draft.target,cvatFrame:n,originalFrame:n};f.draft.hops=n;f.draft.parentOriginalFrame=n-1;f.move(n);};
+ for(let n=1;n<=5;n++){target(n);await f.writer.apply(f.input());assert.equal(f.writer.observeNative(),'applied');saved.set(n,f.raw.get(n));}
+ for(let n=5;n>=1;n--){const action=f.a.annotations.history.undo.pop();f.a.annotations.history.redo.push(action);f.raw.set(n,[]);f.move(n);assert.equal(f.writer.observeNative(),'undo','native Undo frame '+n);assert.match(f.writer.status(),/Undo Apply/);}
+ for(let n=1;n<=5;n++){const action=f.a.annotations.history.redo.pop();f.a.annotations.history.undo.push(action);f.raw.set(n,saved.get(n));f.move(n);assert.equal(f.writer.observeNative(),'applied','native Redo frame '+n);}
+ for(let n=5;n>=4;n--){const action=f.a.annotations.history.undo.pop();f.a.annotations.history.redo.push(action);f.raw.set(n,[]);f.move(n);assert.equal(f.writer.observeNative(),'undo');}
+ for(let n=4;n<=5;n++){target(n);await f.writer.apply(f.input());assert.equal(f.writer.observeNative(),'applied');}
+ assert.equal(f.mutations.length,7);await assert.rejects(f.writer.apply(f.input()),/nhãn native/);
+ f.raw.get(4)[0].elements[0].points[0]+=.125;f.a.annotations.history.undo.push(['Changed points',4]);f.move(4);
+ assert.equal(f.writer.observeNative(),null);f.move(5);assert.equal(f.writer.observeNative(),null,'correction invalidates downstream identities');
+});
+test('coalesced Undo transitions preserve only proven Apply actions; visits never rewrite their history',async()=>{
+ const f=await setup();await f.writer.apply(f.input());f.writer.observeNative();const original=f.raw.get(1);
+ f.draft.target={...f.draft.target,cvatFrame:2,originalFrame:2};f.draft.hops=2;f.draft.parentOriginalFrame=1;f.move(2);f.writer.observeNative();await f.writer.apply(f.input());f.writer.observeNative();
+ f.move(1);assert.equal(f.writer.observeNative(),'applied'); // history now also contains frame 2
+ for(let n=2;n>=1;n--){f.a.annotations.history.redo.push(f.a.annotations.history.undo.pop());f.raw.set(n,[]);}
+ f.move(1);assert.equal(f.writer.observeNative(),'undo');f.move(2);assert.equal(f.writer.observeNative(),'undo');
+ // A different creation transaction with identical semantic geometry is never our Redo.
+ f.raw.set(1,original.map(s=>({...s,clientID:s.clientID+10000})));f.a.annotations.history.redo=[];f.a.annotations.history.undo.push(['Created objects',1]);f.move(1);
+ assert.equal(f.writer.observeNative(),null);f.move(2);assert.equal(f.writer.observeNative(),null);
+});
+test('missing public history cannot turn deletion into native Undo',async()=>{
+ const f=await setup();await f.writer.apply(f.input());f.writer.observeNative();delete f.a.annotations.history;f.raw.set(1,[]);f.move(1);assert.equal(f.writer.observeNative(),null);
+});
+test('aborted Apply pixel read cannot reach native put, even if the reader resolves late',async()=>{
+ const f=await setup(),controller=new AbortController();let release,seen,received;const entered=new Promise(r=>seen=r);
+ f.pixels.readFrame=async(n,signal)=>{received=signal;seen();await new Promise(r=>release=r);return {cvatFrame:n,originalFrame:n,pixels:{width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,rgba:fixtureRgba(n)}};};
+ const applying=f.writer.apply({...f.input(),signal:controller.signal});await entered;controller.abort();assert.equal(received.aborted,true);release();await assert.rejects(applying);assert.equal(f.mutations.length,0);
 });

@@ -18,6 +18,7 @@ export class StepControls implements TrackingControls{
   private epoch=0;private observation=0;private disposed=false;private projecting=false;
   private nativeKeys=new Map<number,string>();private barriers=new Set<number>();
   private applyFeedback=new Map<number,string>();private applying=false;
+  private pendingApply:{controller:AbortController;frame:number;stopped:boolean;writing:boolean}|null=null;
   private message="";private paused=false;private restartReady=false;private requiresRestart=false;private total=0;
   private frames:readonly {cvatFrame:number;originalFrame:number}[]=[];
   private config="";
@@ -25,7 +26,7 @@ export class StepControls implements TrackingControls{
   private get done(){return this.store.latest()?.hops??0;}
   private emit(){for(const fn of [...this.listeners])try{fn();}catch{/* isolated consumer */}}
   private cancel(){this.epoch++;this.controller?.abort();this.controller=null;}
-  private clear(){this.cancel();this.pin?.dispose();this.pin=null;this.seed=null;this.store=new SessionDraftStore();this.nativeKeys.clear();this.applyFeedback.clear();this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
+  private clear(){this.cancel();this.pendingApply?.controller.abort();this.pin?.dispose();this.pin=null;this.seed=null;this.store=new SessionDraftStore();this.nativeKeys.clear();this.applyFeedback.clear();this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
   private access(){return this.pin?this.pin.reason():this.deps.pixels.accessReason();}
   private observe():void{
     if(this.disposed||this.projecting)return;
@@ -37,6 +38,7 @@ export class StepControls implements TrackingControls{
       this.key=null;this.emit();return;
     }
     if(this.job!==undefined&&m.jobId!==this.job){this.clear();this.barriers.clear();}
+    const nativeEffect=this.deps.writer?.observeNative();
     const changed=!this.key||!sameFrameKey(this.key,s.frame.key);this.job=m.jobId;this.key=s.frame.key;
     if(changed){
       const observation=++this.observation;
@@ -45,7 +47,7 @@ export class StepControls implements TrackingControls{
       }
       const previous=this.nativeKeys.get(m.currentCvatFrame);
       if(this.seed&&m.currentCvatFrame!==this.seed.ref.cvatFrame&&(s.frame.faces.length||previous!==undefined&&previous!==s.frame.key.revision)){
-        const effect=this.deps.writer?.observeNative();
+        const effect=nativeEffect;
         if(effect==="applied"||effect==="undo")this.barriers.delete(m.currentCvatFrame);
         else{
           this.deps.writer?.invalidateFrom(m.currentCvatFrame);
@@ -102,18 +104,21 @@ export class StepControls implements TrackingControls{
   subscribe(fn:()=>void){this.listeners.add(fn);return()=>{this.listeners.delete(fn);};}
   start(){if(this.getState().canStart)void this.run(false);}
   resume(){if(this.getState().canResume)void this.run(true);}
-  stop(){if(this.disposed)return;this.cancel();this.paused=true;this.message="Đã tạm dừng; Tiếp tục từ draft cuối";this.display();this.emit();}
+  stop(){if(this.disposed)return;this.cancel();this.paused=true;this.message="Đã tạm dừng; Tiếp tục từ draft cuối";
+    const pending=this.pendingApply;if(pending){pending.stopped=true;pending.controller.abort();this.applyFeedback.set(pending.frame,pending.writing?"Đã Dừng tracking; Apply đang hoàn tất trong CVAT, kiểm tra Undo native":"Đã hủy kiểm tra Apply do Dừng; chưa ghi annotation");}
+    this.display();this.emit();}
   async apply(){
     const seed=this.seed,draft=this.getDraft(),writer=this.deps.writer;
     if(!seed||!draft||!writer||!this.getState().canApply)return;
     const epoch=this.epoch,generation=this.store.generation;
     const config=this.config;
+    const pending={controller:new AbortController(),frame:draft.target.cvatFrame,stopped:false,writing:false};this.pendingApply=pending;
     this.applying=true;this.applyFeedback.set(draft.target.cvatFrame,"Đang kiểm tra và Apply…");this.emit();
-    try{const result=await writer.apply({seed,draft,isCurrent:()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&this.store.generation===generation&&this.getDraft()===draft&&this.config===config&&this.config===this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash});
+    try{const result=await writer.apply({seed,draft,signal:pending.controller.signal,onWriting:()=>{pending.writing=true;},isCurrent:()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&this.store.generation===generation&&this.getDraft()===draft&&this.config===config&&this.config===this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash});
       if(result==="cancelled")this.applyFeedback.set(draft.target.cvatFrame,"Đã hủy Apply");else this.applyFeedback.delete(draft.target.cvatFrame);
     }
-    catch(error){if(this.seed===seed&&this.store.generation===generation)this.applyFeedback.set(draft.target.cvatFrame,"Lỗi Apply: "+(error instanceof Error?error.message:"Apply bị chặn"));}
-    finally{this.applying=false;}
+    catch(error){if(this.seed===seed&&this.store.generation===generation)this.applyFeedback.set(draft.target.cvatFrame,pending.stopped&&!pending.writing?"Đã hủy kiểm tra Apply do Dừng; chưa ghi annotation":"Lỗi Apply: "+(error instanceof Error?error.message:"Apply bị chặn"));}
+    finally{if(this.pendingApply===pending)this.pendingApply=null;this.applying=false;}
     this.display();this.emit();
   }
   async reseed(){if(this.disposed)return;this.clear();this.key=null;this.message="Cần seed reviewed khớp nội dung";this.observe();}

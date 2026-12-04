@@ -11,7 +11,7 @@ test('Apply while running retains Stop; Apply failure stays visible for retry',(
  const running=derive(a,'live',{phase:'running',canApply:true,reason:'Mất dấu 0 điểm'},false,1);
  assert.equal(running.action.id,'stop');assert.equal(running.secondaryAction.id,'apply');assert.equal(running.secondaryAction.enabled,true);
  const blocked=derive(a,'live',{phase:'running',canApply:false,reason:'Occluded cần xử lý: ID 6'},false,1);
- assert.equal(blocked.secondaryAction.enabled,false);assert.match(blocked.why,/Occluded.*6/);
+ assert.equal(blocked.secondaryAction,undefined);assert.match(blocked.why,/Occluded.*6/);
  const failed=derive(a,'live',{phase:'done',canApply:true,reason:'Lỗi Apply: HTTP 503'},false,1);assert.match(failed.why,/Lỗi Apply/);assert.equal(failed.action.enabled,true);
 });
 

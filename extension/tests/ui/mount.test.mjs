@@ -26,7 +26,7 @@ test('running view offers Apply for completed target while Stop remains availabl
  assert.equal(t.act.textContent,'Dừng');assert.equal(secondary.hidden,false);assert.equal(secondary.disabled,false);
  secondary.dispatch('click',{});t.act.dispatch('click',{});assert.deepEqual(c.calls,['apply','stop']);
  c.set({phase:'running',canApply:false,reason:'Occluded cần xử lý: ID 6'});
- secondary.dispatch('click',{});assert.deepEqual(c.calls,['apply','stop']);t.env.win.runFrame();assert.equal(secondary.disabled,true);assert.match(t.sh.find('why').textContent,/Occluded.*6/);t.unmount();
+ secondary.dispatch('click',{});assert.deepEqual(c.calls,['apply','stop']);t.env.win.runFrame();assert.equal(secondary.hidden,true);assert.equal(secondary.disabled,true);assert.match(t.sh.find('why').textContent,/Occluded.*6/);t.unmount();
 });
 
 test("starts collapsed to the V, mock labelled, main action disabled with reason (no controls)", () => {

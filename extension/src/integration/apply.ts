@@ -12,13 +12,14 @@ const requireValue=(ok:unknown,message:string):void=>{if(!ok)throw Error(message
 const signature=(states:readonly ObjectState[])=>JSON.stringify(states.map(readSkeleton));
 const semantic=(f:LandmarkFrame)=>JSON.stringify([...f.faces].sort((a,b)=>a.faceId<b.faceId?-1:a.faceId>b.faceId?1:0)
   .map(face=>[face.faceId,[...face.points].sort((a,b)=>a.semanticId-b.semanticId).map(p=>[p.semanticId,p.position?.x??null,p.position?.y??null,p.visibility])]));
-export type ApplyInput=Readonly<{seed:HumanSeed;draft:DraftFrame;isCurrent:()=>boolean}>;
+export type ApplyInput=Readonly<{seed:HumanSeed;draft:DraftFrame;isCurrent:()=>boolean;signal?:AbortSignal;onWriting?:()=>void}>;
 type History={undo:[string,number|null][];redo:[string,number|null][]};
 type Applied={job:number;task:number;ids:readonly number[];content:string;state:"applied"|"undo";history:History|null};
 /** The only native writer. No save API, REST mutation, raw Redux action or private hook. */
 export class SyntheticApplyWriter{
   private grant:ApplyGrant|null;private busy=false;
   private applied=new Map<number,Applied>();
+  private history:History|null=null;private historyJob="";
   constructor(private adapter:CvatReadOnlyAdapter,private permission:LivePermission,grant:ApplyGrant|null,
     private context:()=>PublicPluginContext|null,private route:()=>{origin:string;path:string},private confirm:(text:string)=>boolean,
     private pixels?:Pick<CvatPixelReader,"readFrame">){
@@ -40,21 +41,36 @@ export class SyntheticApplyWriter{
     if(pts.length!==50||new Set(pts.map(p=>p.semanticId)).size!==50||pts.some(p=>!Number.isInteger(p.semanticId)||p.semanticId<0||p.semanticId>49||p.state!=="proposed"||p.visibility!=="unknown"||p.seedVisibility==="outside"||p.reason!==null||!p.position||!Number.isFinite(p.position.x)||!Number.isFinite(p.position.y)||p.position.x<0||p.position.y<0||p.position.x>=s.frame.width||p.position.y>=s.frame.height))return "Apply cần đủ 50 điểm; lost/null hoặc tọa độ lỗi bị chặn";
     return null;
   }
+  /** Follow the public global history, including transitions on other/empty frames.
+   * A recorded Apply owns its creation prefix; a later revisit must never replace it.
+   * Missing/ambiguous history cannot prove an Undo. Exact IDs/content are still checked below.
+   */
+  private observeHistory(history:History|undefined,job:string):void{
+    if(this.historyJob!==job){this.history=null;this.historyJob=job;}
+    const before=this.history;this.history=history?structuredClone(history):null;
+    if(!before||!history)return;
+    const count=before.undo.length-history.undo.length;
+    if(count<=0||JSON.stringify(history.undo)!==JSON.stringify(before.undo.slice(0,-count))||
+      JSON.stringify(history.redo)!==JSON.stringify([...before.redo,...before.undo.slice(-count).reverse()]))return;
+    for(let i=before.undo.length-1;i>=history.undo.length;i--){
+      const [action,frame]=before.undo[i],e=frame===null?undefined:this.applied.get(frame);
+      if(action==="Created objects"&&e?.state==="applied"&&e.history&&
+        JSON.stringify(e.history.undo)===JSON.stringify(before.undo.slice(0,i+1)))e.state="undo";
+    }
+  }
   /** Preserve exact Apply deltas across visits/Save. Only a proven native Undo may remove them. */
   observeNative():"applied"|"undo"|null{
     const s=this.adapter.getState(),m=this.adapter.getMetadata();if(s.status!=="ready"||!m)return null;
-    const e=this.applied.get(m.currentCvatFrame);if(!e||e.job!==m.jobId||e.task!==m.taskId)return null;
     const history=this.context()?.store.getState().annotation.annotations.history;
+    this.observeHistory(history,`${m.taskId}/${m.jobId}`);
+    const e=this.applied.get(m.currentCvatFrame);if(!e||e.job!==m.jobId||e.task!==m.taskId)return null;
     if(m.skeletons.length===7&&m.skeletons.map(s=>s.clientId).sort((a,b)=>a-b).join()===e.ids.join()&&semantic(s.frame)===e.content){
-      e.state="applied";e.history=history?structuredClone(history):null;return "applied";
+      e.state="applied";
+      if(!e.history&&history?.undo.at(-1)?.[0]==="Created objects"&&history.undo.at(-1)?.[1]===m.currentCvatFrame)e.history=structuredClone(history);
+      return "applied";
     }
     if(!m.skeletons.length&&!s.frame.faces.length){
       if(e.state==="undo")return "undo";
-      const before=e.history,last=before?.undo.at(-1);
-      if(history&&before&&last?.[0]==="Created objects"&&last[1]===m.currentCvatFrame&&
-        JSON.stringify(history.undo)===JSON.stringify(before.undo.slice(0,-1))&&JSON.stringify(history.redo)===JSON.stringify([...before.redo,last])){
-        e.state="undo";return "undo";
-      }
     }
     this.invalidateFrom(m.currentCvatFrame);return null;
   }
@@ -63,10 +79,10 @@ export class SyntheticApplyWriter{
     return e&&e.job===m.jobId&&e.task===m.taskId?(e.state==="applied"?"Đã Apply · proposal chưa duyệt; Undo/Save native":"Đã Undo Apply · draft gốc còn nguyên"):"";
   }
   invalidateFrom(frame:number):void{for(const n of this.applied.keys())if(n>=frame)this.applied.delete(n);}
-  reset():void{this.applied.clear();}
+  reset():void{this.applied.clear();this.history=null;this.historyJob="";}
   async apply(input:ApplyInput):Promise<"applied"|"cancelled">{
     const reason=this.reason(input.draft);if(reason)throw Error(reason);
-    requireValue(input.isCurrent(),"Draft stale");
+    requireValue(!input.signal?.aborted&&input.isCurrent(),"Draft stale");
     const seed=structuredClone(input.seed),draft=structuredClone(input.draft),m=this.adapter.getMetadata()!,s=this.adapter.getState();
     if(s.status!=="ready")throw Error("Target không sẵn sàng");
     requireValue(seed.guideline==="VF50-BP1"&&seed.ref.sequenceId===s.frame.key.sequenceId&&seed.frame.key.sequenceId===s.frame.key.sequenceId&&seed.frame.width===s.frame.width&&seed.frame.height===s.frame.height&&seed.ref.cvatFrame<m.currentCvatFrame,"Seed identity/dimensions không khớp target");
@@ -81,11 +97,11 @@ export class SyntheticApplyWriter{
       const job=api.store.getState().annotation.job.instance!;
       const guard=()=>{
         const now=this.adapter.getState(),a=api.store.getState().annotation,r=this.route(),g=this.grant?.jobs[m.jobId];
-        requireValue(input.isCurrent()&&this.context()===api&&a.job.instance===job&&job.id===m.jobId&&job.taskId===m.taskId&&now.status==="ready"&&JSON.stringify(now.frame.key)===targetKey&&!a.job.fetching&&!a.player.frame.fetching&&a.annotations.initialized&&!a.annotations.filters.length&&a.player.frame.number===m.currentCvatFrame&&!a.annotations.states.length&&r.origin===this.grant?.origin&&r.path===`/tasks/${m.taskId}/jobs/${m.jobId}`&&g?.frames.includes(m.currentCvatFrame),"Seed/target/quyền đã đổi; hủy Apply");
+        requireValue(!input.signal?.aborted&&input.isCurrent()&&this.context()===api&&a.job.instance===job&&job.id===m.jobId&&job.taskId===m.taskId&&now.status==="ready"&&JSON.stringify(now.frame.key)===targetKey&&!a.job.fetching&&!a.player.frame.fetching&&a.annotations.initialized&&!a.annotations.filters.length&&a.player.frame.number===m.currentCvatFrame&&!a.annotations.states.length&&r.origin===this.grant?.origin&&r.path===`/tasks/${m.taskId}/jobs/${m.jobId}`&&g?.frames.includes(m.currentCvatFrame),"Seed/target/quyền đã đổi; hủy Apply");
       };
       guard();
       for(const n of [seed.ref.cvatFrame,m.currentCvatFrame]){
-        const read=await this.pixels!.readFrame(n,new AbortController().signal);guard();
+        const read=await this.pixels!.readFrame(n,input.signal??new AbortController().signal);guard();
         requireValue(read.cvatFrame===n&&read.originalFrame===n,"Fixture frame mapping không khớp");
         await verifyFixturePixels(n,read.pixels);guard();
       }
@@ -108,6 +124,7 @@ export class SyntheticApplyWriter{
         })});
       });
       guard();
+      input.onWriting?.();
       const ids=await job.annotations.put(objects);
       this.applied.set(m.currentCvatFrame,{job:m.jobId,task:m.taskId,ids:[...ids].sort((a,b)=>a-b),state:"applied",history:null,content:semantic({...seed.frame,faces:draft.faces.map(f=>({faceId:f.faceId,points:f.points.map(p=>({...p,visibility:"visible" as const}))}))})});
       // Refresh only the same live job/frame. A late completion must not navigate a different job.

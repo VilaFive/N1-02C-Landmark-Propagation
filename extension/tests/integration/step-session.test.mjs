@@ -58,6 +58,19 @@ test('native read is not approval, missing tracker/approval deny Start and Apply
  const f=fixture(),c=new StepControls(f.adapter,{pixels:{accessReason:()=>null},approvals:new LocalApprovalProvider({origin,entries:[]}),tracker:await createStepTracker('m2'),method:'M2',originalFrames:{}});
  await tick();assert.equal(c.getState().canStart,false);assert.equal(c.getState().canApply,false);c.dispose();
 });
+test('Stop during Apply preflight reports cancellation, aborts reads and preserves frozen draft',async()=>{
+ let input,release,entered;const pending=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
+ const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{input=i;entered();await pending;if(!i.isCurrent())throw Error('stale preflight');return 'applied';}};
+ const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const draft=f.c.getDraft();
+ const applying=f.c.apply();await seen;f.c.stop();assert.equal(input.isCurrent(),false);assert.equal(input.signal?.aborted,true);release();await applying;
+ assert.match(f.c.getState().reason,/Đã hủy kiểm tra Apply do Dừng/);assert.doesNotMatch(f.c.getState().reason,/Lỗi Apply/);assert.equal(f.c.getDraft(),draft);assert.equal(f.c.getState().canApply,true);f.dispose();
+});
+test('Stop after native put has begun does not claim the annotation was never written',async()=>{
+ let release,entered;const pending=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
+ const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{i.onWriting();entered();await pending;return 'applied';}};
+ const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const applying=f.c.apply();await seen;f.c.stop();
+ assert.match(f.c.getState().reason,/Apply đang hoàn tất trong CVAT/);assert.doesNotMatch(f.c.getState().reason,/chưa ghi annotation/);release();await applying;f.dispose();
+});
 test('Stop and reseed discard a late real tracker result without fabricating approval',async()=>{
  let release,entered;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
  const f=await setup('m2',t=>({...t,track:async(...args)=>{entered();await held;return t.track(...args);}}));
