@@ -153,3 +153,22 @@ Câu hỏi tự kiểm:
 2. Điều gì khiến draft không được phép trở thành seed?
 3. Vì sao success@BP1 khó "ăn gian" hơn NME khi bỏ điểm khó?
 4. Một validator hình học có phát hiện được lỗi của M0 khi đầu di chuyển không, và vì sao?
+
+## 12. Lộ trình tự học của Lead (04/12/2026)
+
+Dành cho chat học dự án của Hải, không phải phân công thêm module hay yêu cầu triển khai. Mục tiêu: tự giải thích toàn bộ pipeline N1-02C, đọc code/kết quả thật và trả lời mentor bằng hiểu biết của mình.
+
+| Buổi | Chủ đề | Tự làm được |
+|---|---|---|
+| 1 | M0, optical flow, LK và pyramid (§2–4) | Tính một ví dụ dịch chuyển, giải thích giả định và aperture problem |
+| 2 | FB, mất dấu và tracking drift (§5, §11) | Tính FB error; nêu phản ví dụ FB nhỏ nhưng sai ngữ nghĩa, phân biệt lost với Outside |
+| 3 | Geometry và chất lượng ảnh (§6–7) | Giải thích similarity/residual, blur/occlusion, false alarm, khi nào unknown |
+| 4 | NME, coverage và thực nghiệm (§9, BENCHMARK) | Tính tay NME/coverage, phân biệt common support, correction events, thời gian tracker và annotator |
+| 5 | Drift, reseed và chọn keyframe | So sánh reseed cố định và theo tín hiệu rủi ro; giữ lineage và review người dùng |
+| 6 | Tổng hợp, code thật và bảo vệ (§10–11, CONTRACTS) | Giải thích end-to-end, tự phản biện kết quả và giới hạn của MVP |
+
+Hướng tìm hiểu riêng: tracking drift theo khoảng cách đến seed, ưu tiên frame review (adaptive keyframe selection). Khi có prediction freeze và kết quả gold độc lập, phân tích NME/coverage theo offset 30/60/90/119 trên S01/S02; chỉ dev, gold thưa, không kết luận drift tăng đơn điệu hoặc khái quát sang session khác. Có thể làm ví dụ synthetic trước. So sánh giả thuyết reseed định kỳ với theo rủi ro trên cùng budget review, không dùng gold ẩn làm seed/tune và không tự duyệt/bỏ review. Hùng sở hữu tín hiệu ca khó/chính sách M4; Lead học cách phối hợp tín hiệu và phân tích trade-off ở cấp chuỗi, không viết lại module. Chưa giao task sản phẩm mới; ưu tiên MVP và thực nghiệm hiện tại.
+
+### Prompt cho chat học dự án
+
+> Tiếp tục học VilaFive N1-02C với tôi (Lead PHai237). Dùng GitHub connector đọc main của https://github.com/VilaFive/N1-02C-Landmark-Propagation, docs/CHAT_HANDOFF.md và docs/ALGORITHM_THEORY.md §12; kiểm PR mới nhất để phân biệt checkpoint lịch sử và hiện tại. Đọc METHODOLOGY, BENCHMARK, CONTRACTS và code thật khi liên quan. Tiếp tục bài đang học nếu đã có tiến độ trong chat; nếu chưa, hỏi nhanh tôi đang hiểu gì rồi bắt đầu buổi phù hợp. Dạy từng ý bằng tiếng Việt: trực giác → ví dụ số nhỏ → công thức/ký hiệu → code của nhóm → giới hạn → một câu tự kiểm, chờ tôi trả lời rồi sửa hiểu nhầm. Ưu tiên LK, FB, NME và drift; không dồn cả lộ trình vào một câu trả lời, không học thuộc văn mẫu. Phân biệt lý thuyết, synthetic, DMD thật và MVP; không bịa số liệu. Chat học read-only, không sửa repo hay giao việc.
