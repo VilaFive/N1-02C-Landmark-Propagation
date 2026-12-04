@@ -23,3 +23,10 @@ test('same grant or unrelated storage event does not revoke; actual removal does
  t.change({vfLocalPermissionV1:{newValue:grant}},'local');t.change({other:{newValue:1}},'local');t.change({vfLocalPermissionV1:{newValue:null}},'sync');assert.equal(t.events.length,0);
  t.change({vfLocalPermissionV1:{}},'local');assert.equal(t.events.length,1);
 });
+test('approval hash change or removal revokes the running entry; identical evidence does not',async()=>{
+ const t=setup(),approvals={origin:'http://localhost:8080',entries:[]};
+ t.resolve({vfLocalPermissionV1:{jobs:{}},vfSeedApprovalsV1:approvals});await tick();t.scripts[0].onload();
+ assert.equal(t.scripts[0].dataset.vfApprovals,JSON.stringify(approvals));
+ t.change({vfSeedApprovalsV1:{newValue:approvals}},'local');assert.equal(t.events.length,0);
+ t.change({vfSeedApprovalsV1:{newValue:null}},'local');assert.equal(t.events.length,1);
+});

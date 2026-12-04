@@ -1,5 +1,15 @@
 # Tích hợp extension CVAT
 
+## Checkpoint 04/12 — tracker và approval provider
+
+Entry hiện nối `StepControls` với TV4 `createStepTracker("m2")`, giữ nguyên default/effective config và hash thuật toán. Cùng orchestration đã kiểm với M1; chưa thêm chọn method vào V. M0 hiện chỉ có `createCopyTracker`/PairwiseTracker một bước; API StepTracker của TV4 từ chối M0. Không shim draft thành seed hoặc sửa thuật toán để chạy M0 nhiều frame. Các ghi chú chưa có provider/entry ở checkpoint cũ bên dưới là lịch sử.
+
+Một lần trong trang quyền extension: nạp grant local có `readPixels:true`, driver identity và mapping đúng; chọn `manifest.reviewed.json` + `seed.normalized.reviewed.json` từ gói đã được Lead xác minh reviewer độc lập, rồi **Nạp seed đã duyệt** và refresh CVAT. Đây là nhập bằng chứng đã có, không phải nút duyệt nhãn. Provider kiểm BP1, reviewed/checked_twice, reviewer khác annotator, hash normalized, job/task/driver/frame gốc/kích thước và hash semantic native không làm tròn. Storage chỉ giữ mapping, hash và reviewer pseudonym; không giữ tọa độ/ảnh/quyết định chứa so sánh gold. Đây là cấu hình local do người vận hành tin cậy nhập, không phải chữ ký số chứng minh reviewer. Không suy approval từ Save hoặc native read; gói/identity sai phải sửa cấu hình hoặc review revision mới.
+
+Start chạy các frame liên tiếp bằng public API ảnh gốc, chỉ giữ hai buffer và draft trong RAM; không chuyển frame native để lấy pixel. Stop/ngắt navigation hủy bước đang chạy và loại kết quả muộn, giữ các proposal đã hoàn tất để xem. Đổi job/quyền/dispose xóa session. Sửa seed loại draft ngay trước cả khi hash async hoàn tất; sửa target loại target và downstream. Seed mới chỉ nhận từ provider đã đối chiếu nội dung, không đổi prediction thành approved seed. Undo về đúng nội dung seed gốc có thể khớp lại approval gốc; draft đã vô hiệu hóa không tự phục hồi. Navigation tới frame trống hiển thị draft cùng key native đã kiểm; native annotation luôn thắng. Zoom/pan chỉ đổi projection.
+
+Apply vẫn `false`, không có write/save handler. V chỉ hiển thị proposal để kiểm tra/sửa bằng CVAT native; chưa đạt workflow Apply đầy đủ hay pilot thời gian. Không worker/dependency/host permission mới; tracker có cooperative yield/AbortSignal sẵn có. Approval và draft trong tab khác/server chỉ được kiểm lại khi native frame được quan sát; reload bỏ draft, giữ bằng chứng local. Test CVAT thật: `research/lead-integration/verify_step_runtime.mjs` dùng đúng dist, hai seed reviewed được phép, non-admin/gold 403; chặn mutation annotation và so hash server trước/sau. Không fixture approval hoặc tracker thay thế trong bài kiểm này.
+
 Lead giao Codex làm sole writer, branch `lead/VF-048-integration`, worktree riêng ngoài clone release; bắt đầu từ main sau PR kickoff. Claude dừng hoặc read-only review khi Lead yêu cầu. Không chờ member 4 viết tracker. Adapter (PR25), UI (PR24), phân phối (PR26) đã merge; extension-build hiện có bản popup mock. Mục tiêu checkpoint: bản build chung hiện V trực tiếp trên CVAT local đã được phép, tự nhận diện/cập nhật, không giả tracking.
  
 ## Scope được duyệt

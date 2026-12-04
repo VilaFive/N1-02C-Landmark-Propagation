@@ -20,6 +20,23 @@ test('reads previous and adjacent ORIGINAL frame at full RGBA dimensions without
  assert(f.requests.every(r=>r.options.credentials==='same-origin'&&r.options.redirect==='error'&&r.options.cache==='no-store'));
  assert.deepEqual(f.decodes,[[64,12],[64,12]]);assert.equal(f.adapter.getMetadata().currentCvatFrame,0);f.reader.dispose();
 });
+test('sequence read uses original pixels with seed revision and exact original mapping, never native navigation',async()=>{
+ const f=setup(),key=f.adapter.getState().frame.key;
+ const r=await f.reader.readFrame(2,new AbortController().signal);
+ assert.equal(r.cvatFrame,2);assert.equal(r.originalFrame,12);assert.deepEqual(r.pixels.key,{...key,frameIndex:2});
+ assert.equal(f.adapter.getMetadata().currentCvatFrame,0);assert.equal(f.requests.length,1);f.reader.dispose();
+});
+test('sequence read refuses an intervening source gap or unmapped target before fetch',async()=>{
+ const f=setup(p=>p.jobs[7].originalFrames[2]=14);
+ await assert.rejects(f.reader.readFrame(2,new AbortController().signal),/liên tiếp/);
+ await assert.rejects(f.reader.readFrame(3,new AbortController().signal),/mapping/);assert.equal(f.requests.length,0);f.reader.dispose();
+});
+test('sequence late decode after seed navigation is discarded',async()=>{
+ const f=setup(),held=deferred();f.port.decode=()=>held.promise;
+ const pending=f.reader.readFrame(2,new AbortController().signal);await tick();
+ const s=structuredClone(f.adapter.getState());s.frame.key.revision='edited';f.set(s);held.resolve(new Uint8ClampedArray(64*12*4));
+ await assert.rejects(pending,{name:'AbortError'});f.reader.dispose();
+});
 for(const [name,mutate] of [['metadata-only',p=>delete p.jobs[7].readPixels],['denied pixels',p=>p.jobs[7].readPixels=false],['gold not granted',p=>delete p.jobs[7]],['original stride gap',p=>p.jobs[7].originalFrames[1]=12]])test('no fetch for '+name,async()=>{
  const f=setup(mutate);await assert.rejects(f.reader.readPair(new AbortController().signal));assert.equal(f.requests.length,0);f.reader.dispose();
 });
