@@ -2,7 +2,7 @@
 // Authorized local 04_tracking batch -> frozen M0/M1/M2 predictions. Never reads gold.
 import {createHash, randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {readFile, readdir, realpath, mkdir, rename, rm, writeFile} from "node:fs/promises";
+import {readFile, readdir, realpath, lstat, mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {performance} from "node:perf_hooks";
@@ -26,6 +26,7 @@ function parseArgs(argv) {
     const key = token.slice(2);
     if (key === "dry-run") { parsed.dryRun = true; continue; }
     if (key === "help") { parsed.help = true; continue; }
+    if (key === "abort-during-artifact-write") { parsed.abortDuringArtifactWrite = true; continue; }
     if (key === "abort-after-ms") { parsed.abortAfterMs = Number(argv[++i]); continue; }
     if (!["batch-root", "sequence", "out", "methods"].includes(key)) throw new Error(`Unknown option: ${token}`);
     if (!argv[i + 1] || argv[i + 1].startsWith("--")) throw new Error(`Missing value for ${token}`);
@@ -92,9 +93,58 @@ export async function validateOutputPath(batchRoot, repoRoot, requestedPath) {
       throw new Error("Output path under data/handoff is not Git-ignored");
     }
   }
-  try { await realpath(lexicalOut); throw new Error(`Refusing to overwrite existing frozen output: ${lexicalOut}`); }
+  try { await lstat(lexicalOut); throw new Error(`Refusing to overwrite existing frozen output: ${lexicalOut}`); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
   return {lexicalOut, canonicalOut, parent: canonicalParent};
+}
+
+async function captureProvenance(repoRoot) {
+  const sourceFiles = {
+    runner: fileURLToPath(import.meta.url),
+    multiframe_runner: fileURLToPath(new URL("./multiframe-runner.mjs", import.meta.url)),
+    tracker_pairwise: resolve(repoRoot, "packages/qc-core/src/tracking/pairwise.ts"),
+    tracker_config: resolve(repoRoot, "packages/qc-core/src/tracking/config.ts"),
+    tracker_index: resolve(repoRoot, "packages/qc-core/src/tracking/index.ts"),
+    tracker_image: resolve(repoRoot, "packages/qc-core/src/tracking/image.ts"),
+    tracker_validation: resolve(repoRoot, "packages/qc-core/src/tracking/validation.ts"),
+    tracker_forward_backward: resolve(repoRoot, "packages/qc-core/src/tracking/forward-backward.ts"),
+    tracker_baseline: resolve(repoRoot, "packages/qc-core/src/baseline.ts"),
+    integration_lineage: resolve(repoRoot, "extension/src/integration/lineage.ts"),
+    integration_session: resolve(repoRoot, "extension/src/integration/session.ts"),
+    integration_pixels: resolve(repoRoot, "extension/src/adapter/pixels.ts"),
+    guideline_labels: resolve(repoRoot, "scripts/vf50_bp1_labels.json"),
+  };
+  const runtimeFiles = {
+    tracker_index: resolve(repoRoot, "dist/packages/qc-core/src/tracking/index.js"),
+    tracker_pairwise: resolve(repoRoot, "dist/packages/qc-core/src/tracking/pairwise.js"),
+    tracker_config: resolve(repoRoot, "dist/packages/qc-core/src/tracking/config.js"),
+    tracker_image: resolve(repoRoot, "dist/packages/qc-core/src/tracking/image.js"),
+    tracker_validation: resolve(repoRoot, "dist/packages/qc-core/src/tracking/validation.js"),
+    tracker_forward_backward: resolve(repoRoot, "dist/packages/qc-core/src/tracking/forward-backward.js"),
+    tracker_baseline: resolve(repoRoot, "dist/packages/qc-core/src/baseline.js"),
+    integration_lineage: resolve(repoRoot, "dist/extension/src/integration/lineage.js"),
+    integration_session: resolve(repoRoot, "dist/extension/src/integration/session.js"),
+    integration_pixels: resolve(repoRoot, "dist/extension/src/adapter/pixels.js"),
+  };
+  const hashFiles = async files => Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, path]) =>
+    [name, createHash("sha256").update(await readFile(path)).digest("hex")])));
+  const sourcePaths = Object.values(sourceFiles).map(path => relative(repoRoot, path).split(sep).join("/"));
+  const changedSourcePaths = execFileSync("git", ["status", "--porcelain", "--", ...sourcePaths], {cwd: repoRoot, encoding: "utf8"})
+    .split(/\r?\n/).filter(Boolean);
+  return {
+    sourceHead: changedSourcePaths.length === 0
+      ? execFileSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}).trim()
+      : null,
+    changedSourcePaths,
+    sourceHashes: await hashFiles(sourceFiles),
+    runtimeHashes: await hashFiles(runtimeFiles),
+  };
+}
+
+function assertSameProvenance(locked, current) {
+  if (JSON.stringify(locked) !== JSON.stringify(current)) {
+    throw new Error("Tracking source or compiled runtime changed after provenance was locked; refusing to publish output");
+  }
 }
 
 function crc32(bytes) {
@@ -426,17 +476,24 @@ async function main() {
   if (args.abortAfterMs !== undefined) abortTimer = setTimeout(() => controller.abort(), args.abortAfterMs);
   const frameByCvat = new Map(batch.images.map(({row, fileHash}) => [Number(row.cvat_frame_index), {row, fileHash}]));
   const signal = controller.signal;
+  let lockedProvenance;
   const results = [];
   const runStarted = performance.now();
   let lockPath = null;
   let stagingPath = null;
   let lockAcquired = false;
+  let publishedOutput = false;
+  let artifactAbortScheduled = false;
   const cleanupOwnedOutput = async () => {
     if (stagingPath) await rm(stagingPath, {recursive: true, force: true});
     if (lockAcquired && lockPath) await rm(lockPath, {recursive: true, force: true});
+    if (publishedOutput && signal.aborted && outPath) await rm(outPath, {recursive: true, force: true});
     stagingPath = null;
     lockAcquired = false;
+    if (signal.aborted) publishedOutput = false;
   };
+  try {
+  lockedProvenance = await captureProvenance(repoReal);
   try {
     if (outPath) {
       lockPath = join(outputPaths.parent, `.${basename(outPath)}.vf046-lock`);
@@ -445,7 +502,7 @@ async function main() {
         if (error.code === "EEXIST") throw new Error(`Another invocation owns the output lock: ${lockPath}`);
         throw error;
       }
-      try { await realpath(outPath); throw new Error(`Refusing to overwrite existing frozen output: ${outPath}`); }
+      try { await lstat(outPath); throw new Error(`Refusing to overwrite existing frozen output: ${outPath}`); }
       catch (error) { if (error.code !== "ENOENT") throw error; }
       stagingPath = join(outputPaths.parent, `.${basename(outPath)}.vf046-stage-${randomUUID()}`);
       await mkdir(stagingPath);
@@ -488,15 +545,17 @@ async function main() {
     await cleanupOwnedOutput();
     if (signal.aborted && error.name !== "AbortError") throw new DOMException("Tracking cancelled", "AbortError");
     throw error;
-  } finally {
-    clearTimeout(abortTimer);
-    process.removeListener("SIGINT", onSigint);
   }
   if (signal.aborted) throw new DOMException("Tracking cancelled", "AbortError");
+  assertSameProvenance(lockedProvenance, await captureProvenance(repoReal));
 
   try {
     const writeArtifact = async (name, contents) => {
       if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+      if (args.abortDuringArtifactWrite && !artifactAbortScheduled) {
+        artifactAbortScheduled = true;
+        setTimeout(() => controller.abort(), 0);
+      }
       await writeFile(join(stagingPath, name), contents, {flag: "wx"});
       if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
     };
@@ -553,42 +612,8 @@ async function main() {
       };
     }
     await writeArtifact(`run_${batch.sequence}.json`, `${JSON.stringify(summary, null, 2)}\n`);
-    const sourceFiles = {
-      runner: fileURLToPath(import.meta.url),
-      multiframe_runner: fileURLToPath(new URL("./multiframe-runner.mjs", import.meta.url)),
-      tracker_pairwise: resolve(repoRoot, "packages/qc-core/src/tracking/pairwise.ts"),
-      tracker_config: resolve(repoRoot, "packages/qc-core/src/tracking/config.ts"),
-      tracker_index: resolve(repoRoot, "packages/qc-core/src/tracking/index.ts"),
-      tracker_image: resolve(repoRoot, "packages/qc-core/src/tracking/image.ts"),
-      tracker_validation: resolve(repoRoot, "packages/qc-core/src/tracking/validation.ts"),
-      tracker_forward_backward: resolve(repoRoot, "packages/qc-core/src/tracking/forward-backward.ts"),
-      tracker_baseline: resolve(repoRoot, "packages/qc-core/src/baseline.ts"),
-      integration_lineage: resolve(repoRoot, "extension/src/integration/lineage.ts"),
-      integration_session: resolve(repoRoot, "extension/src/integration/session.ts"),
-      integration_pixels: resolve(repoRoot, "extension/src/adapter/pixels.ts"),
-      guideline_labels: resolve(repoRoot, "scripts/vf50_bp1_labels.json"),
-    };
-    const sourceHashes = {};
-    for (const [name, path] of Object.entries(sourceFiles)) sourceHashes[name] = createHash("sha256").update(await readFile(path)).digest("hex");
-    const sourcePaths = Object.values(sourceFiles).map(path => relative(repoRoot, path).split(sep).join("/"));
-    const changedSourcePaths = execFileSync("git", ["status", "--porcelain", "--", ...sourcePaths], {cwd: repoRoot, encoding: "utf8"})
-      .split(/\r?\n/).filter(Boolean);
-    let sourceHead = null;
-    if (changedSourcePaths.length === 0) sourceHead = execFileSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}).trim();
-    const runtimeFiles = {
-      tracker_index: resolve(repoRoot, "dist/packages/qc-core/src/tracking/index.js"),
-      tracker_pairwise: resolve(repoRoot, "dist/packages/qc-core/src/tracking/pairwise.js"),
-      tracker_config: resolve(repoRoot, "dist/packages/qc-core/src/tracking/config.js"),
-      tracker_image: resolve(repoRoot, "dist/packages/qc-core/src/tracking/image.js"),
-      tracker_validation: resolve(repoRoot, "dist/packages/qc-core/src/tracking/validation.js"),
-      tracker_forward_backward: resolve(repoRoot, "dist/packages/qc-core/src/tracking/forward-backward.js"),
-      tracker_baseline: resolve(repoRoot, "dist/packages/qc-core/src/baseline.js"),
-      integration_lineage: resolve(repoRoot, "dist/extension/src/integration/lineage.js"),
-      integration_session: resolve(repoRoot, "dist/extension/src/integration/session.js"),
-      integration_pixels: resolve(repoRoot, "dist/extension/src/adapter/pixels.js"),
-    };
-    const runtimeHashes = {};
-    for (const [name, path] of Object.entries(runtimeFiles)) runtimeHashes[name] = createHash("sha256").update(await readFile(path)).digest("hex");
+    const sourceHashes = lockedProvenance.sourceHashes;
+    const runtimeHashes = lockedProvenance.runtimeHashes;
     const methodConfig = Object.fromEntries(results.map(({method, run}) => [method, {
       algorithm: run.algorithmVersion,
       config_hash: run.configHash,
@@ -600,8 +625,8 @@ async function main() {
       guideline: "VF50-BP1",
       guideline_config_sha256: batch.guidelineHash,
       created_at: new Date().toISOString(),
-      source_head: sourceHead,
-      source_worktree_modified: changedSourcePaths,
+      source_head: lockedProvenance.sourceHead,
+      source_worktree_modified: lockedProvenance.changedSourcePaths,
       build_provenance: {node: process.version, platform: process.platform, arch: process.arch, runner: "research/tracking/run-dmd-offline.mjs", compiled_runtime_sha256: runtimeHashes},
       source_sha256: sourceHashes,
       batch_sequence: batch.sequence,
@@ -626,11 +651,27 @@ async function main() {
     if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
     await writeArtifact("checksums.sha256", `${checksums.join("\n")}\n`);
     if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
-    await rename(stagingPath, outPath);
+    assertSameProvenance(lockedProvenance, await captureProvenance(repoReal));
+    const publishPaths = await validateOutputPath(batch.root, repoReal, outPath);
+    if (publishPaths.canonicalOut !== outputPaths.canonicalOut || publishPaths.parent !== outputPaths.parent) {
+      throw new Error("Canonical output destination changed during tracking; refusing to publish");
+    }
+    try { await lstat(publishPaths.canonicalOut); throw new Error(`Refusing to overwrite existing frozen output: ${publishPaths.canonicalOut}`); }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+    if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+    await rename(stagingPath, publishPaths.canonicalOut);
     stagingPath = null;
+    publishedOutput = true;
     await cleanupOwnedOutput();
+    if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+    publishedOutput = false;
     console.log(JSON.stringify({...validationSummary, status: "complete", output: outPath, elapsedMs: performance.now() - runStarted}));
   } finally { await cleanupOwnedOutput(); }
+  } finally {
+    await cleanupOwnedOutput();
+    clearTimeout(abortTimer);
+    process.removeListener("SIGINT", onSigint);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

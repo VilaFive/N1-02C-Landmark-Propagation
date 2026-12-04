@@ -280,5 +280,16 @@ test("cancellation returns without creating a partial frozen output", async () =
   assert.deepEqual(leftovers, []);
 });
 
+test("cancellation during artifact writing removes staging and never publishes", async () => {
+  const output = join(tempRoot, "cancelled-artifact-freeze");
+  const result = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", output,
+    "--methods", "M0", "--abort-during-artifact-write"]);
+  assert.equal(result.status, 130, result.stderr);
+  await assert.rejects(readFile(join(output, "freeze.json")));
+  await assert.rejects(readFile(output));
+  const leftovers = (await readdir(tempRoot)).filter(name => name.includes("cancelled-artifact-freeze.vf046-"));
+  assert.deepEqual(leftovers, []);
+});
+
 test("runner refuses any mapping path that could read outside batch root", () => expectBatchError(
   () => mutateFile("mapping.csv", bytes => Buffer.from(bytes.toString().replace("frame_003900.png", "../outside.png"))), /invalid or duplicate image filename/));
