@@ -20,6 +20,14 @@ const setup=(opts,adapter=new MockAdapter(frame(0)),env)=>{
  return {env,adapter,unmount,sh,box:sh.find("box"),hd:sh.find("hd"),act:sh.find("act"),st:sh.find("st"),path:sh.find("ring"),ov:sh.find("ov")};
 };
 const ptr=(x,y,extra={})=>({button:0,pointerId:1,clientX:x,clientY:y,...extra});
+test('running view offers Apply for completed target while Stop remains available; capability revocation blocks stale click',()=>{
+ const c=fakeControls({phase:'running',canApply:true,reason:'fixture only'}),t=setup({controls:c});t.env.win.runFrame();
+ const secondary=t.sh.all().find(e=>e.tag==='button'&&e!==t.act);
+ assert.equal(t.act.textContent,'Dừng');assert.equal(secondary.hidden,false);assert.equal(secondary.disabled,false);
+ secondary.dispatch('click',{});t.act.dispatch('click',{});assert.deepEqual(c.calls,['apply','stop']);
+ c.set({phase:'running',canApply:false,reason:'Occluded cần xử lý: ID 6'});
+ secondary.dispatch('click',{});assert.deepEqual(c.calls,['apply','stop']);t.env.win.runFrame();assert.equal(secondary.hidden,true);assert.equal(secondary.disabled,true);assert.match(t.sh.find('why').textContent,/Occluded.*6/);t.unmount();
+});
 
 test("starts collapsed to the V, mock labelled, main action disabled with reason (no controls)", () => {
  const t=setup();

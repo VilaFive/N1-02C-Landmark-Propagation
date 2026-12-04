@@ -6,6 +6,14 @@ const pt=(id,x,y,state="proposed")=>({semanticId:id,position:x===null?null:{x,y}
 const frame=(points,idx=0,rev="1")=>({key:{sequenceId:"s",frameIndex:idx,revision:rev},source:"mock",profile:"vf50",width:100,height:100,algorithm:"synthetic",faces:[{faceId:"f",points}]});
 const ready=(f,vp={a:1,b:0,c:0,d:1,e:0,f:0})=>({status:"ready",frame:f,viewport:vp});
 const gone={status:"unavailable",reason:"Chưa nạp"};
+test('Apply while running retains Stop; Apply failure stays visible for retry',()=>{
+ const a=ready(frame([pt(1,10,10)]));
+ const running=derive(a,'live',{phase:'running',canApply:true,reason:'Mất dấu 0 điểm'},false,1);
+ assert.equal(running.action.id,'stop');assert.equal(running.secondaryAction.id,'apply');assert.equal(running.secondaryAction.enabled,true);
+ const blocked=derive(a,'live',{phase:'running',canApply:false,reason:'Occluded cần xử lý: ID 6'},false,1);
+ assert.equal(blocked.secondaryAction,undefined);assert.match(blocked.why,/Occluded.*6/);
+ const failed=derive(a,'live',{phase:'done',canApply:true,reason:'Lỗi Apply: HTTP 503'},false,1);assert.match(failed.why,/Lỗi Apply/);assert.equal(failed.action.enabled,true);
+});
 
 test("overlay: projects proposals only; skips null, lost, seed, corrected", () => {
  const f=frame([pt(1,10,20),pt(2,null,null,"lost"),pt(3,5,5,"seed"),pt(4,6,6,"corrected"),pt(5,30,40,"review")]);

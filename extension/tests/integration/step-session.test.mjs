@@ -8,13 +8,28 @@ import {createStepTracker,createCopyTracker} from '../../../dist/packages/qc-cor
 import {CvatPixelReader} from '../../../dist/extension/src/adapter/pixels.js';
 import {makeTexture} from '../../../research/tracking/synthetic-fixtures.mjs';
 const tick=()=>new Promise(setImmediate);
+test('review: applying an exact proposal keeps downstream drafts and generation',async()=>{
+ let f;const writer={reason:d=>d?null:'no proposal',matchesApplied:()=>true,observeNative:()=> 'applied',status:()=> 'Đã Apply',invalidateFrom(){},reset(){},apply:async()=>{const n=snapshot(1);n.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,n);return 'applied';}};
+ f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');
+ f.adapter.update(origin,snapshot(1));const generation=f.c.getDraft().generation;await f.c.apply();
+ f.adapter.update(origin,snapshot(2));assert(f.c.getDraft(),'exact Apply must preserve downstream');assert.equal(f.c.getDraft().generation,generation);f.dispose();
+});
 async function until(fn){for(let i=0;i<500;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('session timed out');}
-async function setup(method='m2',wrap=t=>t){
+test('completed target can Apply during tracking, errors remain visible and do not cancel the tracker',async()=>{
+ let f,release,entered,calls=0,fail=true;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
+ const writer={reason:d=>d?null:'no proposal',observeNative:()=> 'applied',status:()=>'',invalidateFrom(){},reset(){},apply:async()=>{if(fail)throw Error('fixture network failure');const n=snapshot(1);n.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,n);return 'applied';}};
+ f=await setup('m2',t=>({...t,track:async(i,s)=>{if(++calls===2){entered();await held;}return t.track(i,s);}}),writer);
+ f.c.start();await seen;f.adapter.update(origin,snapshot(1));assert.equal(f.c.getState().phase,'running');assert.equal(f.c.getState().canApply,true);
+ const draft=f.c.getDraft();await f.c.apply();assert.match(f.c.getState().reason,/Lỗi Apply: fixture network failure/);assert.equal(f.c.getState().canApply,true);assert.equal(f.c.getDraft(),draft);
+ fail=false;await f.c.apply();assert.equal(f.c.getState().phase,'running');assert.equal(f.c.getState().progress.done,1);release();await until(()=>f.c.getState().phase==='done');
+ f.adapter.update(origin,snapshot(3));assert.equal(f.c.getDraft().generation,draft.generation);assert.equal(f.c.getDraft().hops,3);assert.equal(calls,3);f.dispose();
+});
+async function setup(method='m2',wrap=t=>t,writer=undefined){
  const f=fixture(),b=bundle(f),e=await importReviewedSeed(bytes(b.manifest),b.normalized,b.permission),approvals=new LocalApprovalProvider({origin,entries:[e]});
  const texture=makeTexture(W,H),requests=[];let route='/tasks/3/jobs/7',allowed=true;
  const pixels=new CvatPixelReader(f.adapter,b.permission,{origin:()=>allowed?origin:'https://app.cvat.ai',path:()=>route,fetch:async u=>{requests.push(u);return new Response(new Uint8Array([1]),{headers:{'content-type':'image/png'}});},decode:async()=>texture.slice()});
  const tracker=wrap(await createStepTracker(method));
- const c=new StepControls(f.adapter,{pixels,approvals,tracker,method:method.toUpperCase(),originalFrames:{7:b.permission.jobs[7].originalFrames}});
+ const c=new StepControls(f.adapter,{pixels,approvals,tracker,method:method.toUpperCase(),writer,originalFrames:{7:b.permission.jobs[7].originalFrames}});
  await until(()=>c.getState().canStart);
  return {...f,c,pixels,requests,tracker,approvals,route:p=>route=p,access:a=>allowed=a,dispose:()=>{c.dispose();pixels.dispose();f.adapter.dispose();}};
 }
@@ -27,9 +42,34 @@ for(const method of ['m1','m2'])test('actual '+method+' StepTracker chains 3 fra
  assert(f.adapter.getState().proposals);assert.equal(f.adapter.getState().proposals.key.revision,f.adapter.getState().frame.key.revision);
  f.access(false);assert.equal(f.c.getDraft(),null);assert.equal(f.c.getState().phase,'blocked');f.dispose();
 });
+
+test('controls pass immutable lineage/current guard to writer; native correction invalidates pending Apply',async()=>{
+ let input,resolve;const pending=new Promise(r=>resolve=r);
+ // This test isolates orchestration; actual native writer guards are in apply.test + CVAT runtime.
+ const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{input=i;await pending;return 'applied';}};
+ const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');
+ f.adapter.update(origin,snapshot(3));assert.equal(f.c.getState().canApply,true);const raw=f.c.getDraft();
+ const applying=f.c.apply();assert.equal(input.draft,raw);assert.equal(input.seed.ref.contentHash,raw.humanSeed.contentHash);assert.equal(input.isCurrent(),true);
+ const native=snapshot(3);native.skeletons=snapshot().skeletons.map(s=>({...s,frame:3}));f.adapter.update(origin,native);
+ assert.equal(input.isCurrent(),false);assert.equal(f.c.getState().canApply,false);assert.equal(f.c.getDraft(),null);assert.match(f.c.getState().reason,/nhãn native/);
+ resolve();await applying;f.adapter.update(origin,snapshot(3));assert.equal(f.c.getDraft(),null);assert.equal(f.c.getState().canResume,false);f.dispose();
+});
 test('native read is not approval, missing tracker/approval deny Start and Apply',async()=>{
  const f=fixture(),c=new StepControls(f.adapter,{pixels:{accessReason:()=>null},approvals:new LocalApprovalProvider({origin,entries:[]}),tracker:await createStepTracker('m2'),method:'M2',originalFrames:{}});
  await tick();assert.equal(c.getState().canStart,false);assert.equal(c.getState().canApply,false);c.dispose();
+});
+test('Stop during Apply preflight reports cancellation, aborts reads and preserves frozen draft',async()=>{
+ let input,release,entered;const pending=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
+ const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{input=i;entered();await pending;if(!i.isCurrent())throw Error('stale preflight');return 'applied';}};
+ const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const draft=f.c.getDraft();
+ const applying=f.c.apply();await seen;f.c.stop();assert.equal(input.isCurrent(),false);assert.equal(input.signal?.aborted,true);release();await applying;
+ assert.match(f.c.getState().reason,/Đã hủy kiểm tra Apply do Dừng/);assert.doesNotMatch(f.c.getState().reason,/Lỗi Apply/);assert.equal(f.c.getDraft(),draft);assert.equal(f.c.getState().canApply,true);f.dispose();
+});
+test('Stop after native put has begun does not claim the annotation was never written',async()=>{
+ let release,entered;const pending=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
+ const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{i.onWriting();entered();await pending;return 'applied';}};
+ const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const applying=f.c.apply();await seen;f.c.stop();
+ assert.match(f.c.getState().reason,/Apply đang hoàn tất trong CVAT/);assert.doesNotMatch(f.c.getState().reason,/chưa ghi annotation/);release();await applying;f.dispose();
 });
 test('Stop and reseed discard a late real tracker result without fabricating approval',async()=>{
  let release,entered;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
@@ -64,4 +104,24 @@ test('M0 existing PairwiseTracker works for one seed pair; no draft-as-seed shim
  const previous={key:seed.key,width:W,height:H,rgba},next={...previous,key:{...seed.key,frameIndex:1}};
  const result=await t.track({previous,next,seed},new AbortController().signal);assert.equal(result.status,'available');assert.equal(result.frame.faces[0].points.length,50);
  await assert.rejects(createStepTracker('m0'),/M1 or M2/);
+});
+test('view target during real tracking, Stop/Resume retain cursor/root/config/generation without replaying seed',async()=>{
+ let release,entered,calls=0;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r),references=[];
+ const f=await setup('m2',t=>({...t,track:async(i,s)=>{references.push(structuredClone(i.reference));if(++calls===2){entered();await held;}return t.track(i,s);}}));
+ f.c.start();await seen;assert.equal(f.c.getState().progress.done,1);
+ f.adapter.unavailable('Đang chuyển job/frame hoặc nạp annotation');assert.equal(f.c.getState().phase,'running');
+ f.adapter.update(origin,snapshot(1));assert.equal(f.c.getState().phase,'running');assert(f.adapter.getState().proposals);
+ const prefix=f.c.getDraft();f.c.stop();assert.equal(f.c.getState().progress.done,1);assert.equal(f.c.getState().canResume,true);
+ release();await tick();assert.equal(f.c.getState().progress.done,1);assert.equal(f.c.getDraft(),prefix);
+ const at=f.requests.length;f.c.resume();await until(()=>f.c.getState().phase==='done');assert.equal(f.c.getState().progress.done,3);
+ assert.deepEqual(f.requests.slice(at).map(u=>Number(new URL(u).searchParams.get('number'))),[1,2,3]);
+ f.adapter.update(origin,snapshot(3));const last=f.c.getDraft();assert.equal(last.generation,prefix.generation);assert.equal(last.configHash,prefix.configHash);assert.deepEqual(last.humanSeed,prefix.humanSeed);assert.equal(last.hops,3);
+ assert(references[2].faces[0].points.every(p=>p.state==='proposed'||p.state==='lost'));assert.match(f.c.getState().reason,/Mất dấu/);f.dispose();
+});
+test('native correction while tracking cancels work and prevents Resume across edited target',async()=>{
+ let release,entered;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
+ const f=await setup('m2',t=>({...t,track:async(...args)=>{entered();await held;return t.track(...args);}}));
+ f.c.start();await seen;const native=snapshot(1);native.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,native);
+ assert.equal(f.c.getState().canResume,false);assert.equal(f.c.getState().canApply,false);assert.match(f.c.getState().reason,/nhãn native/);
+ release();await tick();assert.equal(f.c.getState().progress.done,0);f.dispose();
 });

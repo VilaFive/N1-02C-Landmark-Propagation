@@ -3,27 +3,34 @@ import type {LabelInfo} from "./vf50.js";
 import {readViewport,type CvatCanvas} from "./viewport.js";
 
 /** Boundary for CVAT 2.83.0's public plugin entrypoint. No React/Redux private hooks. */
-type NativeLabel = {id: number; name: string; type: string; structure: null|{
+export type NativeLabel = {id: number; name: string; type: string; structure: null|{
   sublabels: {id:number; name:string; type:string}[]; svg: SVGSVGElement;
 }};
-type ObjectState = {label: {id:number}; clientID:number; serverID:number|null;
+export type ObjectState = {label: {id:number}; clientID:number; serverID:number|null;
   group: {id:number}|null; frame:number; shapeType:string; objectType:string;
   outside:boolean; occluded:boolean; hidden:boolean; points:number[]; elements:ObjectState[]};
-type PageState = {annotation: {
+export type PageState = {annotation: {
   canvas?:{instance:CvatCanvas|null};
-  job: {instance: null|{id:number; taskId:number; startFrame:number; stopFrame:number; labels:NativeLabel[]};
+  job: {instance: null|{id:number; taskId:number; startFrame:number; stopFrame:number; labels:NativeLabel[];
+    annotations:{get:(frame:number,allTracks:boolean,filters:unknown[])=>Promise<ObjectState[]>;put:(states:ObjectState[])=>Promise<number[]>}};
     fetching:boolean; frameNumbers:number[]; meta:null|{deletedFrames:Record<number,boolean>}};
   player: {frame: {number:number; filename:string; fetching:boolean; data:null|{width:number; height:number}}};
-  annotations: {initialized:boolean; states:ObjectState[]; filters:unknown[]};
+  annotations: {initialized:boolean; states:ObjectState[]; filters:unknown[];history?:{undo:[string,number|null][];redo:[string,number|null][]}};
 }};
+export interface PublicPluginContext {
+  store:{getState():PageState};
+  core:{classes:{ObjectState:new (value:Record<string,unknown>)=>ObjectState}};
+  actionCreators:{changeFrameAsync:(frame:number,fillBuffer?:boolean,step?:number,forceUpdate?:boolean)=>unknown};
+  dispatch:(action:unknown)=>unknown;
+}
 interface PluginAPI {
-  registerComponent(builder: (args:{store:{getState():PageState}})=>{
+  registerComponent(builder: (args:PublicPluginContext)=>{
     name:string; destructor:()=>void; globalStateDidUpdate:(state:PageState)=>void;
   }): void;
 }
 export type CvatWindow = Window & {cvatUI?:PluginAPI};
 
-function readLabels(labels: NativeLabel[]): LabelInfo[] {
+export function readLabels(labels: NativeLabel[]): LabelInfo[] {
   return labels.map(label => {
     const svg = label.structure?.svg;
     return {id:label.id, name:label.name, type:label.type,
@@ -34,7 +41,7 @@ function readLabels(labels: NativeLabel[]): LabelInfo[] {
         n.getAttribute("data-node-from") ?? "",n.getAttribute("data-node-to") ?? ""] as [string,string]) : []};
   });
 }
-function readSkeleton(s: ObjectState): NativeSkeleton {
+export function readSkeleton(s: ObjectState): NativeSkeleton {
   return {labelId:s.label.id, clientId:s.clientID, serverId:s.serverID ?? null, groupId:s.group?.id ?? 0,
     frame:s.frame, shapeType:s.shapeType, objectType:s.objectType, outside:s.outside,
     elements:(s.elements ?? []).map(p=>({labelId:p.label.id,clientId:p.clientID,serverId:p.serverID ?? null,
@@ -42,17 +49,19 @@ function readSkeleton(s: ObjectState): NativeSkeleton {
 }
 
 /** Install in the page MAIN world with an explicit localhost/job allowlist.
- * This reads native unsaved edits through globalStateDidUpdate. It never invokes dispatch,
- * annotation mutation/save, private stores, cookies/tokens, or data exports.
+ * Reads unsaved edits through globalStateDidUpdate. This reader never dispatches or writes;
+ * its captured public context is consumed only by the separately authorized synthetic writer.
+ * No private stores, cookies/tokens, or data exports.
  */
 export function installCvatPlugin(win: CvatWindow, permission: LivePermission, options:{onRoute?:(path:string)=>void}={}): {
-  adapter:CvatReadOnlyAdapter; dispose:()=>void; ready:Promise<void>;
+  adapter:CvatReadOnlyAdapter; dispose:()=>void; ready:Promise<void>; publicContext:()=>PublicPluginContext|null;
 } {
   permission=structuredClone(permission);
   const adapter = new CvatReadOnlyAdapter(permission);
   let active = true;
   let registered = false;
   let version = "";
+  let publicContext:PublicPluginContext|null=null;
   let canvas:CvatCanvas|null=null,canvasRoot:HTMLElement|null=null,canvasJob=0,viewportRaf=0;
   let resizeObserver:ResizeObserver|null=null;
   const events=["canvas.zoom","canvas.moved","canvas.fit","canvas.setup"];
@@ -111,7 +120,8 @@ export function installCvatPlugin(win: CvatWindow, permission: LivePermission, o
   const register = ():void => {
     if (!active || registered || !version || !win.cvatUI) return;
     registered = true;
-    win.cvatUI.registerComponent(({store})=>{
+    win.cvatUI.registerComponent(args=>{
+      publicContext=args;const {store}=args;
       update(store.getState());
       return {name:"VilaFive VF-043 read-only",destructor:()=>dispose(),globalStateDidUpdate:update};
     });
@@ -119,7 +129,7 @@ export function installCvatPlugin(win: CvatWindow, permission: LivePermission, o
   const dispose = ():void => {
     if (!active) return;
     bindCanvas(null,0);
-    active=false; win.document.removeEventListener("plugins.ready",register);
+    active=false;publicContext=null; win.document.removeEventListener("plugins.ready",register);
     win.removeEventListener("pagehide",dispose); adapter.dispose();
   };
   win.document.addEventListener("plugins.ready",register);
@@ -138,5 +148,5 @@ export function installCvatPlugin(win: CvatWindow, permission: LivePermission, o
       if (!registered) adapter.unavailable("Đang chờ CVAT plugin entrypoint");
     } catch {if (active) adapter.unavailable("Không xác minh được phiên bản CVAT");}
   })();
-  return {adapter,dispose,ready};
+  return {adapter,dispose,ready,publicContext:()=>active?publicContext:null};
 }

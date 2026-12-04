@@ -65,13 +65,15 @@ try{
    await page.waitForTimeout(100);
   }while(Date.now()<deadline);
   assert(progress.progress.done>=8,'Tracker did not complete 8 steps: '+JSON.stringify(progress));
+  const change=async n=>{const input=page.getByRole('spinbutton').first();await input.fill(String(n));await input.press('Enter');await ready(n);};
+  await change(1);assert.equal((await runtime()).session.phase,'running');
+  await page.waitForFunction(()=>!!window.__runtime().adapter.getState().proposals);
+  pass(s.sequence+': target is viewable while tracker keeps running on its own cursor');
   await page.getByRole('button',{name:'Dừng',exact:true}).click();
   const stopped=(await runtime()).session;assert(stopped.progress.done>=8);assert.equal(stopped.canApply,false);assert.equal(stopped.phase,'needs-seed');
   await page.waitForTimeout(200);assert.equal((await runtime()).session.progress.done,stopped.progress.done);
   pass(s.sequence+': actual packaged TV4 M2 completes at least 8 consecutive proposals; Stop rejects late output; Apply disabled');
-  const change=async n=>{const input=page.getByRole('spinbutton').first();await input.fill(String(n));await input.press('Enter');await ready(n);};
-  await change(1);await page.waitForFunction(()=>!!window.__runtime().adapter.getState().proposals);
-  const draft=await page.evaluate(()=>{const d=window.__runtime().controls.getDraft();return {hops:d.hops,method:d.method,algorithm:d.algorithm,configHash:d.configHash,points:d.faces[0].points.map(p=>({id:p.semanticId,state:p.state,visibility:p.visibility,position:p.position===null?null:'present'}))};});
+  const draft=await page.evaluate(()=>{const d=window.__runtime().controls.getDraft();return {hops:d.hops,generation:d.generation,method:d.method,algorithm:d.algorithm,configHash:d.configHash,points:d.faces[0].points.map(p=>({id:p.semanticId,state:p.state,visibility:p.visibility,position:p.position===null?null:'present'}))};});
   assert.equal(draft.hops,1);assert.equal(draft.method,'M2');assert.match(draft.algorithm,/lucas-kanade-pyramidal-fb/);assert.equal(draft.points.length,50);assert(draft.points.every(p=>p.visibility==='unknown'&&(p.state==='proposed'||p.position===null)));
   assert(await page.evaluate(()=>!!document.querySelector('#vilafive-extension').firstElementChild.shadowRoot.querySelector('.ring').getAttribute('d')));
   pass(s.sequence+': native navigation shows proposal overlay, 50 IDs, real algorithm/config/lineage and null/unknown loss');
@@ -79,9 +81,15 @@ try{
   await page.mouse.move(750,450);await page.mouse.wheel(0,-180);await page.mouse.down({button:'middle'});await page.mouse.move(780,470,{steps:5});await page.mouse.up({button:'middle'});
   assert.equal(await page.evaluate(()=>window.__runtime().controls.getDraft().configHash),beforeZoom);assert(await page.evaluate(()=>!!window.__runtime().adapter.getState().viewport));
   pass(s.sequence+': zoom/pan preserve original draft and valid viewport');
-  await change(0);await page.waitForFunction(()=>window.__runtime().controls.getState().canStart===true);assert.equal(await page.evaluate(()=>window.__runtime().adapter.getState().proposals??null),null);
-  await page.evaluate(()=>window.__runtime().controls.start());await page.waitForFunction(()=>window.__runtime().controls.getState().progress.done>=1);
-  await change(1);assert.notEqual((await runtime()).session.phase,'running');pass(s.sequence+': return to unchanged reviewed seed permits recompute; navigation cancels active batch');
+  assert.match((await runtime()).session.reason,/Mất dấu \d+ điểm/);
+  assert.equal((await runtime()).session.canResume,true);await page.getByRole('button',{name:'Tiếp tục',exact:true}).click();
+  await page.waitForFunction(n=>window.__runtime().controls.getState().progress.done>n,stopped.progress.done,{timeout:60000});
+  assert.equal(await page.evaluate(()=>window.__runtime().controls.getDraft().generation),draft.generation);
+  assert.equal(await page.evaluate(()=>window.__runtime().controls.getDraft().configHash),draft.configHash);
+  pass(s.sequence+': Resume preserves progress/generation/config and shows lost IDs/reasons');
+  await change(0);assert.equal((await runtime()).session.phase,'running');assert.equal(await page.evaluate(()=>window.__runtime().adapter.getState().proposals??null),null);
+  await page.getByRole('button',{name:'Dừng',exact:true}).click();assert.equal((await runtime()).session.canResume,true);
+  pass(s.sequence+': returning to seed during tracking does not reset progress or lineage');
   runs.push({sequence:s.sequence,consecutive_proposals_before_stop:stopped.progress.done,method:draft.method,algorithm:draft.algorithm,configHash:draft.configHash,seed_review_real:true,apply:false});
  }
  for(const s of seeds){const r=await ctx.request.get(base+`/api/jobs/${s.job_id}/annotations`);assert.equal(sha(await r.body()),before[s.sequence]);}

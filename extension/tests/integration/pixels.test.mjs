@@ -31,6 +31,24 @@ test('sequence read refuses an intervening source gap or unmapped target before 
  await assert.rejects(f.reader.readFrame(2,new AbortController().signal),/liên tiếp/);
  await assert.rejects(f.reader.readFrame(3,new AbortController().signal),/mapping/);assert.equal(f.requests.length,0);f.reader.dispose();
 });
+
+test('pinned cursor survives viewer navigation/loading but dies permanently after seed correction',async()=>{
+ const f=setup(),pin=f.reader.openSequence(),seed=structuredClone(f.adapter.getState()),meta=f.adapter.getMetadata(),held=deferred();
+ f.port.decode=()=>held.promise;const pending=pin.readFrame(2,new AbortController().signal);await tick();
+ f.set({status:'unavailable',reason:'Đang chuyển job/frame hoặc nạp annotation'});assert.equal(pin.reason(),null);
+ const target=structuredClone(seed);target.frame.key.frameIndex=1;target.frame.key.revision='target-native';target.frame.faces=[];f.set(target,{...meta,currentCvatFrame:1,originalFrame:11});
+ held.resolve(new Uint8ClampedArray(64*12*4));assert.equal((await pending).cvatFrame,2);assert.equal(pin.reason(),null);
+ const changed=structuredClone(seed);changed.frame.key.revision='corrected-seed';f.set(changed,meta);assert(pin.reason());
+ f.set(seed,meta);await assert.rejects(pin.readFrame(1,new AbortController().signal));pin.dispose();f.reader.dispose();assert.equal(f.listeners.size,0);
+});
+
+for(const action of ['job','deleted','dimensions','route','dispose'])test('pinned sequence rejects '+action+' and late decode',async()=>{
+ const f=setup(),pin=f.reader.openSequence(),held=deferred();f.port.decode=()=>held.promise;
+ const pending=pin.readFrame(2,new AbortController().signal),rejected=assert.rejects(pending);await tick();
+ const s=structuredClone(f.adapter.getState()),m=f.adapter.getMetadata();
+ if(action==='job')f.set(s,{...m,jobId:8});if(action==='deleted')f.set(s,{...m,deletedCvatFrames:[2]});if(action==='dimensions'){s.frame.width++;f.set(s,m);}if(action==='route')f.path('/tasks/3/jobs/8');if(action==='dispose')f.reader.dispose();
+ held.resolve(new Uint8ClampedArray(64*12*4));await rejected;pin.dispose();f.reader.dispose();assert.equal(f.listeners.size,0);
+});
 test('sequence late decode after seed navigation is discarded',async()=>{
  const f=setup(),held=deferred();f.port.decode=()=>held.promise;
  const pending=f.reader.readFrame(2,new AbortController().signal);await tick();
