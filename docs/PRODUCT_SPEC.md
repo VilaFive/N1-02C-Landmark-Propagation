@@ -1,43 +1,32 @@
-# N1-02C — product requirements / nguồn chung cho mọi agent
+# Sản phẩm và MVP
 
 ## Đề chính thức
-Nguồn: de-tai-cohort-5a-20261128.csv, dòng N1-02C (snapshot). Tên: Propagate landmark qua frame video. Khối: Giảm thao tác tay. Chủ đề gốc 02 · Tracking vật thể qua frame. Mức Trung bình. Dữ liệu DMD (video khoang xe). Mô tả: annotator đặt landmark ở frame đầu, optical flow hoặc landmark model đề xuất cho các frame sau, người chỉ sửa điểm lệch. Đầu ra baseline → pilot: NME so ground truth, số điểm phải sửa/frame, thời gian/chuỗi. Tech stack trong CSV để trống. Không bắt buộc train model. Không nhầm với bài lab ảnh rời hoặc đề tài QC/pre-label độc lập.
-Ontology theo [VF50_GUIDELINE](VF50_GUIDELINE.md); đọc khi sửa geometry/algorithm/adapter/metrics. Tài liệu này chỉ chứa yêu cầu; trạng thái thực hiện ở [CHAT_HANDOFF](CHAT_HANDOFF.md).
+N1-02C — Propagate landmark qua frame video DMD (nguồn CSV đề tài 28/11/2026). Annotator đặt landmark ở frame đầu, optical flow hoặc landmark model đề xuất cho các frame tiếp theo, người dùng sửa điểm lệch. Đầu ra: NME so ground truth, số điểm phải sửa/frame, thời gian/chuỗi. Không bắt buộc train model.
 
-## Input / Output and first milestone
-Input: authorized ordered DMD face video/CVAT sequence, human-reviewed first-frame VF50 seed, job taxonomy/IDs, point visibility and frame/driver identity in original pixels. Output: per-frame VF50 draft proposals with lineage/status, native human-reviewed annotations, and independent evaluation (NME, actual points corrected/frame, time/sequence). Benchmark gold is not tracker input. [BUILD_PHASE.md](BUILD_PHASE.md) defines first milestone 03/12; [DATA_PROTOCOL.md](DATA_PROTOCOL.md) contains official DMD download portals and selection/labeling protocol. 10 short clips, 1 seed + 4 sampled gold each is proposed, not official quota; start 1–2 clips and develop concurrently. Pilot separately measures full selected sequences.
- 
-## Mục tiêu do Lead chốt
-Sản phẩm hỗ trợ GÁN NHÃN, không phải dashboard QC. Cho annotator landmark đủ sát biên để review và chỉnh nhẹ bằng CVAT native, giảm việc căn từng điểm. Ví dụ kỳ vọng 10 phút/ảnh xuống khoảng 1 phút/frame sau seed, gần 10× throughput; chỉ là mục tiêu minh họa, không phải kết quả hay SLA. Tính cả seed, inference, waiting, reseed, review/save trong time/sequence; không giảm bước review bắt buộc của guideline để đạt số đẹp. Chất lượng cuối do người review. Member 5 QC/benchmark độc lập phía sau, không biến UI thành QC suite.
+## MVP
+Một extension Chrome/Edge MV3 trên CVAT local được phép, hỗ trợ 50 điểm [VF50-BP1](VF50_GUIDELINE.md).
+- Nhận đúng job/driver/frame, pixel gốc, 7 skeleton/50 ID, seed được người duyệt.
+- Start: chạy M1 hoặc M2 qua frame liên tiếp, giữ ID và nguồn seed. M0 copy là đối chứng; M3/M4, model recovery và xử lý nâng cao không chặn MVP.
+- Hiện đề xuất, tiến độ và lý do mất dấu. Stop, reseed và tính lại khi có chỉnh sửa. Không bịa điểm/visibility.
+- Apply có xác nhận và quyền; review, sửa, undo/save bằng CVAT native. Không ghi đè nhãn đã sửa/duyệt, không tự save. Nếu chỉ có quyền đọc, demo overlay và sửa tay, ghi rõ chưa đạt workflow Apply.
 
 ## Trải nghiệm bắt buộc
-UI implementation and performance acceptance: [UI_SPEC.md](UI_SPEC.md); tích hợp theo [INTEGRATION.md](INTEGRATION.md). No extra UI feature/dependencies without Lead review.
-- Extension Chrome/Edge MV3 chạy trực tiếp job CVAT được phép, không mở web riêng, không tải/export/import/chuyển job, không server/GPU/model install bắt buộc, không cloud inference.
-- Tự phát hiện khi vào/đổi job/frame; đọc metadata taxonomy, loại skeleton, các label/child ID, actual frame range/stride, trạng thái và tất cả skeleton thuộc driver/face đã xác định, kể cả job trống chưa gán. Không dựa vào số skeleton có sẵn để nhận diện job; không bỏ ID hoặc tự chọn largest face. Nếu unsupported/không được phép thì báo ngắn và fail closed. Không giả lập live.
-- Tự đồng bộ sau chỉnh sửa bằng CVAT; không nút Đọc frame, không dropdown chọn task, không reload trang mỗi thao tác. Không can thiệp nút native, không tự lưu.
-- V nổi nhỏ kéo thả, thu gọn chỉ V; panel một màn hình, ít chữ, responsive, không tab, không menu phức tạp, không nút kỹ thuật gamma/CLAHE/model, không dashboard hoặc nút nhảy lỗi QC. Một hành động chính theo trạng thái: Bắt đầu tracking → Dừng → Tiếp tục khi cần. Hiện job phù hợp/không phù hợp, frame/range, tiến độ đã xử lý, lý do bị chặn; không gọi proposal là nhãn đã review. Có nút xác nhận áp dụng chỉ nếu cơ chế được phép cần bước riêng. Không có nút thừa.
-- Mặc định tracking toàn bộ frame hợp lệ còn lại trong cùng chuỗi từ seed người đã gán/duyệt. Không mặc định 150 frame hoặc mọi ảnh rời là video. Chỉ đi đúng thứ tự thời gian; không bỏ frame âm thầm, không lan sang shot/camera/driver khác. Không có mặt thì không gán. Giữ nhãn có sẵn và nhãn người sửa, không duplicate. Khi đã có nhãn do người xác nhận thì dùng làm mốc mới. User native review từng frame và chỉnh điểm/state. Khi sửa một frame, invalidate/recompute phần proposal phía sau phụ thuộc vào nó, không ghi đè nhãn đã sửa/duyệt. Chi tiết trạng thái lưu/undo/confirm cần chốt với adapter; không tự coi tất cả nhãn có sẵn là gold.
-- Nội bộ có thể propagate tạm từ proposal qua nhiều frame để tạo bản nháp (chưa review), theo dõi drift/loss và nguồn seed; tuyệt đối không giả làm human-reviewed. Dừng/skip có lý do khi mất bằng chứng, không vẽ tọa độ đoán để đủ frame. Phân biệt proposal computed, applied, reviewed, saved. Dừng/cancel và stale job/frame/revision guard. Không auto-write/auto-save. Chỉ apply có explicit user action và permission; nếu read-only, overlay/native manual edit, không tuyên bố đạt mục tiêu in-place propagation nếu chưa hỗ trợ apply.
-- Model và preprocessing tự chọn trong pipeline; thuật toán phức tạp không đẩy lên UI. Nút V/flow mock phải được người dùng thử trước khi chốt layout thật.
+Một icon V kéo thả/thu gọn, một panel, một nút chính theo trạng thái. Tự nhận job/frame, không reload, không tab/dashboard/nút thông số. Hiện đúng capability và lý do disabled. Không server riêng, cloud inference, export/import hoặc chuyển job. [UI](UI_SPEC.md), [tích hợp](INTEGRATION.md), [hợp đồng](CONTRACTS.md).
+
+## Nghiệm thu MVP
+1. Build và load unpacked trên Chrome/Edge; đúng job và seed thật, không mock tracker.
+2. Chạy thử 5–10 frame liên tiếp trên video được phép, giữ nguyên ID và tọa độ gốc; lost=null/unknown.
+3. Start/Stop/reseed; đổi job/frame, sửa seed, mất quyền hoặc cancel không để kết quả cũ ghi đè. Không duplicate, native annotation luôn thắng.
+4. Apply có xác nhận nếu đủ quyền; review/sửa/lưu native. Thiếu quyền thì báo blocker, không gọi overlay là MVP hoàn chỉnh.
+5. So M0/M1/M2 trên DMD dev với gold độc lập, NME/coverage. Pilot riêng gán tay vs hỗ trợ cùng chất lượng, đo số điểm sửa và tổng thời gian. Không dùng synthetic hoặc thời gian chạy tracker thay kết quả người dùng.
+
+Mục tiêu giảm công sửa và thời gian, không hứa 10× hay ngưỡng NME khi chưa đo. Tiêu chí đánh giá ở [BENCHMARK](BENCHMARK.md), kế hoạch ở [PLAN](PLAN.md), tiến độ ở [CHAT_HANDOFF](CHAT_HANDOFF.md).
 
 ## Distribution
-Clone branch compiled extension-build một lần, Load unpacked folder cố định, mỗi bản mới chỉ Git Pull → Reload → refresh CVAT. Không tải ZIP/giải nén/build/script/Node/Python cho người dùng. GitHub Actions dùng artifact đã qua main CI, publisher có contents:write riêng, serialize, kiểm tra source SHA và main trước push, fast-forward không force, runtime allowlist và build identity, test temporary Git remote. Branch generated chỉ CI ghi, source main tách riêng. Không PR build distribution, không download code từ extension hay auto-reload giữa job. Runtime asset mới cần review packaging allowlist (model/WASM, license). ZIP chỉ là fallback. Hướng dẫn cài/cập nhật: [INSTALL_EXTENSION.md](INSTALL_EXTENSION.md).
+Clone branch extension-build, Load unpacked một lần; cập nhật git pull → Reload → refresh CVAT. Chỉ CI publish từ main đã kiểm tra, không sửa branch generated; giữ allowlist, source SHA, fast-forward và không thêm runtime dependency/quyền nếu chưa duyệt. [Cài đặt](INSTALL_EXTENSION.md).
 
 ## Quyền và ranh giới kỹ thuật
-Kiểm phiên bản CVAT và chỉ dùng API/UI công khai được phép. Các quyền tách riêng: đọc metadata/pixel/skeleton; ghi/apply; ghi log. Chưa được phép thì chỉ dùng mock/local. Không dùng private API/hook/token/cookie, không bypass CORS, không đưa data ra ngoài, không tự ghi/lưu.
-- Chỉ đọc được: đề xuất bằng overlay, người dùng sửa trên native.
-- Không đọc được: báo blocker, demo local/tổng hợp.
-- Không giả thành công live.
-
-ID frame/mặt/ngữ nghĩa, kích thước, revision và thao tác apply phải rõ ràng. Bỏ kết quả lỗi thời khi chuyển frame/job, sửa nhãn hoặc hủy. CVAT native là nguồn nhãn chuẩn. Mở rộng hợp đồng (seed gốc của người, draft trung gian, nhãn đã duyệt bất biến) cần Lead duyệt: [CONTRACTS](CONTRACTS.md); đề xuất lineage chưa duyệt ở [research/lead-handoff](../research/lead-handoff/README.md).
-
-Thang nghiệm thu:
-1. Adapter có quyền khả thi + UI mô phỏng độc lập.
-2. So sánh tracker trình duyệt từ seed và xử lý ca khó.
-3. Tích hợp; apply có quyền, guard và tính lại; log được phép.
-4. Pilot độc lập trong CVAT: chất lượng review, chỉ số và tốc độ thật.
-
-CI pass không có nghĩa là tool live hoạt động.
+Chỉ API/UI công khai được phép. Quyền đọc pixel/metadata, apply và log tách riêng. Không bypass CORS/private hook, token/cookie hoặc đưa dữ liệu ra ngoài. Không tự approve seed, không gold trong tracker. Khi thiếu quyền, tắt capability; khi thiếu dữ liệu, dùng synthetic ghi rõ. Không mở rộng shared contract/dependency nếu chưa duyệt.
 
 ## Definition of done
-Có video/chuỗi được phép, seed chuẩn VF50, actual in-place proposal workflow đã kiểm thử, không mất/đổi ID hoặc ghi đè chỉnh sửa, review bằng CVAT native, browser runtime ổn định, no unnecessary UI. NME, số điểm sửa/frame, time/sequence đo công bằng baseline→pilot, độc lập gold, cả hard cases và normal, không invented success. Nếu chưa được phép đọc/write/metrics, report blocker, local CVAT synthetic dev only. Xem TRACKING_RESEARCH, CONTRACTS, BENCHMARK, PLAN và role card.
+Workflow CVAT dùng được, kiểm thử mất dấu/chỉnh sửa/hủy, dữ liệu thật được phép, kết quả đối chứng độc lập và pilot đo thực tế. CI pass không thay thế nghiệm thu sản phẩm.
