@@ -1,6 +1,6 @@
-# VilaFive — phân công và kế hoạch 21 ngày
+# Phân công và kế hoạch 21 ngày
 
-Phân công chính thức theo quyết định của Lead ngày 02/12/2026, điều chỉnh quyền sở hữu module ngày 03/12. Đây là **nguồn duy nhất** về người phụ trách và việc hiện hành (§6); không suy diễn từ tên tài khoản hay tên branch. MSSV chỉ dùng cho danh sách nội bộ repo private, không dùng xác thực hay đưa ra public/bản build. Không ghi email/token. Cách nhận việc: [START_HERE](START_HERE.md); trạng thái: [CHAT_HANDOFF](CHAT_HANDOFF.md).
+Mục tiêu chung: MVP hoạt động trên CVAT và có số liệu thực. Công việc hiện hành ở mục 6. Mã VF chỉ để kiểm branch; không dùng làm tên công việc.
 
 ## 1. Thành viên
 | TV | Họ tên | MSSV | Vai trò kỹ thuật | GitHub username | Công việc chính | Branch làm việc |
@@ -11,55 +11,38 @@ Phân công chính thức theo quyết định của Lead ngày 02/12/2026, đi�
 | 4 | Nguyễn Thanh Quang | 2A202603083 | tracking | ThanhQuangPK03714 | M0–M2 tracking | tracking/VF-046-optical-flow |
 | 5 | Nguyễn Nhật Hạ | 2A202603325 | benchmark | hanguyen1406 | Đánh giá độc lập | benchmark/VF-047-eval-protocol |
 
-Username, vai trò, công việc và branch đã được Lead xác nhận. Xác minh tài khoản theo [AGENTS](../AGENTS.md#danh-tính-và-quyền); không yêu cầu chọn lại role hoặc xin MSSV. Công việc và branch tiếp theo cần Lead duyệt trước khi chuyển branch.
+Danh tính và quyền theo [AGENTS](../AGENTS.md#danh-tính-và-quyền); branch mới do Lead duyệt.
 
 ## 2. Batch đầu (giao 02/12) và folder nhận riêng
-| Thành viên | Nhận từ Drive | Bàn giao đầu tiên |
-|---|---|---|
-| Hải | 01_seed | 2 frame đầu S01/S02, 100 điểm, QC độc lập; tiếp tục tích hợp |
-| Dương | 02_gold_m2 | 4 gold (200 điểm), bảng quy tắc hình học, ví dụ đúng/sai tổng hợp |
-| Hùng | 03_gold_m3 | 4 gold (200 điểm), tiếp quản danh mục clip, phân loại ca khó, ví dụ chất lượng ảnh |
-| Quang | 04_tracking | Copy M0, LK M1, FB M2 nếu kịp, test dữ liệu tổng hợp, prediction khi có seed |
-| Hạ | 05_evaluation | QC seed/gold theo batch nhỏ, thống nhất NME/coverage và kiểm thử công thức |
-
-00_protocol chung; 06_report chỉ chứa tổng hợp được phép. Quang chỉ dùng 04, không gold. Quyền, frame gốc và cấu trúc revision: [DATA_HANDOFF](DATA_HANDOFF.md); tiến độ từng batch: CHAT_HANDOFF. S01/S02 cùng session, chỉ dùng cho dev. 10 clip ứng viên là mục tiêu xem xét, không phải quota; không buộc 200 video. Dương/Hùng gán thêm khi Hùng phân phối batch được phép, dựa vào thời gian gán thực tế, không dừng ở 4 ảnh. Nếu Hạ bận, Hải chỉ định người kiểm chéo không phải tác giả nhãn.
+Hải: 01_seed; Dương: 02_gold_m2; Hùng: 03_gold_m3; Quang: 04_tracking; Hạ: 05_evaluation. 00_protocol chung, 06_report tổng hợp. Không chuyển gold sang tracking. [Mapping, revision và ACL](DATA_HANDOFF.md).
 
 ## 3. Kế hoạch và tài liệu từng người
-| Thành viên | Ngày 1–7 | Ngày 8–14 | Ngày 15–21 |
-|---|---|---|---|
-| Hải | Seed, pixel ảnh gốc, test hợp đồng | tích hợp tracker, hủy/stale/reseed/apply | kiểm thử, pilot và phát hành |
-| [Dương](roles/geometry.md) | gold, quy tắc và mẫu tổng hợp, ánh xạ MediaPipe | M3 TypeScript, thử cảnh báo sai | kiểm tra độc lập bản đã chốt |
-| [Hùng](roles/hardcases.md) | gold, danh mục và phân loại, chỉ số chất lượng ảnh | M4 quality/policy TypeScript, thử xử lý ảnh | kiểm tra ca khó trên tập đã khóa |
-| [Quang](roles/tracking.md) | M0–M2, test, chạy browser-local | bảo trì M0–M2, hỗ trợ interface tracker | kiểm thử hồi quy, bàn giao module |
-| [Hạ](roles/benchmark.md) | QC và công thức | kiểm tra cấu hình, thử metric, chốt protocol | audit pilot và báo cáo |
+| Giai đoạn | Đầu ra chung |
+|---|---|
+| Ngày 1–7 | Seed/gold, thuật toán nền, MVP CVAT và đối chứng DMD đầu |
+| Ngày 8–14 | Thử M3/M4, chọn cấu hình tốt, khóa protocol và dữ liệu đánh giá |
+| Ngày 15–21 | Kiểm tập độc lập, pilot gán tay vs tool, hoàn thiện demo/báo cáo |
+
+Không ép số clip hoặc huấn luyện model. S01/S02 cùng session chỉ dev; mở rộng dữ liệu khi có quyền và thời gian.
 
 ## 4. Luồng thuật toán và thực nghiệm
-Đọc [METHODOLOGY](METHODOLOGY.md) và [ALGORITHM_THEORY](ALGORITHM_THEORY.md) theo role. M0 Copy → M1 LK → M2 kiểm tra thuận–ngược → M3 kiểm tra hình học (Dương) → M4 thích nghi/khôi phục (Hùng sở hữu module quality/policy); Dương sở hữu M3 từ nghiên cứu đến TypeScript/test; Lead/Codex kết nối các module. Quang chỉ sửa phần LK/FB core cần thiết theo yêu cầu interface đã duyệt. M0–M4 là mã phương pháp, không phải mã thành viên. MediaPipe tùy chọn; không bắt buộc train. Chỉ giữ cải tiến có bằng chứng; kết quả âm cũng có giá trị. Dương/Hùng làm nghiên cứu độc lập ngay, không chờ Quang; có thể dùng agent làm script trong phạm vi riêng. Hạ QC linh hoạt, không chặn phát triển. Mỗi người nộp phương pháp/công thức, giả định, cấu hình, test tái lập, ví dụ thất bại, kết quả thật hoặc blocker.
-Ngày ~7 có đầu ra riêng từng người; ~14 khóa phiên bản/cấu hình/seed/split/normalizer/tolerance; ngày 15–21 kiểm thử độc lập và pilot gán tay vs hỗ trợ nếu sẵn. Không tinh chỉnh trên gold ẩn; lỗi sau khóa cần tập kiểm chứng độc lập mới. NME trên gold lấy mẫu khác pilot đo số điểm sửa/thời gian thực tế.
+M0 copy → M1 LK → M2 FB → M3 hình học → M4 xử lý ca khó. Giữ cải tiến có bằng chứng. M3/M4 không chặn MVP M0–M2. [Phương pháp](METHODOLOGY.md), [đánh giá](BENCHMARK.md).
 
 ## 5. Phạm vi và phối hợp
-Đường dẫn được phép theo `.github/scope.json`. Quy tắc writer, dependency, contract, main và extension-build theo [AGENTS](../AGENTS.md#thực-thi-và-bàn-giao). Codex độc quyền tích hợp extension khi Hải giao, không triển khai tracking core. Claude chỉ review, trừ công việc riêng có worktree riêng. Lịch sử đã merge: UI (PR24), adapter (PR25), phân phối (PR26), tích hợp bước 1 (PR30). Phạm vi tích hợp: [INTEGRATION](INTEGRATION.md); hướng dẫn Codex/Claude: [METHODOLOGY §8](METHODOLOGY.md#8-hướng-dẫn-triển-khai-codex-và-claude).
+Scope theo `.github/scope.json`, branch trong bảng trên. Lead/Codex nối module, không viết thuật toán thay thành viên. Dương/Hùng tự port module TypeScript và test. Quang chỉ M0–M2. Hạ đánh giá độc lập. Hợp đồng dùng chung cần Lead duyệt; không tự sửa scope. Không chờ bàn giao writer lại nếu vẫn là người đang giữ worktree và công việc không đổi.
 
 ## 6. NHẬN VIỆC TIẾP — 03/12 sau audit tích hợp
 
-Hàng đợi cập nhật sau báo cáo Codex ngày 03/12 (để Lead giao việc khi thành viên trở lại). Giữ nguyên vai trò và branch tại §1; chưa tự chuyển branch sang công việc mới. Scope hardcases đã mở rộng cho module của Hùng. Nhận việc bằng prompt chung trong [START_HERE](START_HERE.md). Kiểm checkpoint và GitHub live trước khi làm. Cập nhật main an toàn, không merge branch tài liệu riêng vào branch thành viên. P0 là ưu tiên, P1 có thể thực hiện song song nếu không xung đột và đủ quyền. Không bắt đầu lại phần đã hoàn thành.
+Sau Mentor Duty 03/12: ưu tiên hoàn thành MVP và phép đo thật. Đây là kế hoạch nhóm, không phải yêu cầu mới đã xác nhận của mentor.
 
-**Contract C1 đã được Lead duyệt về phạm vi ngày 03/12.** Nguồn implementation: PR38 head `b43f307c20a5d198823a0739fc4f598a184d5162`, `packages/qc-core/src/contracts/lineage.ts` và `docs/CONTRACTS.md` trên main. Giữ PairwiseTracker cũ tương thích; StepTracker nhận seed hoặc draft đúng state; root human approval không giả mạo. Biên pixel 0 ≤ x < width, 0 ≤ y < height; seed sai tọa độ báo QC, prediction hữu hạn ngoài biên lost/null/unknown riêng điểm, không clamp; lỗi cấu trúc/identity/buffer/quyền từ chối input. Không sửa shared contract ngoài quyết định đã duyệt. Gói Claude là prototype lịch sử, không thay nguồn này.
-
-| Thành viên | P0 — việc ưu tiên | P1 — đầu ra tiếp theo |
+| Người | Việc ưu tiên | Đầu ra để nhận |
 |---|---|---|
-| Hải/Codex | PR38 đã merge; reviewed seed đã bàn giao theo báo cáo Lead/Codex. PR42 đã merge; nghiệm thu kết nối StepTracker thật trước khi bật tracking. | Sở hữu orchestration kết nối M3/M4 sau khi module riêng được duyệt; giữ quyền, lineage, cancellation, draft, browser acceptance; chưa bật Apply khi chưa nghiệm thu. Không viết thay thuật toán thành viên. |
-| Dương | Đã review độc lập hai seed, kết luận reviewed; PR39 đã merge. Hoàn thiện giới hạn và stress test geometry (noise 1/1.5/2 px, eye scale 100/130 px, yaw/pitch, ngáp/chớp mắt, lag mặt/môi/mí). | Sở hữu M3: chuyển checker sang TypeScript trong scope geometry, test parity Python, input/output theo contract được Lead duyệt, cảnh báo/lý do/unknown; không sửa điểm/state. Báo FP/recall/precision/unknown, không ép ngưỡng. Không tự duyệt gold. Không sửa tracker/UI. |
-| Hùng | 4 gold đã upload pending_review; PR43 prototype Python đã merge. Hoàn thiện phân tích false alarm do ánh sáng, giới hạn fixture, quản lý taxonomy/dữ liệu. | Sở hữu M4 quality/policy TypeScript trong packages/qc-core/src/hardcases/ và tests/hardcases/: blur, exposure, texture, residual/ambiguity; output evidence và continue/warn/stop/reseed, giới hạn retry. Test parity Python, synthetic held-out, không tự phục hồi điểm mất dấu hoặc suy visibility. Nếu cần sửa LK/FB core, đề xuất interface cho Quang/Lead; không sửa tracker/UI. |
-| Quang | PR42 đã merge, StepTracker và runner 120 frame synthetic theo báo cáo; xử lý nhận xét còn lại nếu có, giảm báo cáo JSON sinh tự động cồng kềnh trong PR riêng. Chạy M0–M2 offline S01/S02 từ reviewed seed khi xác minh quyền/hash/mapping; freeze prediction/config/lineage, báo proposed/lost và timing, không đọc gold. | Chỉ bảo trì M0–M2, regression và tối ưu core nếu có bằng chứng. Không giao M3/M4, evaluator, extension hoặc port Python của TV2/TV3 cho Quang. Hỗ trợ interface tracker khi Lead yêu cầu; không mở rộng thuật toán hôm nay. |
-| Hạ | **Tạm hoãn việc bắt buộc ở checkpoint này theo Lead (bận).** Không chặn Quang hoặc Codex vì Hạ chưa làm evaluator. | Khi Lead giao lại và có thời gian: ưu tiên việc nhẹ độc lập, đọc protocol, kiểm một batch gold/prediction đã freeze hoặc phản biện định nghĩa metric bằng ví dụ nhỏ; chưa giao port evaluator, deadline hay task mới. Vẫn là owner benchmark khi trở lại, không chuyển trách nhiệm vĩnh viễn. |
+| Hải | Giải quyết batch local cho Quang; dùng Codex nối StepTracker + approval provider vào extension; test 5–10 frame liên tiếp trên CVAT local được phép | Demo thật seed→proposal→review; Start/Stop/reseed; không ghi đè hoặc tự lưu; ghi rõ nếu Apply chưa được phép |
+| Dương | Hoàn thiện checker M3 TypeScript trong scope geometry; xử lý false alarm do noise/pose/biểu cảm | Module + test parity Python; cảnh báo theo ID/unknown, không sửa điểm; kết quả so với M2 khi đủ dữ liệu |
+| Hùng | Hoàn thiện M4 quality/policy TypeScript trong scope hardcases; tập trung phát hiện ca khó và dừng/cảnh báo/reseed, chưa bắt buộc tự recovery | Module + test parity; bằng chứng false alarm/ca bỏ sót, thời gian; quản lý clip dev/held-out được phép |
+| Quang | Runner PR46/47 đã merge; nhận batch local 04_tracking, dry-run S01/S02 rồi chạy M0–M2. Chỉ sửa lỗi nếu dry-run/thực nghiệm phát hiện | Prediction/config/lineage/timing đã freeze, proposed/lost; không đọc gold, không port M3/M4; output thật chỉ Drive |
+| Hạ | Khi có thời gian trở lại: QC độc lập tám gold và chốt cách đo NME/coverage; thử evaluator trên prediction freeze | Bảng M0–M2 cùng mask/normalizer; chuẩn bị đo correction/time; nếu vẫn bận, Hải chỉ định reviewer độc lập thay thế |
 
-### Bàn giao và dependency
+Mỗi người tự kiểm thử, bàn giao PR đúng scope và một kết quả/giới hạn tái lập. Không ép chạy nhiều hướng cùng lúc. Dương/Hùng chỉ tích hợp vào sản phẩm sau khi module nghiệm thu; Codex không bật Apply khi thiếu quyền. Không tự duyệt gold/seed mình, không tune held-out. [Hợp đồng](CONTRACTS.md), [tích hợp](INTEGRATION.md), [MVP](PRODUCT_SPEC.md).
 
-- Codex giữ quyền chỉnh sửa phần tích hợp; mỗi thành viên giữ quyền chỉnh sửa module đã giao trong worktree của mình. Quang giữ tracking M0–M2; Dương và Hùng sở hữu module riêng, Lead/Codex sở hữu kết nối module tại lớp tích hợp, không sửa code của thành viên. Shared contract cần Lead duyệt trước; không thêm dependency, không mở quyền gold hoặc bật recovery tự động chưa nghiệm thu. TypeScript module/test riêng có thể chuẩn bị trong scope geometry/hardcases; kích hoạt M3/M4 chỉ sau review và acceptance, không ép hoàn thành hôm nay. Thử merge các ref trong worktree tạm, không sửa contract/extension để chữa I5. PR38 và PR42 đã merge; cập nhật main và kiểm thử lại, không đưa file ngoài scope vào PR Quang.
-- Dương độc lập review seed Lead; Lead có thể QC gold Dương/Hùng nếu có quyền và không phải tác giả nhãn, hoặc chỉ định reviewer khác. Không tự duyệt, không bỏ QC vì Hạ bận. Dương chưa cần hoàn thiện gold người khác.
-- Lead có thể chạy prototype C3/C4 synthetic độc lập để học/demo và chuẩn bị offline, không thay code benchmark của Hạ. Nếu cần đánh giá thật khi Hạ vắng, Lead chỉ định người đánh giá độc lập có quyền, xác minh gold reviewed, khóa protocol/normalizer/eligible set trước và báo kết quả exploratory nếu protocol chưa duyệt. Không dùng gold để tuning tracker; success@BP1 vẫn là ứng viên (lost eligible không thành công, tách state/visibility), chưa phải metric đã chốt.
-- Prototype và test tái lập: [research/lead-handoff](../research/lead-handoff/README.md). I1×4, I2, I3, I6 đã pass theo báo cáo Codex; I4 cũ là yêu cầu khác quyết định Lead, giữ lịch sử và dùng regression seed QC/prediction loss; I5 cần nghiệm thu lại với StepTracker thật PR42; không coi test fixture là nghiệm thu xuyên module. Không sửa test để che lỗi.
-- Mỗi người giao code/test tái lập, config/version, kết quả/giới hạn và PR đúng scope; raw data/annotation/prediction thật chỉ Drive riêng. Không push main, không auto-merge.
-
-Mentor Duty tối 03/12: module/PoC synthetic có bằng chứng; nếu seed QC và runner đủ thì demo offline S01/S02, chỉ báo metric khi đủ gold QC/protocol. Chưa có production tracking, NME DMD hay time/correction savings. Không ép M3/M4 hoặc bịa số.
+**Mốc tiếp theo (đề xuất cho báo cáo Chủ nhật 06/12):** chạy M0–M2 trên hai chuỗi dev; QC gold và bảng NME/coverage nếu đủ điều kiện; demo MVP hoặc nêu đúng phần còn chặn. Pilot đo gán tay vs tool chỉ khi workflow có thể dùng thật. Không lấy số synthetic thay số thực.
