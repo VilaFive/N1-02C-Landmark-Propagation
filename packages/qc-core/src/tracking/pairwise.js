@@ -356,13 +356,15 @@ export async function createStepTracker(method, options = {}) {
     const algorithm = method === "m1"
         ? `lucas-kanade-pyramidal-${suffix}`
         : `lucas-kanade-pyramidal-fb-${suffix}`;
-    const configHash = await hashConfig({ algorithm, method, config, ablation, pyramidReuseEnabled: Boolean(pyramidReuseEnabled) });
+    const effectiveConfig = Object.freeze({ algorithm, method, config, ablation: Object.freeze(ablation), pyramidReuseEnabled: Boolean(pyramidReuseEnabled) });
+    const configHash = await hashConfig(effectiveConfig);
     const pyramidCache = pyramidReuseEnabled
         ? new WeakMap()
         : undefined;
     return {
         algorithm,
         configHash,
+        effectiveConfig,
         async track(input, signal) {
             const invalid = validateStepInput(input, signal);
             if (invalid)
