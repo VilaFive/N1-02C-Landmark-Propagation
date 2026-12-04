@@ -29,12 +29,14 @@ function validPixels(frame) {
 
 function createCopyStepTracker() {
   const algorithm = "copy-open-loop-research-v3";
+  const effectiveConfig = {method: "M0", algorithm, options: {}};
   const configHash = createHash("sha256")
-    .update(JSON.stringify({method: "M0", algorithm, options: {}}))
+    .update(JSON.stringify(effectiveConfig))
     .digest("hex");
   return {
     algorithm,
     configHash,
+    effectiveConfig,
     async track(input, signal) {
       const invalid = validateStepInput(input, signal);
       if (invalid) return {status: "unavailable", reason: invalid};
@@ -218,6 +220,7 @@ export async function runOpenLoopSequence({
   const measuredTracker = {
     algorithm: tracker.algorithm,
     configHash: tracker.configHash,
+    effectiveConfig: tracker.effectiveConfig,
     async track(input, trackerSignal) {
       const started = performance.now();
       try {
@@ -302,6 +305,7 @@ export async function runOpenLoopSequence({
     method,
     algorithmVersion: tracker.algorithm,
     configHash: tracker.configHash,
+    effectiveConfig: tracker.effectiveConfig,
     lineage: {humanSeed: structuredClone(humanSeed.ref)},
     reviewedSeed: structuredClone(seedFrame),
     peakCachedRgbaBytes,

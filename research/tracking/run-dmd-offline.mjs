@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Authorized local 04_tracking batch -> frozen M0/M1/M2 predictions. Never reads gold.
-import {createHash} from "node:crypto";
+import {createHash, randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {readFile, readdir, realpath, mkdir, rename, rm, writeFile} from "node:fs/promises";
+import {readFile, readdir, realpath, lstat, mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {performance} from "node:perf_hooks";
@@ -26,6 +26,7 @@ function parseArgs(argv) {
     const key = token.slice(2);
     if (key === "dry-run") { parsed.dryRun = true; continue; }
     if (key === "help") { parsed.help = true; continue; }
+    if (key === "abort-during-artifact-write") { parsed.abortDuringArtifactWrite = true; continue; }
     if (key === "abort-after-ms") { parsed.abortAfterMs = Number(argv[++i]); continue; }
     if (!["batch-root", "sequence", "out", "methods"].includes(key)) throw new Error(`Unknown option: ${token}`);
     if (!argv[i + 1] || argv[i + 1].startsWith("--")) throw new Error(`Missing value for ${token}`);
@@ -64,6 +65,86 @@ function csvRows(text, label) {
 function inside(parent, candidate) {
   const rel = relative(parent, candidate);
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
+}
+
+const FORBIDDEN_OUTPUT_SEGMENTS = /(^|[\\/])(gold|evaluation|05_evaluation|01_seed|02_gold_m2|03_gold_m3)([\\/]|$)/i;
+
+export async function validateOutputPath(batchRoot, repoRoot, requestedPath) {
+  const lexicalOut = resolve(requestedPath);
+  const canonicalParent = await realpath(dirname(lexicalOut));
+  const canonicalOut = resolve(canonicalParent, basename(lexicalOut));
+  const batch = await realpath(batchRoot);
+  const repo = await realpath(repoRoot);
+  const batchOutput = resolve(batch, "output");
+  for (const candidate of [lexicalOut, canonicalOut]) {
+    const overlapsBatch = inside(batch, candidate) || inside(candidate, batch);
+    const isBatchOutput = candidate !== batchOutput && inside(batchOutput, candidate);
+    if (overlapsBatch && !isBatchOutput) throw new Error("Output path cannot overlap the batch root outside its output folder");
+    if (FORBIDDEN_OUTPUT_SEGMENTS.test(candidate)) throw new Error("Output path cannot be inside a gold/evaluation or another role folder");
+  }
+  if (inside(repo, lexicalOut) || inside(repo, canonicalOut)) {
+    const handoff = resolve(repo, "data", "handoff");
+    if (!inside(handoff, lexicalOut) || !inside(handoff, canonicalOut)) {
+      throw new Error("Output path must be outside Git or inside ignored data/handoff");
+    }
+    try {
+      execFileSync("git", ["check-ignore", "--quiet", canonicalOut], {cwd: repo, stdio: "ignore"});
+    } catch {
+      throw new Error("Output path under data/handoff is not Git-ignored");
+    }
+  }
+  try { await lstat(lexicalOut); throw new Error(`Refusing to overwrite existing frozen output: ${lexicalOut}`); }
+  catch (error) { if (error.code !== "ENOENT") throw error; }
+  return {lexicalOut, canonicalOut, parent: canonicalParent};
+}
+
+async function captureProvenance(repoRoot) {
+  const sourceFiles = {
+    runner: fileURLToPath(import.meta.url),
+    multiframe_runner: fileURLToPath(new URL("./multiframe-runner.mjs", import.meta.url)),
+    tracker_pairwise: resolve(repoRoot, "packages/qc-core/src/tracking/pairwise.ts"),
+    tracker_config: resolve(repoRoot, "packages/qc-core/src/tracking/config.ts"),
+    tracker_index: resolve(repoRoot, "packages/qc-core/src/tracking/index.ts"),
+    tracker_image: resolve(repoRoot, "packages/qc-core/src/tracking/image.ts"),
+    tracker_validation: resolve(repoRoot, "packages/qc-core/src/tracking/validation.ts"),
+    tracker_forward_backward: resolve(repoRoot, "packages/qc-core/src/tracking/forward-backward.ts"),
+    tracker_baseline: resolve(repoRoot, "packages/qc-core/src/baseline.ts"),
+    integration_lineage: resolve(repoRoot, "extension/src/integration/lineage.ts"),
+    integration_session: resolve(repoRoot, "extension/src/integration/session.ts"),
+    integration_pixels: resolve(repoRoot, "extension/src/adapter/pixels.ts"),
+    guideline_labels: resolve(repoRoot, "scripts/vf50_bp1_labels.json"),
+  };
+  const runtimeFiles = {
+    tracker_index: resolve(repoRoot, "dist/packages/qc-core/src/tracking/index.js"),
+    tracker_pairwise: resolve(repoRoot, "dist/packages/qc-core/src/tracking/pairwise.js"),
+    tracker_config: resolve(repoRoot, "dist/packages/qc-core/src/tracking/config.js"),
+    tracker_image: resolve(repoRoot, "dist/packages/qc-core/src/tracking/image.js"),
+    tracker_validation: resolve(repoRoot, "dist/packages/qc-core/src/tracking/validation.js"),
+    tracker_forward_backward: resolve(repoRoot, "dist/packages/qc-core/src/tracking/forward-backward.js"),
+    tracker_baseline: resolve(repoRoot, "dist/packages/qc-core/src/baseline.js"),
+    integration_lineage: resolve(repoRoot, "dist/extension/src/integration/lineage.js"),
+    integration_session: resolve(repoRoot, "dist/extension/src/integration/session.js"),
+    integration_pixels: resolve(repoRoot, "dist/extension/src/adapter/pixels.js"),
+  };
+  const hashFiles = async files => Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, path]) =>
+    [name, createHash("sha256").update(await readFile(path)).digest("hex")])));
+  const sourcePaths = Object.values(sourceFiles).map(path => relative(repoRoot, path).split(sep).join("/"));
+  const changedSourcePaths = execFileSync("git", ["status", "--porcelain", "--", ...sourcePaths], {cwd: repoRoot, encoding: "utf8"})
+    .split(/\r?\n/).filter(Boolean);
+  return {
+    sourceHead: changedSourcePaths.length === 0
+      ? execFileSync("git", ["rev-parse", "HEAD"], {cwd: repoRoot, encoding: "utf8"}).trim()
+      : null,
+    changedSourcePaths,
+    sourceHashes: await hashFiles(sourceFiles),
+    runtimeHashes: await hashFiles(runtimeFiles),
+  };
+}
+
+function assertSameProvenance(locked, current) {
+  if (JSON.stringify(locked) !== JSON.stringify(current)) {
+    throw new Error("Tracking source or compiled runtime changed after provenance was locked; refusing to publish output");
+  }
 }
 
 function crc32(bytes) {
@@ -273,22 +354,26 @@ export async function validateBatch(batchRoot, sequence) {
   let taxonomy;
   try { taxonomy = JSON.parse(taxonomyBytes.toString("utf8")); }
   catch { throw new Error("taxonomy_vf50.json is not valid JSON"); }
-  if (!Array.isArray(taxonomy) || taxonomy.length !== 7) throw new Error("taxonomy_vf50.json must describe seven VF50 skeletons");
-  const taxonomyIds = taxonomy.flatMap(skeleton => Array.isArray(skeleton?.sublabels) ? skeleton.sublabels.map(label => label?.name) : []);
-  if (taxonomyIds.length !== 50 || new Set(taxonomyIds).size !== 50 || taxonomyIds.some((id, index) => id !== String(index))) {
-    throw new Error("taxonomy_vf50.json must contain semantic IDs 0–49 exactly once in canonical order");
-  }
   const guidelineBytes = await readFile(resolve(dirname(fileURLToPath(import.meta.url)), "../../scripts/vf50_bp1_labels.json"));
   let guidelineLabels;
   try { guidelineLabels = JSON.parse(guidelineBytes.toString("utf8")); }
   catch { throw new Error("Repository VF50-BP1 label config is not valid JSON"); }
-  const guidelineIds = Array.isArray(guidelineLabels)
-    ? guidelineLabels.flatMap(skeleton => Array.isArray(skeleton?.sublabels) ? skeleton.sublabels.map(label => label?.name) : [])
-    : [];
-  if (!Array.isArray(guidelineLabels) || guidelineLabels.length !== 7 || guidelineIds.length !== 50 ||
-      new Set(guidelineIds).size !== 50 || guidelineIds.some((id, index) => id !== String(index)) ||
-      guidelineIds.some((id, index) => taxonomyIds[index] !== id)) {
-    throw new Error("Repository VF50-BP1 label config differs from the batch taxonomy");
+  const taxonomyMatchesGuideline = Array.isArray(taxonomy) && Array.isArray(guidelineLabels) &&
+    taxonomy.length === 7 && guidelineLabels.length === 7 &&
+    taxonomy.every((skeleton, index) => {
+      const expected = guidelineLabels[index];
+      const ids = Array.isArray(skeleton?.sublabels) ? skeleton.sublabels.map(label => label?.name) : null;
+      const expectedIds = Array.isArray(expected?.sublabels) ? expected.sublabels.map(label => label?.name) : null;
+      return skeleton?.name === expected?.name && skeleton?.type === "skeleton" &&
+        Array.isArray(ids) && Array.isArray(expectedIds) && ids.length === expectedIds.length &&
+        ids.every((id, idIndex) => typeof id === "string" && id === expectedIds[idIndex]);
+    });
+  if (!taxonomyMatchesGuideline) {
+    throw new Error("taxonomy_vf50.json skeleton names or per-skeleton semantic IDs differ from VF50-BP1");
+  }
+  const taxonomyIds = taxonomy.flatMap(skeleton => skeleton.sublabels.map(label => label.name));
+  if (taxonomyIds.length !== 50 || new Set(taxonomyIds).size !== 50 || taxonomyIds.some((id, index) => id !== String(index))) {
+    throw new Error("taxonomy_vf50.json must contain semantic IDs 0–49 exactly once in canonical order");
   }
   const checksumBytes = await read("checksums.sha256");
   const checksums = new Map();
@@ -353,20 +438,9 @@ async function main() {
   const outPath = args.out ? resolve(args.out) : null;
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
   const repoReal = await realpath(repoRoot);
+  let outputPaths = null;
   if (outPath) {
-    if (inside(resolve(batch.root, "input"), outPath)) throw new Error("Output path must not be inside batch input");
-    if (outPath === batch.root || inside(outPath, batch.root)) throw new Error("Output path cannot replace or contain the batch root");
-    if (/(^|[\\/])(gold|evaluation|05_evaluation|02_gold_m2|03_gold_m3)([\\/]|$)/i.test(outPath)) throw new Error("Output path cannot be inside a gold/evaluation folder");
-    const outParent = await realpath(dirname(outPath));
-    const canonicalOut = resolve(outParent, basename(outPath));
-    if (inside(repoReal, canonicalOut)) {
-      const handoff = resolve(repoReal, "data", "handoff");
-      if (!inside(handoff, canonicalOut)) throw new Error("Output path must be outside Git or inside ignored data/handoff");
-      const ignored = execFileSync("git", ["check-ignore", "--quiet", canonicalOut], {cwd: repoReal, stdio: "ignore"});
-      if (ignored !== 0) throw new Error("Output path under data/handoff is not Git-ignored");
-    }
-    try { await realpath(outPath); throw new Error(`Refusing to overwrite existing frozen output: ${outPath}`); }
-    catch (error) { if (error.code !== "ENOENT") throw error; }
+    outputPaths = await validateOutputPath(batch.root, repoReal, outPath);
   }
   const validationSummary = {
     status: args.dryRun ? "validated-dry-run" : "validated",
@@ -402,9 +476,37 @@ async function main() {
   if (args.abortAfterMs !== undefined) abortTimer = setTimeout(() => controller.abort(), args.abortAfterMs);
   const frameByCvat = new Map(batch.images.map(({row, fileHash}) => [Number(row.cvat_frame_index), {row, fileHash}]));
   const signal = controller.signal;
+  let lockedProvenance;
   const results = [];
   const runStarted = performance.now();
+  let lockPath = null;
+  let stagingPath = null;
+  let lockAcquired = false;
+  let publishedOutput = false;
+  let artifactAbortScheduled = false;
+  const cleanupOwnedOutput = async () => {
+    if (stagingPath) await rm(stagingPath, {recursive: true, force: true});
+    if (lockAcquired && lockPath) await rm(lockPath, {recursive: true, force: true});
+    if (publishedOutput && signal.aborted && outPath) await rm(outPath, {recursive: true, force: true});
+    stagingPath = null;
+    lockAcquired = false;
+    if (signal.aborted) publishedOutput = false;
+  };
   try {
+  lockedProvenance = await captureProvenance(repoReal);
+  try {
+    if (outPath) {
+      lockPath = join(outputPaths.parent, `.${basename(outPath)}.vf046-lock`);
+      try { await mkdir(lockPath); lockAcquired = true; }
+      catch (error) {
+        if (error.code === "EEXIST") throw new Error(`Another invocation owns the output lock: ${lockPath}`);
+        throw error;
+      }
+      try { await lstat(outPath); throw new Error(`Refusing to overwrite existing frozen output: ${outPath}`); }
+      catch (error) { if (error.code !== "ENOENT") throw error; }
+      stagingPath = join(outputPaths.parent, `.${basename(outPath)}.vf046-stage-${randomUUID()}`);
+      await mkdir(stagingPath);
+    }
     for (const method of methods) {
       if (signal.aborted) throw new DOMException("Tracking cancelled", "AbortError");
       const run = await runOpenLoopSequence({
@@ -440,17 +542,23 @@ async function main() {
       results.push({method, run});
     }
   } catch (error) {
+    await cleanupOwnedOutput();
     if (signal.aborted && error.name !== "AbortError") throw new DOMException("Tracking cancelled", "AbortError");
     throw error;
-  } finally {
-    clearTimeout(abortTimer);
-    process.removeListener("SIGINT", onSigint);
   }
   if (signal.aborted) throw new DOMException("Tracking cancelled", "AbortError");
+  assertSameProvenance(lockedProvenance, await captureProvenance(repoReal));
 
-  const staging = outPath;
-  await mkdir(staging, {recursive: false});
   try {
+    const writeArtifact = async (name, contents) => {
+      if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+      if (args.abortDuringArtifactWrite && !artifactAbortScheduled) {
+        artifactAbortScheduled = true;
+        setTimeout(() => controller.abort(), 0);
+      }
+      await writeFile(join(stagingPath, name), contents, {flag: "wx"});
+      if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+    };
     const summary = {...validationSummary, status: "complete", elapsedMs: performance.now() - runStarted, algorithms: {}};
     for (const {method, run} of results) {
       const predictions = run.predictions.map(prediction => ({
@@ -489,8 +597,8 @@ async function main() {
       }));
       const predName = `pred_${batch.sequence}_${method}.json`;
       const lineageName = `pred_${batch.sequence}_${method}.lineage.json`;
-      await writeFile(join(staging, predName), `${JSON.stringify(predictions)}\n`, {flag: "wx"});
-      await writeFile(join(staging, lineageName), `${JSON.stringify(lineage)}\n`, {flag: "wx"});
+      await writeArtifact(predName, `${JSON.stringify(predictions)}\n`);
+      await writeArtifact(lineageName, `${JSON.stringify(lineage)}\n`);
       summary.algorithms[method] = {
         algorithm_version: run.algorithmVersion,
         config_hash: run.configHash,
@@ -503,21 +611,13 @@ async function main() {
         lineage_file: lineageName,
       };
     }
-    await writeFile(join(staging, `run_${batch.sequence}.json`), `${JSON.stringify(summary, null, 2)}\n`, {flag: "wx"});
-    const sourceHead = execFileSync("git", ["rev-parse", "HEAD"], {encoding: "utf8"}).trim();
-    const sourceHashes = {};
-    for (const [name, path] of Object.entries({
-      runner: fileURLToPath(import.meta.url),
-      multiframe_runner: fileURLToPath(new URL("./multiframe-runner.mjs", import.meta.url)),
-      tracker_pairwise: resolve(repoRoot, "packages/qc-core/src/tracking/pairwise.ts"),
-      tracker_config: resolve(repoRoot, "packages/qc-core/src/tracking/config.ts"),
-    })) sourceHashes[name] = createHash("sha256").update(await readFile(path)).digest("hex");
+    await writeArtifact(`run_${batch.sequence}.json`, `${JSON.stringify(summary, null, 2)}\n`);
+    const sourceHashes = lockedProvenance.sourceHashes;
+    const runtimeHashes = lockedProvenance.runtimeHashes;
     const methodConfig = Object.fromEntries(results.map(({method, run}) => [method, {
       algorithm: run.algorithmVersion,
       config_hash: run.configHash,
-      effective_config: method === "M0"
-        ? {method: "copy-open-loop-research-v3", options: {}}
-        : {lk: {windowSize: 21, maxLevel: 3, maxIterations: 30, epsilon: 0.01, minEigenvalue: 1e-5, fbThreshold: 2, coarseSearchEnabled: true, coarseSearchRadius: 4, coarseSearchMinMargin: 1e-5}, ablation: {pyramidFallbackEnabled: true, ambiguityRejectionEnabled: method === "M2", backwardInitializationEnabled: true, coarsePatchNormalizationEnabled: false}, pyramidReuseEnabled: false},
+      effective_config: run.effectiveConfig,
     }]));
     const freeze = {
       schema: "vf046-offline-freeze-v1",
@@ -525,8 +625,9 @@ async function main() {
       guideline: "VF50-BP1",
       guideline_config_sha256: batch.guidelineHash,
       created_at: new Date().toISOString(),
-      source_head: sourceHead,
-      build_provenance: {node: process.version, platform: process.platform, arch: process.arch, runner: "research/tracking/run-dmd-offline.mjs"},
+      source_head: lockedProvenance.sourceHead,
+      source_worktree_modified: lockedProvenance.changedSourcePaths,
+      build_provenance: {node: process.version, platform: process.platform, arch: process.arch, runner: "research/tracking/run-dmd-offline.mjs", compiled_runtime_sha256: runtimeHashes},
       source_sha256: sourceHashes,
       batch_sequence: batch.sequence,
       original_frame_range: validationSummary.originalFrameRange,
@@ -540,19 +641,36 @@ async function main() {
       methods: methodConfig,
       output_checksums_file: "checksums.sha256",
     };
-    await writeFile(join(staging, "freeze.json"), `${JSON.stringify(freeze, null, 2)}\n`, {flag: "wx"});
+    await writeArtifact("freeze.json", `${JSON.stringify(freeze, null, 2)}\n`);
     const checksums = [];
-    for (const file of await readdir(staging)) {
-      const content = await readFile(join(staging, file));
+    for (const file of await readdir(stagingPath)) {
+      const content = await readFile(join(stagingPath, file));
       checksums.push(`${createHash("sha256").update(content).digest("hex")}  ${file}`);
     }
     checksums.sort();
-    await writeFile(join(staging, "checksums.sha256"), `${checksums.join("\n")}\n`, {flag: "wx"});
-    await rename(staging, outPath);
+    if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+    await writeArtifact("checksums.sha256", `${checksums.join("\n")}\n`);
+    if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+    assertSameProvenance(lockedProvenance, await captureProvenance(repoReal));
+    const publishPaths = await validateOutputPath(batch.root, repoReal, outPath);
+    if (publishPaths.canonicalOut !== outputPaths.canonicalOut || publishPaths.parent !== outputPaths.parent) {
+      throw new Error("Canonical output destination changed during tracking; refusing to publish");
+    }
+    try { await lstat(publishPaths.canonicalOut); throw new Error(`Refusing to overwrite existing frozen output: ${publishPaths.canonicalOut}`); }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+    if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+    await rename(stagingPath, publishPaths.canonicalOut);
+    stagingPath = null;
+    publishedOutput = true;
+    await cleanupOwnedOutput();
+    if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
+    publishedOutput = false;
     console.log(JSON.stringify({...validationSummary, status: "complete", output: outPath, elapsedMs: performance.now() - runStarted}));
-  } catch (error) {
-    await rm(staging, {recursive: true, force: true});
-    throw error;
+  } finally { await cleanupOwnedOutput(); }
+  } finally {
+    await cleanupOwnedOutput();
+    clearTimeout(abortTimer);
+    process.removeListener("SIGINT", onSigint);
   }
 }
 

@@ -36,6 +36,23 @@ export type TrackingRun = Readonly<{
   diagnostics: readonly PointTrackingDiagnostic[];
 }>;
 
+export type EffectiveStepTrackerConfig = Readonly<{
+  algorithm: string;
+  method: TrackingMethod;
+  config: LKConfig;
+  ablation: Readonly<{
+    pyramidFallbackEnabled: boolean;
+    ambiguityRejectionEnabled: boolean;
+    backwardInitializationEnabled: boolean;
+    coarsePatchNormalizationEnabled: boolean;
+  }>;
+  pyramidReuseEnabled: boolean;
+}>;
+
+export type ConfiguredStepTracker = StepTrackerContract & Readonly<{
+  effectiveConfig: EffectiveStepTrackerConfig;
+}>;
+
 export type TrackingExperimentOptions = LKConfigOptions & Readonly<{
   pyramidFallbackEnabled?: boolean;
   ambiguityRejectionEnabled?: boolean;
@@ -450,7 +467,7 @@ function stepLossReason(reason: string | null): LossReason | null {
 export async function createStepTracker(
   method: TrackingMethod,
   options: StepTrackerExperimentOptions = {},
-): Promise<StepTrackerContract> {
+): Promise<ConfiguredStepTracker> {
   if (method !== "m1" && method !== "m2") {
     throw new RangeError("StepTracker supports only M1 or M2");
   }
@@ -486,7 +503,8 @@ export async function createStepTracker(
   const algorithm = method === "m1"
     ? `lucas-kanade-pyramidal-${suffix}`
     : `lucas-kanade-pyramidal-fb-${suffix}`;
-  const configHash = await hashConfig({algorithm, method, config, ablation, pyramidReuseEnabled: Boolean(pyramidReuseEnabled)});
+  const effectiveConfig = Object.freeze({algorithm, method, config, ablation: Object.freeze(ablation), pyramidReuseEnabled: Boolean(pyramidReuseEnabled)});
+  const configHash = await hashConfig(effectiveConfig);
   const pyramidCache = pyramidReuseEnabled
     ? new WeakMap<Uint8ClampedArray, CachedFramePyramid>()
     : undefined;
@@ -494,6 +512,7 @@ export async function createStepTracker(
   return {
     algorithm,
     configHash,
+    effectiveConfig,
     async track(input: TrackStepInput, signal: AbortSignal): Promise<Awaited<ReturnType<StepTrackerContract["track"]>>> {
       const invalid = validateStepInput(input, signal);
       if (invalid) return {status: "unavailable", reason: invalid};
