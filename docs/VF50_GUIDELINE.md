@@ -15,7 +15,11 @@ Chỉ người lái, 7 skeleton Shape, 50 ID toàn cục 0–49; tên label và 
 | moingoai | 30–41 | 30 khóe trái người, 31–35 bờ trên, 36 khóe phải người, 37–41 bờ dưới về 30 |
 | moitrong | 42–49 | 42 khóe trái người, 43–45 bờ trong trên, 46 khóe phải người, 47–49 bờ trong dưới về 42 |
 
-Mày: 5 điểm chia đều 4 đoạn dọc bờ trên (ranh giới lông/da trán). Mũi: 4 điểm chia 3 đoạn dọc sống mũi tới chóp, không phải lỗ mũi. Mắt: 3 điểm trung gian mỗi mí ở 1/4,1/2,3/4 chiều rộng, đúng bờ mi, không lông mi/lòng trắng. Môi ngoài 31–35 ở tỷ lệ 0.18/0.36/0.50/0.66/0.84 từ khóe trái người sang phải; 37–41 chia đều chiều ngược; 33/39 mốc giữa trên/dưới. Môi trong 43–45 và 47–49 ở 1/4,1/2,3/4, 44/48 giữa; nằm trong môi ngoài, không bắt chéo. Mày/mũi hở, mắt/môi kín.
+Mày: các điểm trung gian chia đều dọc bờ trên (ranh giới lông/da trán); đầu mút theo bổ sung 04/12 bên dưới. Mũi: 4 điểm chia 3 đoạn dọc sống mũi tới chóp, không phải lỗ mũi. Mắt: 3 điểm trung gian mỗi mí ở 1/4,1/2,3/4 chiều rộng, đúng bờ mi, không lông mi/lòng trắng. Môi ngoài 31–35 ở tỷ lệ 0.18/0.36/0.50/0.66/0.84 từ khóe trái người sang phải; 37–41 chia đều chiều ngược; 33/39 mốc giữa trên/dưới. Môi trong 43–45 và 47–49 ở 1/4,1/2,3/4, 44/48 giữa; nằm trong môi ngoài, không bắt chéo. Mày/mũi hở, mắt/môi kín.
+
+### Bổ sung nội bộ nhóm — 04/12/2026
+
+Các điểm 0, 4, 5, 9 nằm tại đầu mút tương ứng, ngang thân lông mày; các điểm trung gian bám bờ trên. Cặp 30/42 và 36/46 được phép trùng tọa độ. Giữ nguyên ID, topology và quy tắc visibility. Đây là quy định nội bộ nhóm bổ sung ngày 04/12, không tự sửa nhãn hiện có hoặc thuật toán của thành viên.
 
 ## Trạng thái
 Visible: nhìn thấy trực tiếp, Outside=0/Occluded=0. Occluded: bị che nhưng đủ căn cứ ước lượng trong ảnh, Occluded=1. Outside: ngoài ảnh/không đủ căn cứ, Outside=1, tọa độ không dùng. Hidden không phải Outside. Lost/unknown/review là trạng thái tracker riêng. Dung sai V1 giữ nguyên: Visible ±5 px, Occluded ±20 px.
