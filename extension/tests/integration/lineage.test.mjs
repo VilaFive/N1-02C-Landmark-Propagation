@@ -16,6 +16,16 @@ async function setup(count=4){
 }
 async function collect(f){const drafts=[];for await(const draft of propagate(f.options)){drafts.push(draft);f.store.put(draft);}return drafts;}
 
+test('resume starts from last committed draft pixels/states, preserving global hops and root generation',async()=>{
+ const f=await setup(5),all=f.options.frames;f.options.frames=all.slice(0,3);await collect(f);const prefix=f.store.latest();assert.equal(prefix.hops,2);
+ f.reads.length=0;f.inputs.length=0;f.options.frames=all;f.options.resumeFrom=prefix;const suffix=await collect(f);
+ assert.deepEqual(f.reads,[2,3,4]);assert.deepEqual(suffix.map(d=>d.hops),[3,4]);assert(f.inputs[0].reference.faces[0].points.every(p=>p.state==='proposed'));
+ assert.deepEqual(suffix[1].humanSeed,prefix.humanSeed);assert.equal(suffix[1].generation,prefix.generation);
+ for(const patch of [{generation:prefix.generation+1},{algorithm:'other'},{configHash:'other'},{humanSeed:{...prefix.humanSeed,contentHash:'other'}}]){
+  f.options.resumeFrom={...prefix,...patch};await assert.rejects(()=>collect(f),/Resume lineage/);
+ }
+});
+
 test('multi-frame calls StepTracker with actual proposed references, same human lineage, one read per frame',async()=>{
  const f=await setup(),drafts=await collect(f);assert.equal(drafts.length,3);assert.deepEqual(f.reads,[0,1,2,3]);
  assert(f.inputs[0].reference.faces[0].points.every(p=>p.state==='seed'));

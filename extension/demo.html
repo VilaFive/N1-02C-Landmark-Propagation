@@ -9,5 +9,8 @@
 <label>Seed đã review: chọn manifest.reviewed.json và seed.normalized.reviewed.json <input id="seed-files" type="file" multiple accept=".json,application/json"></label>
 <div><button id="seed-import" type="button">Nạp seed đã duyệt</button> <button id="seed-revoke" type="button">Gỡ approval seed</button></div>
 <p id="seed-status" role="status">Chỉ nạp gói có quyết định reviewer độc lập; thao tác này không duyệt nhãn mới.</p>
+<label>Quyền Apply riêng (chỉ synthetic) <input id="apply-file" type="file" accept=".json,application/json"></label>
+<div><button id="apply-import" type="button">Nạp quyền Apply</button> <button id="apply-revoke" type="button">Thu hồi Apply</button></div>
+<p id="apply-status" role="status">Mặc định khóa Apply. Quyền đọc pixel không cấp quyền ghi.</p>
 <script type="module" src="src/integration/permissions-page.js"></script>
 </html>

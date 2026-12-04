@@ -53,11 +53,11 @@ export function derive(adapter:AdapterState,mode:"mock"|"saved"|"live",session:S
    const p=session.progress;
    const frac=p&&p.total>0?Math.min(1,Math.max(0,p.done/p.total)):null;
    return {status:"Đang tracking",meta:p?`${meta}${meta?" · ":""}${p.done}/${p.total}`:meta,progress:frac,mock,
-    action:{id:"stop",label:"Dừng",enabled:true},why:"",note:proposal};
+    action:{id:"stop",label:"Dừng",enabled:true},why:reason,note:proposal};
   }
   case "needs-seed":{
    const ok=session.canResume===true&&adapter.status==="ready";
-   return {status:"Cần seed mới",meta,progress:null,mock,action:{id:"resume",label:"Tiếp tục",enabled:ok},why:ok?"":(reason||"Đặt hoặc duyệt seed mới trong CVAT"),note:proposal};
+   return {status:ok?"Đã tạm dừng":"Cần seed mới",meta,progress:null,mock,action:{id:"resume",label:"Tiếp tục",enabled:ok},why:reason||(!ok?"Đặt hoặc duyệt seed mới trong CVAT":""),note:proposal};
   }
   case "done":{
    const note=proposal||"Đề xuất chưa duyệt";
