@@ -150,3 +150,10 @@ test('native correction while tracking cancels work and prevents Resume across e
  assert.equal(f.c.getState().canResume,false);assert.equal(f.c.getState().canApply,false);assert.match(f.c.getState().reason,/nhãn native/);
  release();await tick();assert.equal(f.c.getState().progress.done,0);f.dispose();
 });
+
+test('visibility click from a stale rendered frame cannot confirm another proposal',async()=>{
+ const calls=[];const writer={reason:()=>null,observeNative:()=>null,status:()=>'',reset(){},invalidateFrom(){},visibilityState:d=>d?{token:JSON.stringify(d.target),groups:[],points:[]}:null,confirmVisibility:(...args)=>calls.push(args)};
+ const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const token=f.c.getVisibilityState().token;
+ f.adapter.update(origin,snapshot(2));f.c.confirmVisibility([6],'occluded',token);assert.equal(calls.length,0);
+ f.c.confirmVisibility([6],'occluded',f.c.getVisibilityState().token);assert.equal(calls.length,1);assert.equal(calls[0][0].target.cvatFrame,2);f.dispose();
+});
