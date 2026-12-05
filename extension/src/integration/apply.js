@@ -21,6 +21,15 @@ export class SyntheticApplyWriter {
     applied = new Map();
     history = null;
     historyJob = "";
+    visit = 0;
+    viewer = "";
+    listeners = new Set();
+    subscribe(listener) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
+    emit(e, kind, hasNative) { for (const fn of [...this.listeners])
+        try {
+            fn({ job: e.job, frame: e.frame, kind, hasNative });
+        }
+        catch { /* isolated consumer */ } }
     constructor(adapter, permission, grant, context, route, confirm, pixels) {
         this.adapter = adapter;
         this.permission = permission;
@@ -44,6 +53,11 @@ export class SyntheticApplyWriter {
             return "Chưa có public CVAT writer";
         if (!this.pixels || s.frame.width !== FIXTURE_WIDTH || s.frame.height !== FIXTURE_HEIGHT || m.frameNumbers.length !== FIXTURE_FRAMES || m.frameNumbers.some((n, i) => n !== i || p.originalFrames[n] !== i))
             return "Chưa khớp cấu trúc fixture synthetic đã biết";
+        const committed = this.applied.get(m.currentCvatFrame);
+        if (committed?.job === m.jobId && committed.pending)
+            return "Đã thêm annotation; chờ đồng bộ CVAT, không Apply lại";
+        if ([...this.applied.values()].some(e => e.job === m.jobId && e.pending && !e.verified))
+            return "Chờ xác minh collection sau Apply; chưa ghi thêm";
         if (m.skeletons.length || s.frame.faces.length)
             return "Target đã có nhãn native; không ghi đè";
         if (draft.target.cvatFrame !== m.currentCvatFrame || draft.target.originalFrame !== m.originalFrame || draft.target.sequenceId !== g.sequenceId || draft.faces.length !== 1 || draft.faces[0].faceId !== p.ungroupedDriverId)
@@ -71,8 +85,11 @@ export class SyntheticApplyWriter {
             return;
         const count = before.undo.length - history.undo.length;
         if (count <= 0 || JSON.stringify(history.undo) !== JSON.stringify(before.undo.slice(0, -count)) ||
-            JSON.stringify(history.redo) !== JSON.stringify([...before.redo, ...before.undo.slice(-count).reverse()]))
+            JSON.stringify(history.redo) !== JSON.stringify([...before.redo, ...before.undo.slice(-count).reverse()])) {
+            if (count > 0)
+                this.history = before;
             return;
+        }
         for (let i = before.undo.length - 1; i >= history.undo.length; i--) {
             const [action, frame] = before.undo[i], e = frame === null ? undefined : this.applied.get(frame);
             if (action === "Created objects" && e?.state === "applied" && e.history &&
@@ -85,6 +102,11 @@ export class SyntheticApplyWriter {
         const s = this.adapter.getState(), m = this.adapter.getMetadata();
         if (s.status !== "ready" || !m)
             return null;
+        const viewer = `${m.taskId}/${m.jobId}/${m.currentCvatFrame}`;
+        if (viewer !== this.viewer) {
+            this.viewer = viewer;
+            this.visit++;
+        }
         const history = this.context()?.store.getState().annotation.annotations.history;
         this.observeHistory(history, `${m.taskId}/${m.jobId}`);
         const e = this.applied.get(m.currentCvatFrame);
@@ -92,13 +114,28 @@ export class SyntheticApplyWriter {
             return null;
         if (m.skeletons.length === 7 && m.skeletons.map(s => s.clientId).sort((a, b) => a - b).join() === e.ids.join() && semantic(s.frame) === e.content) {
             e.state = "applied";
+            e.pending = false;
+            e.verified = true;
             if (!e.history && history?.undo.at(-1)?.[0] === "Created objects" && history.undo.at(-1)?.[1] === m.currentCvatFrame)
                 e.history = structuredClone(history);
             return "applied";
         }
         if (!m.skeletons.length && !s.frame.faces.length) {
-            if (e.state === "undo")
+            if (e.state === "undo") {
+                e.pending = false;
                 return "undo";
+            }
+        }
+        // The adapter may still show the pre-put snapshot or an incomplete refresh. Do not
+        // mistake it for a correction: compare the authoritative public collection first.
+        if (e.pending) {
+            const observed = JSON.stringify([this.visit, s.frame.key, history]);
+            if (!e.checking && observed !== e.observed) {
+                const api = this.context(), job = api?.store.getState().annotation.job.instance;
+                if (api && job)
+                    void this.reconcile(e, api, job);
+            }
+            return "pending";
         }
         this.invalidateFrom(m.currentCvatFrame);
         return null;
@@ -108,12 +145,53 @@ export class SyntheticApplyWriter {
         if (!m)
             return "";
         const e = this.applied.get(m.currentCvatFrame);
-        return e && e.job === m.jobId && e.task === m.taskId ? (e.state === "applied" ? "Đã Apply · proposal chưa duyệt; Undo/Save native" : "Đã Undo Apply · draft gốc còn nguyên") : "";
+        return e && e.job === m.jobId && e.task === m.taskId ? (e.pending ? `Đã thêm annotation; chờ đồng bộ CVAT${e.refreshError ? " (refresh lỗi)" : ""}. Đổi frame rồi quay lại; không Apply lại` : e.state === "applied" ? "Đã Apply · proposal chưa duyệt; Undo/Save native" : "Đã Undo Apply · draft gốc còn nguyên") : "";
+    }
+    async reconcile(e, api, job) {
+        e.checking = true;
+        e.verified = false;
+        const observed = this.adapter.getState();
+        e.observed = JSON.stringify([this.visit, observed.status === "ready" ? observed.frame.key : null, api.store.getState().annotation.annotations.history]);
+        const current = () => this.applied.get(e.frame) === e && this.context() === api && api.store.getState().annotation.job.instance === job && job.id === e.job && this.route().path === `/tasks/${e.task}/jobs/${e.job}`;
+        try {
+            const history = job.actions?.get ? await job.actions.get() : api.store.getState().annotation.annotations.history;
+            if (!current())
+                return;
+            this.observeHistory(history, `${e.task}/${e.job}`);
+            const raw = await job.annotations.get(e.frame, true, []);
+            if (!current())
+                return;
+            const checker = new CvatReadOnlyAdapter(this.permission);
+            checker.update(this.permission.origin, { ...e.snapshot, skeletons: raw.map(readSkeleton) });
+            const state = checker.getState();
+            checker.dispose();
+            const exact = state.status === "ready" && raw.length === 7 && raw.map(s => s.clientID).sort((a, b) => a - b).join() === e.ids.join() && semantic(state.frame) === e.content;
+            if (!exact && !(raw.length === 0 && e.state === "undo")) {
+                this.invalidateFrom(e.frame);
+                this.emit(e, "correction", raw.length > 0);
+                return;
+            }
+            e.verified = true;
+            if (exact && !e.history && history?.undo.at(-1)?.[0] === "Created objects" && history.undo.at(-1)?.[1] === e.frame)
+                e.history = structuredClone(history);
+            const observed = this.adapter.getState();
+            e.observed = JSON.stringify([this.visit, observed.status === "ready" ? observed.frame.key : null, api.store.getState().annotation.annotations.history]);
+            this.emit(e, "pending", raw.length > 0);
+        }
+        catch {
+            if (current()) {
+                e.verified = false;
+                this.emit(e, "pending", false);
+            } /* Retry only on a new native visit/history observation, never retry put. */
+        }
+        finally {
+            e.checking = false;
+        }
     }
     invalidateFrom(frame) { for (const n of this.applied.keys())
         if (n >= frame)
             this.applied.delete(n); }
-    reset() { this.applied.clear(); this.history = null; this.historyJob = ""; }
+    reset() { this.applied.clear(); this.history = null; this.historyJob = ""; this.viewer = ""; this.visit++; }
     async apply(input) {
         const reason = this.reason(input.draft);
         if (reason)
@@ -128,6 +206,11 @@ export class SyntheticApplyWriter {
         const targetKey = JSON.stringify(s.frame.key), generation = draft.generation;
         requireValue(draft.humanSeed.contentHash === seed.ref.contentHash && draft.humanSeed.sequenceId === seed.ref.sequenceId && draft.humanSeed.cvatFrame === seed.ref.cvatFrame && draft.humanSeed.originalFrame === seed.ref.originalFrame && draft.hops === draft.target.originalFrame - seed.ref.originalFrame && draft.parentOriginalFrame === draft.target.originalFrame - 1 && Number.isSafeInteger(generation) && generation > 0, "Lineage không khớp seed");
         requireValue(draft.faces.every(f => f.points.every(p => p.seedVisibility === seed.frame.faces.find(h => h.faceId === f.faceId)?.points.find(h => h.semanticId === p.semanticId)?.visibility)), "Seed visibility không khớp lineage");
+        const viewer = `${m.taskId}/${m.jobId}/${m.currentCvatFrame}`;
+        if (viewer !== this.viewer) {
+            this.viewer = viewer;
+            this.visit++;
+        }
         this.busy = true;
         try {
             const api = this.context();
@@ -174,14 +257,42 @@ export class SyntheticApplyWriter {
                     }) });
             });
             guard();
+            requireValue(input.revalidate && await input.revalidate(), "Bằng chứng review đã thu hồi hoặc không còn khớp");
+            guard();
+            const finalSeed = await job.annotations.get(seed.ref.cvatFrame, true, []);
+            guard();
+            requireValue(signature(finalSeed) === seedSignature, "Seed đổi sau kiểm review");
+            const finalTarget = await job.annotations.get(m.currentCvatFrame, true, []);
+            guard();
+            requireValue(!finalTarget.length, "Target đã có annotation; không ghi đè");
             input.onWriting?.();
             const ids = await job.annotations.put(objects);
-            this.applied.set(m.currentCvatFrame, { job: m.jobId, task: m.taskId, ids: [...ids].sort((a, b) => a - b), state: "applied", history: null, content: semantic({ ...seed.frame, faces: draft.faces.map(f => ({ faceId: f.faceId, points: f.points.map(p => ({ ...p, visibility: "visible" })) })) }) });
+            const committed = { job: m.jobId, task: m.taskId, frame: m.currentCvatFrame, ids: [...ids].sort((a, b) => a - b), state: "applied", history: null, pending: true, verified: false, checking: true, observed: "", refreshError: false,
+                snapshot: { ...snapshot, frame: m.currentCvatFrame }, content: semantic({ ...seed.frame, faces: draft.faces.map(f => ({ faceId: f.faceId, points: f.points.map(p => ({ ...p, visibility: "visible" })) })) }) };
+            this.applied.set(m.currentCvatFrame, committed);
+            try {
+                const history = job.actions?.get ? await job.actions.get() : api.store.getState().annotation.annotations.history;
+                if (history?.undo.at(-1)?.[0] === "Created objects" && history.undo.at(-1)?.[1] === m.currentCvatFrame) {
+                    committed.history = structuredClone(history);
+                    this.observeHistory(history, `${m.taskId}/${m.jobId}`);
+                }
+            }
+            catch { /* Missing history cannot prove Undo; readback still stays pending. */ }
             // Refresh only the same live job/frame. A late completion must not navigate a different job.
             const a = api.store.getState().annotation, r = this.route();
-            if (this.context() === api && a.job.instance === job && a.player.frame.number === m.currentCvatFrame && r.path === `/tasks/${m.taskId}/jobs/${m.jobId}`)
-                await api.dispatch(api.actionCreators.changeFrameAsync(m.currentCvatFrame, false, undefined, true));
-            return "applied";
+            try {
+                if (this.context() === api && a.job.instance === job && a.player.frame.number === m.currentCvatFrame && r.path === `/tasks/${m.taskId}/jobs/${m.jobId}`)
+                    await api.dispatch(api.actionCreators.changeFrameAsync(m.currentCvatFrame, false, undefined, true));
+            }
+            catch {
+                committed.refreshError = true;
+            }
+            // A successful put must not be reported as an uncommitted retryable failure.
+            if (committed.pending)
+                await this.reconcile(committed, api, job);
+            else
+                committed.checking = false;
+            return committed.pending ? "pending" : "applied";
         }
         finally {
             this.busy = false;

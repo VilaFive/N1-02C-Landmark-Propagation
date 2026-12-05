@@ -12,6 +12,7 @@ const sessionOf = (c) => { const s = c.getState(); return s.canApply === true &&
 export function mountUi(root, adapter, options = {}) {
     const doc = root.ownerDocument, win = doc.defaultView;
     const controls = options.controls;
+    const human = options.human;
     /* ---- DOM (created once) ---- */
     const host = doc.createElement("div");
     const shadow = host.attachShadow({ mode: "open" });
@@ -73,12 +74,17 @@ export function mountUi(root, adapter, options = {}) {
     apply.textContent = "Áp dụng frame này";
     apply.hidden = true;
     apply.disabled = true;
+    const review = doc.createElement("button");
+    review.type = "button";
+    review.className = "act review";
+    review.hidden = true;
+    review.disabled = true;
     const why = doc.createElement("p");
     why.className = "why";
     why.id = "vf-why";
     const note = doc.createElement("p");
     note.className = "note";
-    bd.append(st, meta, bar, act, apply, why, note);
+    bd.append(st, meta, bar, act, apply, review, why, note);
     box.append(hd, bd);
     shadow.append(svg, box);
     root.append(host);
@@ -91,7 +97,7 @@ export function mountUi(root, adapter, options = {}) {
     let overlayCount = 0;
     let vm = null;
     const drag = new DragTracker();
-    const cache = { status: "", meta: "", why: "", note: "", label: "", progress: -1, enabled: false, hasAction: true, mock: false, open: true, secondary: false, secondaryEnabled: false };
+    const cache = { status: "", meta: "", why: "", note: "", label: "", progress: -1, enabled: false, hasAction: true, mock: false, open: true, secondary: false, secondaryEnabled: false, human: 0 };
     /* ---- render ---- */
     const place = () => {
         const r = box.getBoundingClientRect();
@@ -192,6 +198,13 @@ export function mountUi(root, adapter, options = {}) {
             cache.secondaryEnabled = !!secondary?.enabled;
             apply.disabled = !secondary?.enabled;
         }
+        const h = human?.getReviewState(), humanMode = h?.canReseed ? 2 : h?.canReview ? 1 : 0;
+        if (cache.human !== humanMode) {
+            cache.human = humanMode;
+            review.hidden = humanMode === 0;
+            review.disabled = review.hidden;
+            review.textContent = humanMode === 2 ? "Dùng seed đã duyệt" : "Xác nhận review độc lập";
+        }
         if (cache.why !== vm.why) {
             cache.why = vm.why;
             why.textContent = vm.why;
@@ -247,6 +260,7 @@ export function mountUi(root, adapter, options = {}) {
     } };
     const offAdapter = adapter.subscribe(onAdapter);
     const offControls = controls ? controls.subscribe(onControls) : null;
+    const offHuman = human && human !== controls ? human.subscribe(onControls) : null;
     const onAct = () => {
         const a = vm?.action;
         if (!a || !a.enabled || !controls)
@@ -264,6 +278,10 @@ export function mountUi(root, adapter, options = {}) {
     act.addEventListener("click", onAct);
     apply.addEventListener("click", () => { if (vm?.secondaryAction?.enabled && controls?.getState().canApply === true)
         controls.apply?.(); });
+    review.addEventListener("click", () => { const h = human?.getReviewState(); if (h?.canReseed)
+        human.reseed();
+    else if (h?.canReview)
+        human.reviewCurrent(); });
     const onDown = (e) => {
         if (e.button !== 0)
             return;
@@ -330,6 +348,7 @@ export function mountUi(root, adapter, options = {}) {
         raf = 0;
         offAdapter();
         offControls?.();
+        offHuman?.();
         win.removeEventListener("resize", onResize);
         host.remove(); // drops DOM and its element listeners
     };

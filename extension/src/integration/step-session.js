@@ -6,6 +6,7 @@ export class StepControls {
     adapter;
     deps;
     off;
+    offWriter;
     listeners = new Set();
     store = new SessionDraftStore();
     seed = null;
@@ -17,11 +18,17 @@ export class StepControls {
     observation = 0;
     disposed = false;
     projecting = false;
+    authorizing = null;
     nativeKeys = new Map();
     barriers = new Set();
     applyFeedback = new Map();
     applying = false;
     pendingApply = null;
+    candidate = null;
+    reviewAllowed = false;
+    reviewing = false;
+    reviewHint = "";
+    explicitReseed = false;
     message = "";
     paused = false;
     restartReady = false;
@@ -33,6 +40,14 @@ export class StepControls {
         this.adapter = adapter;
         this.deps = deps;
         this.off = adapter.subscribe(() => this.observe());
+        this.offWriter = deps.writer?.subscribe?.(event => {
+            if (this.disposed || this.adapter.getMetadata()?.jobId !== event.job)
+                return;
+            if (event.kind === "correction")
+                this.nativeEdited(event.frame, event.hasNative);
+            this.display();
+            this.emit();
+        });
         this.observe();
     }
     get done() { return this.store.latest()?.hops ?? 0; }
@@ -42,8 +57,35 @@ export class StepControls {
         }
         catch { /* isolated consumer */ } }
     cancel() { this.epoch++; this.controller?.abort(); this.controller = null; }
-    clear() { this.cancel(); this.pendingApply?.controller.abort(); this.pin?.dispose(); this.pin = null; this.seed = null; this.store = new SessionDraftStore(); this.nativeKeys.clear(); this.applyFeedback.clear(); this.deps.writer?.reset(); this.total = 0; this.paused = false; this.restartReady = false; this.requiresRestart = false; }
+    clear() { this.cancel(); this.pendingApply?.controller.abort(); this.pin?.dispose(); this.pin = null; this.seed = null; this.store.onSeedFrameObserved(""); this.candidate = null; this.reviewAllowed = false; this.reviewHint = ""; this.nativeKeys.clear(); this.applyFeedback.clear(); this.deps.writer?.reset(); this.total = 0; this.paused = false; this.restartReady = false; this.requiresRestart = false; }
+    adopt(seed) {
+        const m = this.adapter.getMetadata();
+        this.seed = seed;
+        this.store.begin(seed);
+        this.total = m.frameNumbers.length - seed.frame.key.frameIndex - 1;
+        this.message = "";
+        this.frames = m.frameNumbers.slice(seed.frame.key.frameIndex).map(cvatFrame => ({ cvatFrame, originalFrame: this.deps.originalFrames[m.jobId]?.[cvatFrame] }));
+        for (const n of this.barriers)
+            if (n <= m.currentCvatFrame)
+                this.barriers.delete(n);
+    }
     access() { return this.pin ? this.pin.reason() : this.deps.pixels.accessReason(); }
+    nativeEdited(frame, hasNative) {
+        this.deps.approvals.invalidate?.(frame);
+        this.deps.writer?.invalidateFrom(frame);
+        for (const n of this.applyFeedback.keys())
+            if (n >= frame)
+                this.applyFeedback.delete(n);
+        this.cancel();
+        this.store.onFrameEdited(frame);
+        this.paused = true;
+        this.requiresRestart = true;
+        if (hasNative)
+            this.barriers.add(frame);
+        else
+            this.barriers.delete(frame);
+        this.message = `Frame ${frame} có nhãn native thay đổi; draft phụ thuộc bị loại`;
+    }
     observe() {
         if (this.disposed || this.projecting)
             return;
@@ -61,6 +103,7 @@ export class StepControls {
         }
         if (this.job !== undefined && m.jobId !== this.job) {
             this.clear();
+            this.explicitReseed = false;
             this.barriers.clear();
         }
         const nativeEffect = this.deps.writer?.observeNative();
@@ -70,48 +113,37 @@ export class StepControls {
         if (changed) {
             const observation = ++this.observation;
             if (this.seed && (s.frame.key.sequenceId !== this.seed.ref.sequenceId || m.currentCvatFrame === this.seed.ref.cvatFrame && !sameFrameKey(s.frame.key, this.seed.frame.key))) {
+                this.deps.approvals.invalidate?.(m.currentCvatFrame);
+                if (this.deps.approvals.invalidate)
+                    this.explicitReseed = true;
                 this.clear();
                 this.message = "Seed đã đổi; cần bằng chứng review khớp revision";
             }
             const previous = this.nativeKeys.get(m.currentCvatFrame);
             if (this.seed && m.currentCvatFrame !== this.seed.ref.cvatFrame && (s.frame.faces.length || previous !== undefined && previous !== s.frame.key.revision)) {
                 const effect = nativeEffect;
-                if (effect === "applied" || effect === "undo")
+                if (effect === "applied" || effect === "undo" || effect === "pending")
                     this.barriers.delete(m.currentCvatFrame);
                 else {
-                    this.deps.writer?.invalidateFrom(m.currentCvatFrame);
-                    for (const n of this.applyFeedback.keys())
-                        if (n >= m.currentCvatFrame)
-                            this.applyFeedback.delete(n);
-                    this.cancel();
-                    this.store.onFrameEdited(m.currentCvatFrame);
-                    this.paused = true;
-                    this.requiresRestart = true;
-                    if (s.frame.faces.length)
-                        this.barriers.add(m.currentCvatFrame);
-                    else
-                        this.barriers.delete(m.currentCvatFrame);
-                    this.message = `Frame ${m.currentCvatFrame} có nhãn native thay đổi; draft phụ thuộc bị loại`;
+                    this.nativeEdited(m.currentCvatFrame, s.frame.faces.length > 0);
                 }
             }
             this.nativeKeys.set(m.currentCvatFrame, s.frame.key.revision);
             if (this.seed && m.currentCvatFrame === this.seed.ref.cvatFrame && this.done === this.total && !this.paused)
                 this.restartReady = true;
-            if (!this.seed && s.frame.faces.length)
-                void this.deps.approvals.resolve(s.frame, m).then(seed => {
+            this.candidate = null;
+            this.reviewAllowed = false;
+            this.reviewHint = "";
+            if (s.frame.faces.length)
+                void Promise.all([this.deps.approvals.resolve(s.frame, m), this.deps.approvals.eligibility?.(s.frame, m)]).then(([seed, review]) => {
                     const now = this.adapter.getState();
                     if (this.disposed || observation !== this.observation || now.status !== "ready" || !sameFrameKey(now.frame.key, s.frame.key) || this.deps.pixels.accessReason())
                         return;
-                    if (seed) {
-                        this.seed = seed;
-                        this.store.begin(seed);
-                        this.total = m.frameNumbers.length - s.frame.key.frameIndex - 1;
-                        this.message = "";
-                        this.frames = m.frameNumbers.slice(s.frame.key.frameIndex).map(cvatFrame => ({ cvatFrame, originalFrame: this.deps.originalFrames[m.jobId]?.[cvatFrame] }));
-                        for (const n of this.barriers)
-                            if (n <= m.currentCvatFrame)
-                                this.barriers.delete(n);
-                    }
+                    this.candidate = seed;
+                    this.reviewAllowed = review?.canReview === true;
+                    this.reviewHint = review?.reason ?? "";
+                    if (seed && !this.seed && !this.explicitReseed)
+                        this.adopt(seed);
                     this.display();
                     this.emit();
                 }).catch(error => { if (observation === this.observation && !this.disposed) {
@@ -163,10 +195,10 @@ export class StepControls {
             return { phase: "blocked", reason: access ?? "Chưa có StepTracker", ...context, ...disabled };
         const barrier = [...this.barriers].filter(n => this.seed && n > this.seed.ref.cvatFrame).sort((a, b) => a - b)[0];
         const configChanged = this.pin && this.config !== this.deps.tracker.algorithm + ":" + this.deps.tracker.configHash;
-        const ready = !!this.seed && this.total > 0 && sameFrameKey(s.frame.key, this.seed.frame.key) && (!this.done || this.restartReady) && !this.paused && barrier === undefined;
-        const resume = !!this.seed && !!this.pin && this.paused && this.done < this.total && barrier === undefined && !configChanged && !this.requiresRestart;
+        const ready = !this.controller && !!this.seed && this.total > 0 && sameFrameKey(s.frame.key, this.seed.frame.key) && (!this.done || this.restartReady) && !this.paused && barrier === undefined;
+        const resume = !this.controller && !!this.seed && !!this.pin && this.paused && this.done < this.total && barrier === undefined && !configChanged && !this.requiresRestart;
         const phase = !this.seed ? "no-seed" : this.paused ? "needs-seed" : ready ? "ready" : this.done >= this.total ? "done" : "needs-seed";
-        const message = this.requiresRestart && this.message ? this.message : barrier !== undefined ? `Frame ${barrier} có nhãn native; cần seed được duyệt tại đó` : configChanged ? "Tracker/config đã đổi; cần bắt đầu phiên mới" : this.message || (!this.seed ? "Chưa có seed reviewed khớp nội dung" : "Apply chưa được cấp quyền");
+        const message = this.requiresRestart && this.message ? this.message : barrier !== undefined ? `Frame ${barrier} có nhãn native; cần seed được duyệt tại đó` : configChanged ? "Tracker/config đã đổi; cần bắt đầu phiên mới" : this.message || (!this.seed ? this.candidate ? "Seed đã review; chọn Dùng seed đã duyệt" : this.reviewHint || "Chưa có seed reviewed khớp nội dung" : "Apply chưa được cấp quyền");
         const draft = this.getDraft(), applyReason = this.deps.writer?.reason(draft) ?? "Apply chưa được cấp quyền";
         const canApply = !!this.deps.writer && !!draft && this.deps.writer.reason(draft) === null && !this.requiresRestart && !configChanged && !this.applying;
         const feedback = this.applyFeedback.get(m.currentCvatFrame) || this.deps.writer?.status();
@@ -181,8 +213,10 @@ export class StepControls {
     stop() {
         if (this.disposed)
             return;
+        const authorizing = this.controller === this.authorizing && !!this.authorizing;
         this.cancel();
-        this.paused = true;
+        if (!authorizing)
+            this.paused = true;
         this.message = "Đã tạm dừng; Tiếp tục từ draft cuối";
         const pending = this.pendingApply;
         if (pending) {
@@ -205,7 +239,7 @@ export class StepControls {
         this.applyFeedback.set(draft.target.cvatFrame, "Đang kiểm tra và Apply…");
         this.emit();
         try {
-            const result = await writer.apply({ seed, draft, signal: pending.controller.signal, onWriting: () => { pending.writing = true; }, isCurrent: () => !this.disposed && this.epoch === epoch && this.seed === seed && this.store.generation === generation && this.getDraft() === draft && this.config === config && this.config === this.deps.tracker?.algorithm + ":" + this.deps.tracker?.configHash });
+            const result = await writer.apply({ seed, draft, signal: pending.controller.signal, onWriting: () => { pending.writing = true; }, revalidate: () => this.checkApproval(seed, () => !this.disposed && this.epoch === epoch && this.seed === seed && !pending.controller.signal.aborted), isCurrent: () => !this.disposed && this.epoch === epoch && this.seed === seed && this.store.generation === generation && this.getDraft() === draft && this.config === config && this.config === this.deps.tracker?.algorithm + ":" + this.deps.tracker?.configHash });
             if (result === "cancelled")
                 this.applyFeedback.set(draft.target.cvatFrame, "Đã hủy Apply");
             else
@@ -223,13 +257,114 @@ export class StepControls {
         this.display();
         this.emit();
     }
-    async reseed() { if (this.disposed)
-        return; this.clear(); this.key = null; this.message = "Cần seed reviewed khớp nội dung"; this.observe(); }
+    getReviewState() {
+        const s = this.adapter.getState(), ready = !this.disposed && s.status === "ready" && !this.access() && !this.reviewing && !this.applying;
+        return { canReview: ready && this.reviewAllowed && !!this.deps.approvals.review, canReseed: ready && !!this.candidate && (this.explicitReseed || !this.seed || this.requiresRestart || this.seed.ref.cvatFrame !== this.candidate.ref.cvatFrame || this.seed.ref.contentHash !== this.candidate.ref.contentHash) };
+    }
+    async reviewCurrent() {
+        const s = this.adapter.getState(), m = this.adapter.getMetadata();
+        if (!this.getReviewState().canReview || s.status !== "ready" || !m || !this.deps.approvals.review)
+            return;
+        const epoch = this.epoch, key = s.frame.key;
+        this.reviewing = true;
+        this.explicitReseed = true;
+        this.emit();
+        const current = () => { const now = this.adapter.getState(); return !this.disposed && epoch === this.epoch && now.status === "ready" && sameFrameKey(key, now.frame.key) && !this.deps.pixels.accessReason(); };
+        try {
+            const issue = await this.deps.approvals.review(s.frame, m, current);
+            if (!current())
+                return;
+            const candidate = await this.deps.approvals.resolve(s.frame, m);
+            if (!current())
+                return;
+            this.candidate = candidate;
+            this.reviewAllowed = false;
+            this.message = `Đã review độc lập · bằng chứng CVAT issue #${issue}; chọn Dùng seed đã duyệt`;
+        }
+        catch (error) {
+            if (current())
+                this.message = error instanceof Error ? error.message : "Không xác minh được review; dùng gói reviewed";
+        }
+        finally {
+            this.reviewing = false;
+            this.display();
+            this.emit();
+        }
+    }
+    async reseed() {
+        if (this.disposed)
+            return;
+        const s = this.adapter.getState(), m = this.adapter.getMetadata();
+        this.clear();
+        this.explicitReseed = true;
+        this.message = "Cần seed reviewed khớp nội dung";
+        if (s.status !== "ready" || !m) {
+            this.key = null;
+            this.observe();
+            return;
+        }
+        const epoch = this.epoch, observation = ++this.observation;
+        this.key = s.frame.key;
+        this.display();
+        this.emit();
+        try {
+            const seed = await this.deps.approvals.resolve(s.frame, m), now = this.adapter.getState();
+            if (this.disposed || observation !== this.observation || epoch !== this.epoch || now.status !== "ready" || !sameFrameKey(s.frame.key, now.frame.key) || this.deps.pixels.accessReason())
+                return;
+            if (seed) {
+                this.candidate = seed;
+                this.explicitReseed = false;
+                this.adopt(seed);
+            }
+        }
+        catch (error) {
+            this.message = error instanceof Error ? error.message : "Cần review lại seed";
+        }
+        this.display();
+        this.emit();
+    }
+    async checkApproval(seed, current) {
+        const meta = this.adapter.getMetadata();
+        if (!meta || !current())
+            return false;
+        let valid = false;
+        try {
+            if (this.deps.approvals.validate)
+                valid = await this.deps.approvals.validate(seed, meta);
+            else {
+                const fresh = await this.deps.approvals.resolve(seed.frame, { ...meta, currentCvatFrame: seed.ref.cvatFrame, originalFrame: seed.ref.originalFrame });
+                valid = !!fresh && fresh.ref.contentHash === seed.ref.contentHash && fresh.approvedBy === seed.approvedBy && fresh.approvedAtMs === seed.approvedAtMs;
+            }
+        }
+        catch { /* Unknown evidence cannot authorize tracking or Apply. */ }
+        if (!current())
+            return false;
+        if (!valid) {
+            this.deps.approvals.invalidate?.(seed.ref.cvatFrame);
+            this.clear();
+            this.explicitReseed = true;
+            this.message = "Bằng chứng review đã thu hồi hoặc revision đổi; cần review độc lập và reseed";
+            this.display();
+            this.emit();
+        }
+        return valid;
+    }
     async run(resume) {
         if (!this.seed || !this.deps.tracker)
             return;
         const seed = this.seed, tracker = this.deps.tracker;
+        this.cancel();
+        const epoch = this.epoch, controller = new AbortController();
+        this.controller = controller;
+        this.message = "Đang kiểm lại bằng chứng review";
+        this.emit();
+        this.authorizing = controller;
+        const live = () => !this.disposed && !controller.signal.aborted && epoch === this.epoch && this.seed === seed && !this.access();
         try {
+            if (!await this.checkApproval(seed, live) || !live())
+                return;
+            if (this.authorizing === controller)
+                this.authorizing = null;
             if (!resume) {
                 this.pin?.dispose();
                 this.pin = this.deps.pixels.openSequence();
@@ -239,9 +374,6 @@ export class StepControls {
             const pin = this.pin;
             if (!pin)
                 return;
-            this.cancel();
-            const epoch = this.epoch, controller = new AbortController();
-            this.controller = controller;
             const resumeFrom = resume ? this.store.latest() : null, generation = this.store.generation;
             this.paused = false;
             this.restartReady = false;
@@ -280,7 +412,16 @@ export class StepControls {
             this.message = error instanceof Error ? error.message : "Không mở được chuỗi pixel";
             this.emit();
         }
+        finally {
+            if (this.authorizing === controller)
+                this.authorizing = null;
+            if (epoch === this.epoch) {
+                this.controller = null;
+                this.display();
+                this.emit();
+            }
+        }
     }
     dispose() { if (this.disposed)
-        return; this.disposed = true; this.observation++; this.clear(); this.display(); this.off(); this.listeners.clear(); }
+        return; this.disposed = true; this.observation++; this.clear(); this.display(); this.off(); this.offWriter?.(); this.listeners.clear(); }
 }
