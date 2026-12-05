@@ -7,12 +7,25 @@ import {StepControls} from '../../../dist/extension/src/integration/step-session
 import {createStepTracker,createCopyTracker} from '../../../dist/packages/qc-core/src/tracking/index.js';
 import {CvatPixelReader} from '../../../dist/extension/src/adapter/pixels.js';
 import {makeTexture} from '../../../research/tracking/synthetic-fixtures.mjs';
+import {contentHash,createHumanSeed} from '../../../dist/extension/src/integration/lineage.js';
 const tick=()=>new Promise(setImmediate);
 test('review: applying an exact proposal keeps downstream drafts and generation',async()=>{
  let f;const writer={reason:d=>d?null:'no proposal',matchesApplied:()=>true,observeNative:()=> 'applied',status:()=> 'Đã Apply',invalidateFrom(){},reset(){},apply:async()=>{const n=snapshot(1);n.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,n);return 'applied';}};
  f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');
  f.adapter.update(origin,snapshot(1));const generation=f.c.getDraft().generation;await f.c.apply();
  f.adapter.update(origin,snapshot(2));assert(f.c.getDraft(),'exact Apply must preserve downstream');assert.equal(f.c.getDraft().generation,generation);f.dispose();
+});
+test('human review creates a candidate only; explicit reseed rechecks native hash and advances generation',async()=>{
+ const f=await setup();f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(3));const oldGeneration=f.c.getDraft().generation;
+ let reviewedHash=null;const original=f.approvals.resolve.bind(f.approvals);
+ f.approvals.eligibility=async()=>({canReview:true,reason:'declared fixture reviewer'});
+ f.approvals.review=async frame=>{reviewedHash=await contentHash(frame);return 42;};
+ f.approvals.resolve=async(frame,meta)=>meta.currentCvatFrame===1&&reviewedHash===await contentHash(frame)?createHumanSeed({...frame,faces:frame.faces.map(face=>({...face,points:face.points.map(p=>({...p,state:'seed'}))}))},{confirmed:true,approvedBy:'declared-independent-fixture',approvedAtMs:1,cvatFrame:1,originalFrame:101}):original(frame,meta);
+ const native=snapshot(1);native.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,native);await until(()=>f.c.getReviewState().canReview);const untouched=JSON.stringify(f.adapter.getState().frame.faces);
+ await f.c.reviewCurrent();assert.equal(f.c.getReviewState().canReseed,true);assert.equal(f.c.getState().canStart,false);assert.equal(JSON.stringify(f.adapter.getState().frame.faces),untouched);
+ await f.c.reseed();assert.equal(f.c.getState().canStart,true);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(2));
+ assert.equal(f.c.getDraft().humanSeed.cvatFrame,1);assert.equal(f.c.getDraft().humanSeed.originalFrame,101);assert(f.c.getDraft().generation>oldGeneration);
+ native.skeletons[0].elements[0].points[0]+=.25;f.adapter.update(origin,native);await tick();assert.equal(f.c.getState().canStart,false);assert.equal(f.c.getReviewState().canReseed,false);f.dispose();
 });
 async function until(fn){for(let i=0;i<500;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('session timed out');}
 test('completed target can Apply during tracking, errors remain visible and do not cancel the tracker',async()=>{
@@ -33,6 +46,18 @@ async function setup(method='m2',wrap=t=>t,writer=undefined){
  await until(()=>c.getState().canStart);
  return {...f,c,pixels,requests,tracker,approvals,route:p=>route=p,access:a=>allowed=a,dispose:()=>{c.dispose();pixels.dispose();f.adapter.dispose();}};
 }
+
+test('Start and Resume recheck approval; Stop cancels a late authority check',async()=>{
+ for(const mode of ['start','resume','stop']){
+  let calls=0;const f=await setup('m2',t=>({...t,track:async(...args)=>{calls++;return t.track(...args);}}));
+  if(mode==='resume'){f.c.start();await until(()=>f.c.getState().progress.done>=1);f.c.stop();}
+  const before=calls;let release;f.approvals.validate=()=>new Promise(r=>release=r);
+  if(mode==='resume')f.c.resume();else f.c.start();assert(release);assert.equal(f.c.getState().canStart,false);
+  if(mode==='stop')f.c.stop();release(mode==='stop');await tick();await tick();
+  assert.equal(calls,before);assert.equal(f.c.getState().canApply,false);
+  if(mode!=='stop')assert.match(f.c.getState().reason,/review.*thu hồi/);else assert.equal(f.c.getState().canStart,true);f.dispose();
+ }
+});
 for(const method of ['m1','m2'])test('actual '+method+' StepTracker chains 3 frames, immutable lineage and native target overlay',async()=>{
  const f=await setup(method);f.c.start();await until(()=>f.c.getState().phase==='done');assert.equal(f.c.getState().progress.done,3);
  assert.equal(f.c.getState().canApply,false);assert.equal(f.adapter.getMetadata().currentCvatFrame,0);

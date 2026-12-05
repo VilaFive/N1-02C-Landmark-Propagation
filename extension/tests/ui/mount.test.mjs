@@ -28,6 +28,12 @@ test('running view offers Apply for completed target while Stop remains availabl
  c.set({phase:'running',canApply:false,reason:'Occluded cần xử lý: ID 6'});
  secondary.dispatch('click',{});assert.deepEqual(c.calls,['apply','stop']);t.env.win.runFrame();assert.equal(secondary.hidden,true);assert.equal(secondary.disabled,true);assert.match(t.sh.find('why').textContent,/Occluded.*6/);t.unmount();
 });
+test('minimal human action switches from independent review to reseed; stale capability cannot fire',()=>{
+ let state={canReview:true,canReseed:false},listener;const calls=[],human={getReviewState:()=>state,subscribe:fn=>{listener=fn;return()=>listener=null;},reviewCurrent:()=>calls.push('review'),reseed:()=>calls.push('reseed')};
+ const t=setup({human});const button=t.sh.all().find(e=>e.className?.split(' ').includes('review'));assert.equal(button.hidden,false);assert.equal(button.textContent,'Xác nhận review độc lập');button.dispatch('click',{});
+ state={canReview:false,canReseed:true};listener();t.env.win.runFrame();assert.equal(button.textContent,'Dùng seed đã duyệt');button.dispatch('click',{});
+ state={canReview:false,canReseed:false};button.dispatch('click',{});listener();t.env.win.runFrame();assert.equal(button.hidden,true);assert.deepEqual(calls,['review','reseed']);t.unmount();assert.equal(listener,null);
+});
 
 test("starts collapsed to the V, mock labelled, main action disabled with reason (no controls)", () => {
  const t=setup();

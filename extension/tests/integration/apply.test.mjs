@@ -33,7 +33,7 @@ async function setup(g=grant,occludedIds=[]){
  f.adapter.update(origin,fixtureSnapshot(1));
  const pixels={readFrame:async n=>({cvatFrame:n,originalFrame:n,pixels:{width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,rgba:fixtureRgba(n)}})};
  const writer=new SyntheticApplyWriter(f.adapter,permission,g,()=>api,()=>route,()=>confirmed,pixels);
- return {...f,writer,seed,draft,raw,calls,mutations,actions,a,api,pixels,move,input:()=>({seed,draft,isCurrent:()=>current}),hook:fn=>hook=fn,confirm:v=>confirmed=v,stale:()=>current=false,route:v=>route=v};
+ return {...f,writer,seed,draft,raw,calls,mutations,actions,a,api,pixels,move,input:()=>({seed,draft,revalidate:async()=>true,isCurrent:()=>current}),hook:fn=>hook=fn,confirm:v=>confirmed=v,stale:()=>current=false,route:v=>route=v};
 }
 test('Apply permission is separate, strict, synthetic-only; online/real sequences and malformed frames rejected',()=>{
  assert.deepEqual(parseApplyGrant(grant),grant);
@@ -128,4 +128,43 @@ test('aborted Apply pixel read cannot reach native put, even if the reader resol
  const f=await setup(),controller=new AbortController();let release,seen,received;const entered=new Promise(r=>seen=r);
  f.pixels.readFrame=async(n,signal)=>{received=signal;seen();await new Promise(r=>release=r);return {cvatFrame:n,originalFrame:n,pixels:{width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,rgba:fixtureRgba(n)}};};
  const applying=f.writer.apply({...f.input(),signal:controller.signal});await entered;controller.abort();assert.equal(received.aborted,true);release();await assert.rejects(applying);assert.equal(f.mutations.length,0);
+});
+for(const mode of ['throw','delayed'])test('committed put survives '+mode+' refresh, blocks duplicate and reconciles exact native IDs',async()=>{
+ const f=await setup();f.api.dispatch=async()=>{if(mode==='throw')throw Error('synthetic refresh fault');};
+ assert.equal(await f.writer.apply(f.input()),'pending');assert.equal(f.mutations.length,1);assert.equal(f.writer.observeNative(),'pending');assert.match(f.writer.status(),/chờ đồng bộ/);
+ await assert.rejects(f.writer.apply(f.input()),/đồng bộ/);assert.equal(f.mutations.length,1);
+ f.move(1);assert.equal(f.writer.observeNative(),'applied');assert.match(f.writer.status(),/Đã Apply/);
+ f.raw.get(1)[0].elements[0].points[0]+=.25;f.move(1);assert.equal(f.writer.observeNative(),null);
+});
+test('pending refresh uses authoritative collection to detect true correction, never a blanket exemption',async()=>{
+ const f=await setup();f.api.dispatch=async()=>{};await f.writer.apply(f.input());let event;f.writer.subscribe(e=>event=e);
+ f.raw.set(1,[]);f.a.annotations.history.undo.push(['Removed objects',1]);f.move(1);assert.equal(f.writer.observeNative(),'pending');
+ for(let i=0;i<100&&!event;i++)await new Promise(r=>setTimeout(r,1));assert.equal(event.kind,'correction');assert.equal(event.frame,1);assert.equal(f.writer.status(),'');
+});
+test('unknown readback keeps commit locked without repeated reads; late result after reset cannot invalidate a new session',async()=>{
+ const f=await setup();f.api.dispatch=async()=>{};const get=f.a.job.instance.annotations.get;f.a.job.instance.annotations.get=async(n,...args)=>{if(n===1&&f.mutations.length)throw Error('declared readback fault');return get(n,...args);};
+ assert.equal(await f.writer.apply(f.input()),'pending');const calls=f.calls.length;for(let i=0;i<10;i++)assert.equal(f.writer.observeNative(),'pending');assert.equal(f.calls.length,calls);assert.match(f.writer.reason(f.draft),/đồng bộ/);
+ let release;const events=[];f.writer.subscribe(e=>events.push(e));f.a.job.instance.annotations.get=async()=>new Promise(r=>release=r);f.a.annotations.history.undo.push(['Removed objects',1]);f.writer.observeNative();
+ f.writer.reset();release([]);await new Promise(setImmediate);assert.equal(f.writer.status(),'');assert.deepEqual(events,[]);assert.equal(f.mutations.length,1);
+});
+
+test('review evidence must survive confirmation and pre-put recheck; target is re-read after approval',async()=>{
+ for(const kind of ['missing','revoked','target','seed']){
+  const f=await setup(),input=f.input();
+  if(kind==='missing')delete input.revalidate;
+  if(kind==='revoked')input.revalidate=async()=>false;
+  if(kind==='target')input.revalidate=async()=>{f.raw.set(1,f.raw.get(0));return true;};
+  if(kind==='seed')input.revalidate=async()=>{f.raw.get(0)[0].elements[0].points[0]+=.25;return true;};
+  await assert.rejects(f.writer.apply(input));assert.equal(f.mutations.length,0,kind);
+ }
+});
+
+test('public collection history preserves Undo when refresh never published the creation to UI history',async()=>{
+ const f=await setup();let history={undo:[],redo:[]};const job=f.a.job.instance,put=job.annotations.put;
+ job.actions={get:async()=>structuredClone(history)};
+ job.annotations.put=async states=>{const ids=await put(states);history=structuredClone(f.a.annotations.history);f.a.annotations.history={undo:[],redo:[]};return ids;};
+ f.api.dispatch=async()=>{throw Error('declared refresh fault');};
+ assert.equal(await f.writer.apply(f.input()),'pending');assert.equal(f.writer.observeNative(),'pending');
+ history.redo.push(history.undo.pop());f.a.annotations.history=structuredClone(history);f.raw.set(1,[]);f.move(1);
+ assert.equal(f.writer.observeNative(),'undo');assert.equal(f.writer.reason(f.draft),null);
 });
