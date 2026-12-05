@@ -35,9 +35,9 @@ test('local/self-claimed actor and unauthorized server issue owner cannot approv
  await assert.rejects(p.review(f.frame(),f.meta(),()=>true),/tự review/);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
  f.comments[1].owner.id=3;assert.equal(await p.resolve(f.frame(),f.meta()),null);f.comments[1].owner.id=2;f.issues[0].owner.id=3;assert.equal(await p.resolve(f.frame(),f.meta()),null);
 });
-test('native/server content or saved revision changes require a new independent review',async()=>{
+test('Save on another frame preserves reviewed root; actual native change needs new review',async()=>{
  const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
- f.revision('2026-12-05T00:02:00Z');assert.equal(await p.resolve(f.frame(),f.meta()),null);await assert.rejects(p.review(f.frame(),f.meta(),()=>true),/quyền/);
+ f.revision('2026-12-05T00:02:00Z');assert(await p.resolve(f.frame(),f.meta()));await assert.rejects(p.review(f.frame(),f.meta(),()=>true),/đã review/);
  f.revision('2026-12-05T00:00:00Z');f.native.skeletons[0].elements[0].points[0]+=.25;f.adapter.update(origin,f.native);
  assert.equal(await p.resolve(f.frame(),f.meta()),null);assert.equal((await p.eligibility(f.frame(),f.meta())).canReview,false);
 });
@@ -58,7 +58,7 @@ test('observed correction invalidates consumed evidence even after Undo; a new h
  await p.review(f.frame(),f.meta(),()=>true);assert(await p.resolve(f.frame(),f.meta()));
 });
 
-for(const kind of ['grant','decision','assignment','revision','native-root'])test('pinned review proof is revalidated and never revived after '+kind+' changes',async()=>{
+for(const kind of ['grant','decision','assignment','native-root'])test('pinned review proof is revalidated and never revived after '+kind+' changes',async()=>{
  const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
  const seed=await p.resolve(f.frame(),f.meta());assert(seed);assert.equal(await p.validate(seed,f.meta()),true);
  const issues=[...f.issues];
@@ -73,4 +73,44 @@ test('unsaved target changes do not revoke an unchanged reviewed root; unsaved r
  const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
  const seed=await p.resolve(f.frame(),f.meta());f.unsaved(true);assert.equal(await p.validate(seed,f.meta()),true);
  f.native.skeletons[0].elements[0].points[0]+=.25;assert.equal(await p.validate(seed,f.meta()),false);
+});
+
+test('Save unrelated frame preserves pinned proof across browser; changing saved root never does',async()=>{
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
+ const seed=await p.resolve(f.frame(),f.meta());f.revision('2026-12-05T10:00:00Z');
+ assert.equal(await p.validate(seed,f.meta()),true);assert(await f.provider().resolve(f.frame(),f.meta()));
+ f.shapes[0].elements[0].points=[...f.shapes[0].elements[0].points];f.shapes[0].elements[0].points[0]+=.5;
+ assert.equal(await p.validate(seed,f.meta()),false);assert.equal(await f.provider().resolve(f.frame(),f.meta()),null);
+});
+
+test('durable revocation crosses providers and blocks old proof after Undo/reload',async()=>{
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
+ const q=f.provider(),seed=await p.resolve(f.frame(),f.meta()),other=await q.resolve(f.frame(),f.meta());assert(seed&&other);
+ p.invalidate(0);assert.equal(await p.validate(seed,f.meta()),false);await p.resolve(f.frame(),f.meta());
+ assert(f.comments.some(c=>JSON.parse(c.message).schema==='vf50-review-revoke-v1'));
+ assert.equal(await q.validate(other,f.meta()),false);assert.equal(await f.provider().resolve(f.frame(),f.meta()),null);
+ await p.review(f.frame(),f.meta(),()=>true);assert(await f.provider().resolve(f.frame(),f.meta()));assert.equal(await p.validate(seed,f.meta()),false);
+});
+
+test('concurrent receipts fail closed until authenticated barrier and fresh decision',async()=>{
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);
+ await Promise.allSettled([p.review(f.frame(),f.meta(),()=>true),f.provider().review(f.frame(),f.meta(),()=>true)]);
+ assert.equal(f.comments.filter(c=>JSON.parse(c.message).schema==='vf50-review-decision-v1').length,2);
+ assert.equal(await p.resolve(f.frame(),f.meta()),null);p.invalidate(0);await p.resolve(f.frame(),f.meta());
+ await p.review(f.frame(),f.meta(),()=>true);assert(await f.provider().resolve(f.frame(),f.meta()));
+});
+
+test('late invalidation from an old browser never revokes a new independent receipt',async()=>{
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
+ const q=f.provider(),old=await q.resolve(f.frame(),f.meta());assert(old);assert(await p.resolve(f.frame(),f.meta()));p.invalidate(0);assert.equal(await p.resolve(f.frame(),f.meta()),null);
+ await p.review(f.frame(),f.meta(),()=>true);const fresh=await p.resolve(f.frame(),f.meta());assert(fresh);
+ assert.equal(await q.validate(old,f.meta()),false);await q.resolve(f.frame(),f.meta());
+ assert.equal(await p.validate(fresh,f.meta()),true);assert(await f.provider().resolve(f.frame(),f.meta()));
+});
+
+test('unverified or forged revocation cannot grant permission or restore an invalidated proof',async()=>{
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);const seed=await p.resolve(f.frame(),f.meta());
+ f.pixels.readFrame=async()=>{throw Error('declared revocation pixel failure');};p.invalidate(0);
+ assert.equal(await p.validate(seed,f.meta()),false);assert.equal(await p.resolve(f.frame(),f.meta()),null);assert.equal((await p.eligibility(f.frame(),f.meta())).canReview,false);
+ assert.equal(f.comments.filter(c=>JSON.parse(c.message).schema==='vf50-review-revoke-v1').length,0);
 });

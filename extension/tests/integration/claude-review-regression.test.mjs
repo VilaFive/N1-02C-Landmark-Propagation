@@ -60,7 +60,7 @@ test('P3 forged / replayed evidence',async()=>{
 test('P6 invalidation with two receipts (two tabs)',async()=>{
  const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);
  await Promise.allSettled([p.review(f.frame(),f.meta(),()=>true),f.provider().review(f.frame(),f.meta(),()=>true)]);
- log('P6 receipts',f.comments.length-1);assert(await p.resolve(f.frame(),f.meta()));p.invalidate(0);const revived=await p.resolve(f.frame(),f.meta());log('P6 revives after one invalidate',!!revived);assert.equal(revived,null);
+ log('P6 receipts',f.comments.length-1);assert.equal(await p.resolve(f.frame(),f.meta()),null,'concurrent receipts are ambiguous');p.invalidate(0);const revived=await p.resolve(f.frame(),f.meta());log('P6 revives after one invalidate',!!revived);assert.equal(revived,null);
 });
 test('P7 imported fallback on non-fixture job works with no network; invalidation persists',async()=>{
  const f=setup();const small={...snapshot()};const permission=f.permission;const a=new CvatReadOnlyAdapter(permission);a.update(origin,small);

@@ -2,7 +2,8 @@
 export class FakeEl{
  constructor(tag,doc){this.tag=tag;this.doc=doc;this.children=[];this.attrs={};this.style={};this.listeners=new Map();this.parent=null;
   this._text="";this.hidden=false;this.disabled=false;this.className="";this.tabIndex=-1;this.type="";this.id="";this.captured=new Set();this.mutations=0;}
- set textContent(v){this._text=String(v);this.mutations++;} get textContent(){return this._text;}
+ set textContent(v){this._text=String(v);this.children=[];this.mutations++;} get textContent(){return this._text;}
+ get selectedOptions(){return this.children.filter(c=>c.tag==='option'&&c.selected);}
  append(...n){for(const c of n){c.parent=this;this.children.push(c);}} appendChild(c){this.append(c);}
  remove(){if(this.parent){this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null;}this.removed=true;}
  setAttribute(k,v){this.attrs[k]=String(v);this.mutations++;} removeAttribute(k){delete this.attrs[k];} getAttribute(k){return this.attrs[k]??null;}
