@@ -135,6 +135,63 @@ class DriftTest(unittest.TestCase):
         self.assertIn(13, {d["id"] for d in res["drift"]})
 
 
+class FalseAlarmV02Test(unittest.TestCase):
+    """Regressions for the Lead audit of v0.1 (noise, yawn, pitch, tracker states)."""
+
+    def pair(self, seed, expr=Expression(), noise=1.0, scale=130.0, yaw=0.0, pitch=0.0):
+        rng = random.Random(seed)
+        from synthetic_vf50 import random_pose
+        rp = random_pose(rng, strength=0.4)
+        rp.scale = scale
+        ref = jitter(project(template(Expression()), rp), rng, noise)
+        p = random_pose(rng, rp)
+        p.yaw_deg, p.pitch_deg = yaw, pitch
+        return ref, jitter(project(template(expr), p), rng, noise)
+
+    def test_tracker_states_are_checked(self):
+        ref, cand = self.pair(5)
+        out = [{"id": i, "x": z.real, "y": z.imag, "visibility": "unknown", "state": "proposed"}
+               for i, z in cand.items()]
+        rep = validate(to_landmarks(ref), out)
+        self.assertEqual(rep.not_checked, [])
+        self.assertEqual(rep.status, "ok")
+
+    def test_lost_track_state_is_not_checked(self):
+        ref, cand = self.pair(6)
+        out = [{"id": i, "x": z.real, "y": z.imag, "visibility": "unknown",
+                "state": "lost" if i == 33 else "proposed"} for i, z in cand.items()]
+        self.assertIn(33, validate(to_landmarks(ref), out).not_checked)
+
+    def test_noisy_small_face_rarely_warns(self):
+        warned = sum(validate(*map(to_landmarks, self.pair(500 + k, noise=2.0, scale=100.0))).status == "warning"
+                     for k in range(60))
+        self.assertLessEqual(warned, 6)                 # v0.1: ~98% of such frames warned
+
+    def test_yawn_is_valid(self):
+        for k in range(10):
+            rep = validate(*map(to_landmarks, self.pair(600 + k, Expression(mouth_open=2.0))))
+            self.assertEqual(rep.status, "ok", rep.as_dict()["findings"])
+
+    def test_pitch_25_is_explained_by_the_nose(self):
+        rep = validate(*map(to_landmarks, self.pair(700, pitch=25)))
+        self.assertEqual(rep.status, "ok", rep.as_dict()["findings"])
+        self.assertTrue(rep.fit["pose"]["explained"])
+
+    def test_displaced_eye_is_attributed_to_that_eye(self):
+        ref, cand = self.pair(800)
+        for i in GROUPS["mattrai"]:
+            cand[i] += 25
+        fl = validate(to_landmarks(ref), to_landmarks(cand)).flagged_ids
+        self.assertTrue(set(GROUPS["mattrai"]) <= fl)
+        self.assertLessEqual(len(fl - set(GROUPS["mattrai"])), 1)
+
+    def test_upper_lower_points_are_not_order_tested(self):
+        ref, cand = self.pair(900)
+        cand[17] += 4 * cmath.exp(1j * 0.0)              # small move towards u of 19: not an inversion
+        codes = {f.code for f in validate(to_landmarks(ref), to_landmarks(cand)).findings}
+        self.assertNotIn("order_inversion", codes)
+
+
 class StructuralTest(unittest.TestCase):
     def test_bp1_outer_lip_rule(self):
         lms = to_landmarks(face(), {33: "occluded"})
