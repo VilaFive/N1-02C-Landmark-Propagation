@@ -8,7 +8,7 @@ export type Point = Readonly<{x: number; y: number}>;
 
 export type FlowResult =
   | Readonly<{ok: true; position: Point; levelsUsed: number; iterations: number; iterationsByLevel: readonly number[];
-      minEigenvalue?: number | null; convergenceResidual?: number | null}>
+      minEigenvalue?: number | null; updateStepMagnitude?: number | null}>
   | Readonly<{
       ok: false;
       reason: string;
@@ -17,7 +17,7 @@ export type FlowResult =
       failedLevel: number | null;
       iterationsByLevel: readonly number[];
       minEigenvalue?: number | null;
-      convergenceResidual?: number | null;
+      updateStepMagnitude?: number | null;
     }>;
 
 export type Gradient = Readonly<{x: number; y: number}>;
@@ -376,7 +376,7 @@ export async function trackPointLK(
   }
   let iterations = 0;
   let lastMinEigenvalue: number | null = null;
-  let lastResidual: number | null = null;
+  let lastUpdateStepMagnitude: number | null = null;
   const levelsUsed = startLevel + 1;
   const iterationsByLevel = Array<number>(levels).fill(0);
   const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
@@ -473,7 +473,7 @@ export async function trackPointLK(
       }
       dx += stepX;
       dy += stepY;
-      lastResidual = Math.hypot(stepX, stepY);
+      lastUpdateStepMagnitude = Math.hypot(stepX, stepY);
       iterations++;
       iterationsByLevel[level]++;
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
@@ -489,7 +489,7 @@ export async function trackPointLK(
     }
     if (!converged) {
       return {ok: false, reason: "not-converged", levelsUsed, iterations, failedLevel: level,
-        iterationsByLevel, minEigenvalue: lastMinEigenvalue, convergenceResidual: lastResidual};
+        iterationsByLevel, minEigenvalue: lastMinEigenvalue, updateStepMagnitude: lastUpdateStepMagnitude};
     }
   }
 
@@ -501,5 +501,5 @@ export async function trackPointLK(
     return {ok: false, reason: "tracked-point-out-of-bounds", levelsUsed, iterations, failedLevel: 0, iterationsByLevel};
   }
   return {ok: true, position, levelsUsed, iterations, iterationsByLevel,
-    minEigenvalue: lastMinEigenvalue, convergenceResidual: lastResidual};
+    minEigenvalue: lastMinEigenvalue, updateStepMagnitude: lastUpdateStepMagnitude};
 }

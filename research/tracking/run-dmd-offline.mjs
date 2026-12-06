@@ -625,28 +625,50 @@ async function main() {
       if (args.diagnostics) {
         const detailName = `diagnostics_${batch.sequence}_${method}.json`;
         const stageName = `stages_${batch.sequence}_${method}.json`;
-        const detail = diagnosticsByMethod.get(method).flatMap((frameTraces, frameIndex) => frameTraces.map(trace => {
+        const diagnosticsApplicable = method !== "M0";
+        const detail = diagnosticsApplicable ? diagnosticsByMethod.get(method).flatMap((frameTraces, frameIndex) => frameTraces.map(trace => {
           const finalPoint = run.predictions[frameIndex].frame.faces
             .find(face => face.faceId === trace.faceId)?.points
             .find(point => point.semanticId === trace.semanticId);
           if (!finalPoint) throw new Error(`${method}: diagnostic point missing from normalized frame`);
           const currentState = finalPoint.state;
+          const lineageReason = run.predictions[frameIndex].diagnostics
+            .find(item => item.faceId === trace.faceId && item.semanticId === trace.semanticId)?.reason ?? null;
+          const carriedLoss = trace.previousState === "lost" && currentState === "lost";
+          if (!carriedLoss && trace.sharedReason !== lineageReason) {
+            throw new Error(`${method}: shared diagnostic reason disagrees with lineage for ${trace.faceId}:${trace.semanticId}`);
+          }
+          if (carriedLoss && (!lineageReason || trace.rawReason !== "source-point-lost" || trace.sharedReason !== "tracker-lost")) {
+            throw new Error(`${method}: carried-loss raw/shared/lineage reasons disagree for ${trace.faceId}:${trace.semanticId}`);
+          }
+          const newlyLost = trace.previousState !== "lost" && currentState === "lost" &&
+            trace.failureStage !== "seed-outside" && trace.failureStage !== "existing-lost";
           return {
             ...trace,
             rawCurrentState: trace.currentState,
             currentState,
+            lineageReason,
             sequenceId: batch.sequence,
             method,
             sourceOriginalFrame: Number(batch.sequenceRows[frameIndex].original_frame),
             targetOriginalFrame: Number(batch.sequenceRows[frameIndex + 1].original_frame),
-            firstLossOriginalFrame: trace.previousState === "lost" || currentState !== "lost"
-              ? null : Number(batch.sequenceRows[frameIndex + 1].original_frame),
-            carriedLoss: trace.previousState === "lost",
+            firstLossOriginalFrame: newlyLost ? Number(batch.sequenceRows[frameIndex + 1].original_frame) : null,
+            carriedLoss,
           };
-        }));
-        await writeArtifact(detailName, `${JSON.stringify({schema: "vf046-point-diagnostics-v1", rows: detail})}\n`);
-        await writeArtifact(stageName, `${JSON.stringify({schema: "vf046-stage-profile-v1", rows: stagesByMethod.get(method),
-          cache: cacheStatsByMethod.get(method)})}\n`);
+        })) : [];
+        await writeArtifact(detailName, `${JSON.stringify({schema: "vf046-point-diagnostics-v1",
+          status: diagnosticsApplicable ? "complete" : "not_applicable",
+          reason: diagnosticsApplicable ? null : "M0 copy baseline does not run LK diagnostics",
+          rows: detail})}\n`);
+        const stageRows = diagnosticsApplicable ? stagesByMethod.get(method).map(row => {
+          const attributedStageMs = Object.values(row.stagesMs).reduce((sum, value) => sum + value, 0);
+          return {...row, attributedStageMs, unattributedMs: row.trackerMs - attributedStageMs};
+        }) : [];
+        await writeArtifact(stageName, `${JSON.stringify({schema: "vf046-stage-profile-v1",
+          status: diagnosticsApplicable ? "complete" : "not_applicable",
+          reason: diagnosticsApplicable ? null : "M0 copy baseline has no LK stages to profile",
+          timingSemantics: "trackerMs is wall time; stage values are components; schedulerWaitMs is included in wall/stage time and must not be added again; unattributedMs = trackerMs - sum(stagesMs)",
+          rows: stageRows, cache: cacheStatsByMethod.get(method)})}\n`);
       }
       summary.algorithms[method] = {
         algorithm_version: run.algorithmVersion,

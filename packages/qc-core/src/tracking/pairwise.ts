@@ -33,7 +33,7 @@ export type PointTrackingDiagnostic = Readonly<{
   initialDisplacement?: Readonly<{x: number; y: number}> | null;
   finalDisplacement?: Readonly<{x: number; y: number}> | null;
   failureMinEigenvalue?: number | null;
-  failureConvergenceResidual?: number | null;
+  failureUpdateStepMagnitude?: number | null;
 }>;
 
 export type StepPointTrace = Readonly<{
@@ -59,7 +59,7 @@ export type StepPointTrace = Readonly<{
   initialDisplacement: Readonly<{x: number; y: number}> | null;
   finalDisplacement: Readonly<{x: number; y: number}> | null;
   failureMinEigenvalue: number | null;
-  failureConvergenceResidual: number | null;
+  failureUpdateStepMagnitude: number | null;
   fbError: number | null;
   fbThreshold: number | null;
   rawReason: string | null;
@@ -401,7 +401,7 @@ async function runLK(
           failedLevel: forward.failedLevel, coarseMatchMargin,
           coarseLevel, initialDisplacement, finalDisplacement: null,
           failureMinEigenvalue: forward.minEigenvalue ?? null,
-          failureConvergenceResidual: forward.convergenceResidual ?? null,
+          failureUpdateStepMagnitude: forward.updateStepMagnitude ?? null,
           forwardIterationsByLevel: forward.iterationsByLevel, backwardIterationsByLevel: [],
         });
         continue;
@@ -463,7 +463,7 @@ async function runLK(
           coarseLevel, initialDisplacement,
           finalDisplacement: {x: forward.position.x - point.position.x, y: forward.position.y - point.position.y},
           failureMinEigenvalue: backward.minEigenvalue ?? null,
-          failureConvergenceResidual: backward.convergenceResidual ?? null,
+          failureUpdateStepMagnitude: backward.updateStepMagnitude ?? null,
           forwardIterationsByLevel: forward.iterationsByLevel,
           backwardIterationsByLevel: backward.iterationsByLevel,
         });
@@ -608,7 +608,7 @@ function pointTraces(
       initialDisplacement: item.initialDisplacement ? {...item.initialDisplacement} : null,
       finalDisplacement: item.finalDisplacement ? {...item.finalDisplacement} : null,
       failureMinEigenvalue: item.failureMinEigenvalue ?? null,
-      failureConvergenceResidual: item.failureConvergenceResidual ?? null,
+      failureUpdateStepMagnitude: item.failureUpdateStepMagnitude ?? null,
       fbError: item.fbError,
       fbThreshold: item.backwardStatus === true ? config.fbThreshold : null,
       rawReason,

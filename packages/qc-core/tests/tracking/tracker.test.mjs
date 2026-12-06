@@ -1063,6 +1063,8 @@ test("opt-in step diagnostics classify stages and preserve exact output", async 
   assert.equal(stages.length, 1);
   assert.ok(stages[0].trackerMs > 0);
   for (const duration of Object.values(stages[0].stagesMs)) assert.ok(Number.isFinite(duration) && duration >= 0);
+  assert.ok(traces.flat().every(trace => "failureUpdateStepMagnitude" in trace));
+  assert.ok(traces.flat().every(trace => !("failureConvergenceResidual" in trace)));
   const throwing = await createStepTracker("m2", {...config, diagnosticSink: () => {throw Error("observer");}});
   assert.deepEqual(await throwing.track(input, signal()), expected);
 });

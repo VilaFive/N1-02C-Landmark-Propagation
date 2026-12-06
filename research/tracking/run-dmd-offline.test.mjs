@@ -111,9 +111,56 @@ test("opt-in diagnostics and pyramid reuse freeze complete synthetic traces", {t
   assert.equal(freeze.experiment_options.pyramid_reuse, true);
   assert.equal(freeze.experiment_options.diagnostics, true);
   assert.ok(detail.rows.every(row => row.targetOriginalFrame === row.sourceOriginalFrame + 1));
+  assert.equal(detail.status, "complete");
+  assert.equal(stages.status, "complete");
+  assert.match(stages.timingSemantics, /schedulerWaitMs is included/);
+  assert.ok(stages.rows.every(row => Number.isFinite(row.unattributedMs)));
+  assert.ok(detail.rows.every(row => !("failureConvergenceResidual" in row)));
   const baselinePrediction = JSON.parse(await readFile(join(baseline, "pred_S01_M1.json"), "utf8"));
   const observedPrediction = JSON.parse(await readFile(join(output, "pred_S01_M1.json"), "utf8"));
   assert.deepEqual(observedPrediction, baselinePrediction);
+});
+
+test("seed-outside is not reported as a new tracker loss and M0 profiling is not applicable", {timeout: 180_000}, async () => {
+  const restore = await editSeed(seed => ({...seed, points: seed.points.map((point, index) => index === 0
+    ? {...point, visibility: "outside", x: null, y: null}
+    : point)}));
+  try {
+    const m1Output = join(tempRoot, "seed-outside-diagnostics");
+    const m1 = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", m1Output,
+      "--methods", "M1", "--diagnostics"]);
+    assert.equal(m1.status, 0, m1.stderr);
+    const detail = JSON.parse(await readFile(join(m1Output, "diagnostics_S01_M1.json"), "utf8"));
+    const first = detail.rows.find(row => row.semanticId === 0 && row.targetOriginalFrame === 3901);
+    const carried = detail.rows.find(row => row.semanticId === 0 && row.targetOriginalFrame === 3902);
+    assert.equal(first.failureStage, "seed-outside");
+    assert.equal(first.rawReason, "seed-outside");
+    assert.equal(first.sharedReason, "seed-outside");
+    assert.equal(first.currentState, "lost");
+    assert.equal(first.firstLossOriginalFrame, null);
+    assert.equal(first.carriedLoss, false);
+    assert.equal(carried.failureStage, "existing-lost");
+    assert.equal(carried.rawReason, "source-point-lost");
+    assert.equal(carried.sharedReason, "tracker-lost");
+    assert.equal(carried.lineageReason, "seed-outside");
+    assert.equal(carried.firstLossOriginalFrame, null);
+    assert.equal(carried.carriedLoss, true);
+
+    const m0Output = join(tempRoot, "m0-not-applicable-diagnostics");
+    const m0 = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", m0Output,
+      "--methods", "M0", "--diagnostics"]);
+    assert.equal(m0.status, 0, m0.stderr);
+    const m0Detail = JSON.parse(await readFile(join(m0Output, "diagnostics_S01_M0.json"), "utf8"));
+    const m0Stages = JSON.parse(await readFile(join(m0Output, "stages_S01_M0.json"), "utf8"));
+    assert.equal(m0Detail.status, "not_applicable");
+    assert.equal(m0Stages.status, "not_applicable");
+    assert.match(m0Detail.reason, /M0 copy baseline/);
+    assert.match(m0Stages.reason, /no LK stages/);
+    assert.deepEqual(m0Detail.rows, []);
+    assert.deepEqual(m0Stages.rows, []);
+  } finally {
+    await restore();
+  }
 });
 
 test("positive synthetic S01/S02 end-to-end run freezes 119 x 50 points for M0/M1/M2", {timeout: 240_000}, async () => {
