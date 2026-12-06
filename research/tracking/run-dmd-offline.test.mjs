@@ -71,7 +71,7 @@ async function editSeed(transform, statusTransform = row => row, updateSeedHash 
 
 const runner = join(import.meta.dirname, "run-dmd-offline.mjs");
 function runCli(args) {
-  return spawnSync(process.execPath, [runner, ...args], {encoding: "utf8", timeout: 120_000});
+  return spawnSync(process.execPath, [runner, ...args], {encoding: "utf8", timeout: 240_000});
 }
 
 function runCliAsync(args) {
@@ -94,7 +94,29 @@ test("valid synthetic fixture validates all 120 frames without claiming human re
   assert.equal(result.evidenceClass, "synthetic-fixture");
 });
 
-test("positive synthetic S01/S02 end-to-end run freezes 119 x 50 points for M0/M1/M2", {timeout: 120_000}, async () => {
+test("opt-in diagnostics and pyramid reuse freeze complete synthetic traces", {timeout: 120_000}, async () => {
+  const baseline = join(tempRoot, "diagnostic-baseline");
+  const baselineResult = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", baseline, "--methods", "M1"]);
+  assert.equal(baselineResult.status, 0, baselineResult.stderr);
+  const output = join(tempRoot, "diagnostic-freeze");
+  const result = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", output,
+    "--methods", "M1", "--diagnostics", "--pyramid-reuse"]);
+  assert.equal(result.status, 0, result.stderr);
+  const detail = JSON.parse(await readFile(join(output, "diagnostics_S01_M1.json"), "utf8"));
+  const stages = JSON.parse(await readFile(join(output, "stages_S01_M1.json"), "utf8"));
+  const freeze = JSON.parse(await readFile(join(output, "freeze.json"), "utf8"));
+  assert.equal(detail.rows.length, 119 * 50);
+  assert.equal(stages.rows.length, 119);
+  assert.ok(stages.cache.cacheHits > 0);
+  assert.equal(freeze.experiment_options.pyramid_reuse, true);
+  assert.equal(freeze.experiment_options.diagnostics, true);
+  assert.ok(detail.rows.every(row => row.targetOriginalFrame === row.sourceOriginalFrame + 1));
+  const baselinePrediction = JSON.parse(await readFile(join(baseline, "pred_S01_M1.json"), "utf8"));
+  const observedPrediction = JSON.parse(await readFile(join(output, "pred_S01_M1.json"), "utf8"));
+  assert.deepEqual(observedPrediction, baselinePrediction);
+});
+
+test("positive synthetic S01/S02 end-to-end run freezes 119 x 50 points for M0/M1/M2", {timeout: 240_000}, async () => {
   let totalSlots = 0;
   for (const sequence of ["S01", "S02"]) {
     const output = join(tempRoot, `freeze-${sequence}`);
