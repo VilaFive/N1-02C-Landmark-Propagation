@@ -317,7 +317,11 @@ Paired high-resolution profile dùng cùng máy/build và fixture 1280×720, ba 
 | M1 | 893,93 / 941,30 → 743,10 / 758,66 | 445,16 / 469,99 → 360,95 / 483,80 | 11,33 ms | 1 / 3 |
 | M2 | 975,47 / 1.021,87 → 856,62 / 963,45 | 482,70 / 542,98 → 427,17 / 641,25 | 11,36 ms | 1 / 3 |
 
-Median sequence giảm trong lần paired này, nhưng p95 của một bước tăng (đặc biệt M2); 120-frame M1 và ArrayBuffers cũng biến động. Vì vậy reuse chỉ là opt-in của `StepTracker`, mặc định tắt và không áp dụng cho `PairwiseTracker`. Cache thuộc một tracker/config bất biến; hit yêu cầu khớp sequence/frame/revision/kích thước và SHA-256 nội dung RGBA. Config hash phân biệt bật/tắt reuse. Test bao phủ thay sequence/revision, sửa bytes trên cùng buffer, hủy trước/trong lúc hash và equality đầu ra.
+#### Paired cache profile revision 2026-12-06
+
+Fresh synthetic-only rerun at source `2810976`, fixture 1280×720, three frames/two tracking steps, seed `73149`, two warm-ups and six measured sequences per cache mode, alternating mode order. Output parity was exact for landmark position/state/visibility. Sequence wall median (off → on) was M1 `1485,63 → 1087,80 ms` and M2 `1442,74 → 1186,58 ms`; sequence p95 was M1 `1788,22 → 1191,90 ms` and M2 `1883,78 → 1282,37 ms`. Each cache-on sequence had median 1 hit/3 misses and SHA-256 content-hash cost of `12,63 ms` (M1) / `13,35 ms` (M2). This is one synthetic run on one machine with six measured sequences; it does not establish DMD performance or reliable memory savings, so pyramid reuse remains opt-in. Full report: [node-profile-cache-p1-final-2026-12-06.json](./node-profile-cache-p1-final-2026-12-06.json), SHA-256 `28612b4cb6e52789b7500d253181efd063b54cdebfe359802f010849682ad4eb`; source implementation SHA-256 `414ac43a2f23d589a6ad80fe36bf01be79f0e6b6e3e5876121914f4e8aafb60f`.
+
+Ở profile 2026-12-03, median sequence giảm nhưng p95 của một bước tăng (đặc biệt M2); 120-frame M1 và ArrayBuffers cũng biến động. Vì vậy reuse chỉ là opt-in của `StepTracker`, mặc định tắt và không áp dụng cho `PairwiseTracker`. Cache thuộc một tracker/config bất biến; hit yêu cầu khớp sequence/frame/revision/kích thước và SHA-256 nội dung RGBA. Config hash phân biệt bật/tắt reuse. Test bao phủ thay sequence/revision, sửa bytes trên cùng buffer, hủy trước/trong lúc hash và equality đầu ra.
 
 Đo thành phần Node riêng cho PairwiseTracker 1280×720 (hai ảnh input, sáu lượt, median/p95):
 

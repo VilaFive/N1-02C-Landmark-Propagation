@@ -1,0 +1,554 @@
+{
+  "evidence": "synthetic-only; Node component and end-to-end timing on one build; not browser, CVAT or DMD",
+  "protocol": {
+    "fixture_version": "vf50-bp1-synthetic-v2",
+    "config_sha256": "19948738dbf6cc181ee41a469e063601f0459c1d1186d1a9bb53bff6fc190184",
+    "implementation_sha256": "414ac43a2f23d589a6ad80fe36bf01be79f0e6b6e3e5876121914f4e8aafb60f",
+    "source_head": "2810976eb9d1d937c994298730a31835fa205c97",
+    "seed": 73149,
+    "lk_config": {
+      "windowSize": 21,
+      "maxLevel": 3,
+      "maxIterations": 30,
+      "epsilon": 0.01,
+      "minEigenvalue": 0.00001,
+      "fbThreshold": 2,
+      "coarseSearchRadius": 4,
+      "coarseSearchMinMargin": 0.00001
+    }
+  },
+  "environment": {
+    "node": "v22.17.1",
+    "platform": "win32",
+    "arch": "x64",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12500H",
+    "array_buffers_gc_available": false
+  },
+  "cases": [
+    {
+      "scenario": "motion-translation-diagonal",
+      "image_size": [
+        512,
+        384
+      ],
+      "seed": 73149,
+      "warmups": 2,
+      "measured_runs": 6,
+      "results": [
+        {
+          "method": "M1",
+          "actual_step_ms": {
+            "count": 6,
+            "median_ms": 158.47005000000058,
+            "p95_ms": 187.22029999999995,
+            "max_ms": 187.22029999999995
+          },
+          "stage_wall_ms": {
+            "rgba_to_gray": {
+              "count": 6,
+              "median_ms": 35.33829999999989,
+              "p95_ms": 54.04700000000048,
+              "max_ms": 54.04700000000048
+            },
+            "pyramid": {
+              "count": 6,
+              "median_ms": 32.61805000000004,
+              "p95_ms": 38.304299999999785,
+              "max_ms": 38.304299999999785
+            },
+            "coarse_search": {
+              "count": 6,
+              "median_ms": 29.13325000000009,
+              "p95_ms": 29.674199999999928,
+              "max_ms": 29.674199999999928
+            },
+            "lk_forward": {
+              "count": 6,
+              "median_ms": 25.96765000000005,
+              "p95_ms": 26.74279999999999,
+              "max_ms": 26.74279999999999
+            }
+          },
+          "scheduler": {
+            "rgba_to_gray": {
+              "yields_total": 12,
+              "wait_ms_total": 84.53209999999899
+            },
+            "pyramid": {
+              "yields_total": 12,
+              "wait_ms_total": 44.15299999999979
+            }
+          },
+          "memory": {
+            "rgba_input_bytes": 1572864,
+            "pyramid_bytes": {
+              "count": 6,
+              "median_bytes": 2088960,
+              "p95_bytes": 2088960,
+              "max_bytes": 2088960
+            },
+            "node_array_buffers_peak_sampled": 57725607
+          }
+        },
+        {
+          "method": "M2",
+          "actual_step_ms": {
+            "count": 6,
+            "median_ms": 185.65255000000013,
+            "p95_ms": 205.90509999999995,
+            "max_ms": 205.90509999999995
+          },
+          "stage_wall_ms": {
+            "rgba_to_gray": {
+              "count": 6,
+              "median_ms": 29.92190000000005,
+              "p95_ms": 34.910699999999906,
+              "max_ms": 34.910699999999906
+            },
+            "pyramid": {
+              "count": 6,
+              "median_ms": 36.00315000000023,
+              "p95_ms": 38.87609999999995,
+              "max_ms": 38.87609999999995
+            },
+            "coarse_search": {
+              "count": 6,
+              "median_ms": 28.667850000000044,
+              "p95_ms": 30.445500000000266,
+              "max_ms": 30.445500000000266
+            },
+            "lk_forward": {
+              "count": 6,
+              "median_ms": 25.463650000000143,
+              "p95_ms": 27.059099999999944,
+              "max_ms": 27.059099999999944
+            },
+            "lk_backward": {
+              "count": 6,
+              "median_ms": 22.485099999999875,
+              "p95_ms": 23.91670000000022,
+              "max_ms": 23.91670000000022
+            },
+            "fb_compare": {
+              "count": 6,
+              "median_ms": 0.01729999999975007,
+              "p95_ms": 0.022199999999429565,
+              "max_ms": 0.022199999999429565
+            }
+          },
+          "scheduler": {
+            "rgba_to_gray": {
+              "yields_total": 12,
+              "wait_ms_total": 49.89319999999975
+            },
+            "pyramid": {
+              "yields_total": 12,
+              "wait_ms_total": 57.54089999999883
+            }
+          },
+          "memory": {
+            "rgba_input_bytes": 1572864,
+            "pyramid_bytes": {
+              "count": 6,
+              "median_bytes": 2088960,
+              "p95_bytes": 2088960,
+              "max_bytes": 2088960
+            },
+            "node_array_buffers_peak_sampled": 66081447
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "geometry-1280x720",
+      "image_size": [
+        1280,
+        720
+      ],
+      "seed": 73149,
+      "warmups": 2,
+      "measured_runs": 6,
+      "results": [
+        {
+          "method": "M1",
+          "actual_step_ms": {
+            "count": 6,
+            "median_ms": 682.98315,
+            "p95_ms": 958.2998000000007,
+            "max_ms": 958.2998000000007
+          },
+          "stage_wall_ms": {
+            "rgba_to_gray": {
+              "count": 6,
+              "median_ms": 260.9691999999977,
+              "p95_ms": 360.8838999999989,
+              "max_ms": 360.8838999999989
+            },
+            "pyramid": {
+              "count": 6,
+              "median_ms": 293.9621500000021,
+              "p95_ms": 392.1957000000002,
+              "max_ms": 392.1957000000002
+            },
+            "coarse_search": {
+              "count": 6,
+              "median_ms": 33.052199999999175,
+              "p95_ms": 37.72230000000127,
+              "max_ms": 37.72230000000127
+            },
+            "lk_forward": {
+              "count": 6,
+              "median_ms": 42.94024999999965,
+              "p95_ms": 60.40869999999995,
+              "max_ms": 60.40869999999995
+            }
+          },
+          "scheduler": {
+            "rgba_to_gray": {
+              "yields_total": 107,
+              "wait_ms_total": 756.34709999999
+            },
+            "pyramid": {
+              "yields_total": 121,
+              "wait_ms_total": 731.2162000000026
+            }
+          },
+          "memory": {
+            "rgba_input_bytes": 7372800,
+            "pyramid_bytes": {
+              "count": 6,
+              "median_bytes": 9792000,
+              "p95_bytes": 9792000,
+              "max_bytes": 9792000
+            },
+            "node_array_buffers_peak_sampled": 85610219
+          }
+        },
+        {
+          "method": "M2",
+          "actual_step_ms": {
+            "count": 6,
+            "median_ms": 778.7133000000013,
+            "p95_ms": 978.9049999999988,
+            "max_ms": 978.9049999999988
+          },
+          "stage_wall_ms": {
+            "rgba_to_gray": {
+              "count": 6,
+              "median_ms": 295.03389999999945,
+              "p95_ms": 372.71500000000015,
+              "max_ms": 372.71500000000015
+            },
+            "pyramid": {
+              "count": 6,
+              "median_ms": 331.4551499999998,
+              "p95_ms": 477.1190999999999,
+              "max_ms": 477.1190999999999
+            },
+            "coarse_search": {
+              "count": 6,
+              "median_ms": 33.54449999999906,
+              "p95_ms": 37.56999999999971,
+              "max_ms": 37.56999999999971
+            },
+            "lk_forward": {
+              "count": 6,
+              "median_ms": 39.64944999999989,
+              "p95_ms": 61.17619999999988,
+              "max_ms": 61.17619999999988
+            },
+            "lk_backward": {
+              "count": 6,
+              "median_ms": 33.23570000000109,
+              "p95_ms": 48.42859999999928,
+              "max_ms": 48.42859999999928
+            },
+            "fb_compare": {
+              "count": 6,
+              "median_ms": 0.02930000000014843,
+              "p95_ms": 0.051199999999880674,
+              "max_ms": 0.051199999999880674
+            }
+          },
+          "scheduler": {
+            "rgba_to_gray": {
+              "yields_total": 111,
+              "wait_ms_total": 836.9238000000187
+            },
+            "pyramid": {
+              "yields_total": 127,
+              "wait_ms_total": 890.074799999984
+            }
+          },
+          "memory": {
+            "rgba_input_bytes": 7372800,
+            "pyramid_bytes": {
+              "count": 6,
+              "median_bytes": 9792000,
+              "p95_bytes": 9792000,
+              "max_bytes": 9792000
+            },
+            "node_array_buffers_peak_sampled": 80599019
+          }
+        }
+      ]
+    }
+  ],
+  "steptracker_pyramid_reuse": {
+    "sequence_id": "synthetic-pyramid-reuse-1280",
+    "source_frame_start": 3900,
+    "frame_count": 3,
+    "tracked_steps_per_run": 2,
+    "image_size": [
+      1280,
+      720
+    ],
+    "seed": 73149,
+    "warmups": 2,
+    "measured_runs": 6,
+    "options": {
+      "windowSize": 21,
+      "maxLevel": 3,
+      "maxIterations": 30,
+      "epsilon": 0.01,
+      "minEigenvalue": 0.00001,
+      "fbThreshold": 2,
+      "coarseSearchRadius": 4,
+      "coarseSearchMinMargin": 0.00001
+    },
+    "result_parity": "exact landmark position/state/visibility equality between cache-off and cache-on",
+    "profiles": [
+      {
+        "method": "M1",
+        "pyramid_reuse_enabled": false,
+        "measured_step_ms": {
+          "count": 12,
+          "median_ms": 719.9669499999982,
+          "p95_ms": 892.8001000000004,
+          "max_ms": 892.8001000000004
+        },
+        "sequence_wall_ms": {
+          "count": 6,
+          "median_ms": 1485.6326499999996,
+          "p95_ms": 1788.2195999999967,
+          "max_ms": 1788.2195999999967
+        },
+        "content_hash_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 0,
+          "p95_ms": 0,
+          "max_ms": 0
+        },
+        "cache_hits_per_sequence": {
+          "count": 6,
+          "median_ms": 0,
+          "p95_ms": 0,
+          "max_ms": 0
+        },
+        "cache_misses_per_sequence": {
+          "count": 6,
+          "median_ms": 0,
+          "p95_ms": 0,
+          "max_ms": 0
+        },
+        "scheduler_yields_per_sequence": {
+          "count": 6,
+          "median_ms": 90.5,
+          "p95_ms": 126,
+          "max_ms": 126
+        },
+        "scheduler_wait_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 659.0226000000184,
+          "p95_ms": 705.8268999999345,
+          "max_ms": 705.8268999999345
+        },
+        "node_array_buffers_peak_sampled": {
+          "count": 6,
+          "median_bytes": 87745555.5,
+          "p95_bytes": 92646743,
+          "max_bytes": 92646743
+        }
+      },
+      {
+        "method": "M1",
+        "pyramid_reuse_enabled": true,
+        "measured_step_ms": {
+          "count": 12,
+          "median_ms": 536.8287999999993,
+          "p95_ms": 738.5634999999966,
+          "max_ms": 738.5634999999966
+        },
+        "sequence_wall_ms": {
+          "count": 6,
+          "median_ms": 1087.8017,
+          "p95_ms": 1191.8992999999973,
+          "max_ms": 1191.8992999999973
+        },
+        "content_hash_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 12.630400000001828,
+          "p95_ms": 13.324600000007194,
+          "max_ms": 13.324600000007194
+        },
+        "cache_hits_per_sequence": {
+          "count": 6,
+          "median_ms": 1,
+          "p95_ms": 1,
+          "max_ms": 1
+        },
+        "cache_misses_per_sequence": {
+          "count": 6,
+          "median_ms": 3,
+          "p95_ms": 3,
+          "max_ms": 3
+        },
+        "scheduler_yields_per_sequence": {
+          "count": 6,
+          "median_ms": 67,
+          "p95_ms": 77,
+          "max_ms": 77
+        },
+        "scheduler_wait_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 468.7857999999942,
+          "p95_ms": 488.4202999999834,
+          "max_ms": 488.4202999999834
+        },
+        "node_array_buffers_peak_sampled": {
+          "count": 6,
+          "median_bytes": 83674535,
+          "p95_bytes": 93109955,
+          "max_bytes": 93109955
+        }
+      },
+      {
+        "method": "M2",
+        "pyramid_reuse_enabled": false,
+        "measured_step_ms": {
+          "count": 12,
+          "median_ms": 711.0443000000014,
+          "p95_ms": 966.3938999999955,
+          "max_ms": 966.3938999999955
+        },
+        "sequence_wall_ms": {
+          "count": 6,
+          "median_ms": 1442.737199999996,
+          "p95_ms": 1883.775099999999,
+          "max_ms": 1883.775099999999
+        },
+        "content_hash_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 0,
+          "p95_ms": 0,
+          "max_ms": 0
+        },
+        "cache_hits_per_sequence": {
+          "count": 6,
+          "median_ms": 0,
+          "p95_ms": 0,
+          "max_ms": 0
+        },
+        "cache_misses_per_sequence": {
+          "count": 6,
+          "median_ms": 0,
+          "p95_ms": 0,
+          "max_ms": 0
+        },
+        "scheduler_yields_per_sequence": {
+          "count": 6,
+          "median_ms": 88,
+          "p95_ms": 125,
+          "max_ms": 125
+        },
+        "scheduler_wait_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 630.41859999999,
+          "p95_ms": 777.6301999999487,
+          "max_ms": 777.6301999999487
+        },
+        "node_array_buffers_peak_sampled": {
+          "count": 6,
+          "median_bytes": 85025471,
+          "p95_bytes": 96325583,
+          "max_bytes": 96325583
+        }
+      },
+      {
+        "method": "M2",
+        "pyramid_reuse_enabled": true,
+        "measured_step_ms": {
+          "count": 12,
+          "median_ms": 528.5626499999998,
+          "p95_ms": 749.363400000002,
+          "max_ms": 749.363400000002
+        },
+        "sequence_wall_ms": {
+          "count": 6,
+          "median_ms": 1186.5829000000012,
+          "p95_ms": 1282.3705999999947,
+          "max_ms": 1282.3705999999947
+        },
+        "content_hash_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 13.350600000005215,
+          "p95_ms": 16.190800000003946,
+          "max_ms": 16.190800000003946
+        },
+        "cache_hits_per_sequence": {
+          "count": 6,
+          "median_ms": 1,
+          "p95_ms": 1,
+          "max_ms": 1
+        },
+        "cache_misses_per_sequence": {
+          "count": 6,
+          "median_ms": 3,
+          "p95_ms": 3,
+          "max_ms": 3
+        },
+        "scheduler_yields_per_sequence": {
+          "count": 6,
+          "median_ms": 70.5,
+          "p95_ms": 76,
+          "max_ms": 76
+        },
+        "scheduler_wait_ms_per_sequence": {
+          "count": 6,
+          "median_ms": 486.1850999999915,
+          "p95_ms": 554.3482000000513,
+          "max_ms": 554.3482000000513
+        },
+        "node_array_buffers_peak_sampled": {
+          "count": 6,
+          "median_bytes": 60439577,
+          "p95_bytes": 96328205,
+          "max_bytes": 96328205
+        }
+      }
+    ],
+    "cancellation": {
+      "method": "M2",
+      "pyramid_reuse_enabled": true,
+      "samples": 5,
+      "abort_to_unavailable_ms": {
+        "count": 5,
+        "median_ms": 0.9211000000068452,
+        "p95_ms": 1.373200000001816,
+        "max_ms": 1.373200000001816
+      }
+    }
+  },
+  "cancellation": {
+    "case": "geometry-1280x720",
+    "method": "M2",
+    "samples": 5,
+    "latency_ms": {
+      "count": 5,
+      "median_ms": 3.5852999999915482,
+      "p95_ms": 14.638099999996484,
+      "max_ms": 14.638099999996484
+    },
+    "abort_timing": "AbortSignal is set on the first timer turn after track begins; latency is abort-to-unavailable result."
+  }
+}
