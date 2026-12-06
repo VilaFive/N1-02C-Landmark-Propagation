@@ -1,4 +1,4 @@
-"""Offline M0-M2 evaluation. Current executable gate permits synthetic fixtures only.
+"""Offline M0-M2 evaluation with reviewed dev inputs or synthetic fixtures.
 
 No tracker, CVAT, image decoder or network access. See docs/BENCHMARK.md for the
 proposed protocol, input manifest and approval gate before any real evaluation.
@@ -270,12 +270,15 @@ def evaluate(gold_objects, predictions, seeds):
 
 
 def load_inputs(manifest_path):
-    """Check metadata BEFORE opening gold. Only synthetic runs are enabled today."""
+    """Dispatch legacy synthetic inputs or the independently reviewed dev v2 gate."""
     manifest_path = Path(manifest_path).resolve()
     manifest_bytes = manifest_path.read_bytes()
     manifest = read_json(manifest_bytes)
     root = manifest_path.parent
     require(isinstance(manifest, dict), "Expected evaluator manifest object")
+    if manifest.get("schema") == "vf047-evaluation-v2":
+        from dmd_intake import load_reviewed_inputs
+        return load_reviewed_inputs(manifest_path)
     require(manifest.get("schema") == "vf047-evaluation-v1", "Unsupported evaluator manifest")
     require(manifest.get("evidence_class") == "synthetic-fixture",
             "Real evaluation disabled: wait for reviewed gold revision and Lead protocol approval")
@@ -373,7 +376,7 @@ def load_inputs(manifest_path):
     return gold, predictions, seeds, metadata
 
 
-def write_plots(tables, output):
+def write_plots(tables, output, evidence_class="synthetic-fixture"):
     # Optional local dependency, never installed by this evaluator.
     import matplotlib
     matplotlib.use("Agg")
@@ -394,7 +397,8 @@ def write_plots(tables, output):
         ax.set_ylim(bottom=0)
         if field == "coverage":
             ax.set_ylim(0, 105)
-    fig.suptitle("SYNTHETIC ONLY - normalizer pending Lead approval")
+    title = "SYNTHETIC ONLY" if evidence_class == "synthetic-fixture" else "DMD DEV - internal protocol, not mentor confirmed"
+    fig.suptitle(title)
     fig.tight_layout()
     fig.savefig(output / "comparison.svg")
     fig.savefig(output / "comparison.png", dpi=150)
@@ -413,7 +417,7 @@ def write_plots(tables, output):
     for ax in axes:
         ax.set_ylabel("Mean error on valid pairs (px)")
         ax.legend()
-    fig.suptitle("SYNTHETIC ONLY - read coverage alongside errors")
+    fig.suptitle(title + " - read coverage alongside errors")
     fig.tight_layout()
     fig.savefig(output / "errors.svg")
     fig.savefig(output / "errors.png", dpi=150)
@@ -436,14 +440,17 @@ def export_report(tables, metadata, output, plots=False):
             writer.writerows(rows)
     report = {**metadata, "summary": tables["summary"]}
     (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    lines = ["# Synthetic evaluator check", "", "Normalizer proposal pending Lead approval. No real data scored.", "",
+    synthetic = metadata["evidence_class"] == "synthetic-fixture"
+    title = "Synthetic evaluator check" if synthetic else "DMD dev evaluation"
+    note = "Synthetic only; no real accuracy or pilot results." if synthetic else "Lead-approved internal dev protocol; not mentor confirmed. Not a pilot result."
+    lines = ["# " + title, "", note, "",
              "| Method | eligible | valid | coverage | NME micro | common NME micro |", "|---|---:|---:|---:|---:|---:|"]
     for r in tables["summary"]:
         values = [r[k] for k in ("eligible_points", "valid_points", "coverage", "nme_micro", "common_nme_micro")]
         lines.append("| " + r["method"] + " | " + " | ".join("N/A" if v is None else f"{v:.6g}" for v in values) + " |")
     (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if plots:
-        write_plots(tables, output)
+        write_plots(tables, output, metadata["evidence_class"])
     checksums = [f"{sha256(path.read_bytes())}  {path.name}" for path in sorted(output.iterdir())]
     (output / "checksums.sha256").write_text("\n".join(checksums) + "\n", encoding="utf-8")
 
@@ -453,8 +460,13 @@ def main():
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--plots", action="store_true", help="Use already installed matplotlib, no network")
+    parser.add_argument("--score-dev", action="store_true", help="Explicitly score reviewed r02 dev gold; never bypass review")
     args = parser.parse_args()
     try:
+        header = read_json(args.manifest.read_bytes())
+        require(isinstance(header, dict), "Expected evaluator manifest object")
+        require(header.get("evidence_class") != "authorized-local-dmd" or args.score_dev,
+                "Real scoring requires --score-dev after reviewed r02 handoff; use dmd_intake.py for prediction-only validation")
         gold, predictions, seeds, metadata = load_inputs(args.manifest)
         tables = evaluate(gold, predictions, seeds)
         export_report(tables, metadata, args.output, args.plots)

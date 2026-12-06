@@ -16,3 +16,14 @@ def test_missing_and_duplicate():
     s=evaluate_dataset(g,g[:1],g,0)["summary"]
     assert s["excluded_pairs"]==1 and s["proxy_excluded_frames"]==1
     with pytest.raises(ValueError):evaluate_dataset([g[0],g[0]],g,g,0)
+
+
+def test_independent_evaluator_regressions():
+    """Run the stdlib evaluator suite in the existing backend gate, without CI edits."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "benchmark/evaluation", "-p", "test_*.py"],
+                         cwd=root, capture_output=True, text=True, timeout=180)
+    assert run.returncode == 0, run.stdout + run.stderr
