@@ -57,7 +57,9 @@ def read_json(data):
 
 
 def child(root, name):
-    require(isinstance(name, str) and name and "\\" not in name,
+    # Reject drive-qualified paths and NTFS streams on every OS, including Linux
+    # where pathlib would otherwise treat C:/... as an ordinary relative path.
+    require(isinstance(name, str) and name and "\\" not in name and ":" not in name,
             "Expected relative forward-slash path")
     relative = Path(name)
     require(not relative.is_absolute() and ".." not in relative.parts,

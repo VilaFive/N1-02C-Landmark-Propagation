@@ -310,7 +310,7 @@ class AdapterTests(unittest.TestCase):
             self.load()
 
     def test_reject_path_escape_duplicate_json_and_nonfinite_json(self):
-        for name in ("../outside", "C:/outside", "..\\outside"):
+        for name in ("../outside", "C:/outside", "C:outside", "safe.json:stream", "..\\outside"):
             with self.subTest(name=name):
                 with self.assertRaises(ValueError):
                     ev.child(self.root, name)
