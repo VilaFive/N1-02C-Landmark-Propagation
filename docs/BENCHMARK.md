@@ -38,7 +38,7 @@ Bảng báo cáo: clip/frame, phương pháp/SHA/config, số eligible/valid, NM
 
 ## Evaluator M0–M2 — dev nội bộ, cập nhật 06/12
 
-Lead giao Codex phần evaluator độc lập trên `lead/VF-047-evaluator` trong thời gian Hạ chưa tham gia. Ngày 06/12 Lead PHai237 duyệt `eye-corner-midpoints-v1`, đúng công thức và điều kiện bên dưới, **chỉ cho thực nghiệm dev ban đầu**. Đây là protocol nội bộ, **chưa có xác nhận mentor**, không cho phép chấm held-out hay mở gold chưa duyệt. Gold r02 vẫn đang chỉnh/review; chưa chấm NME thật hoặc chạy pilot. Đã kiểm prediction r2 theo quyền Lead cấp, không kết nối CVAT/Docker hoặc sửa tracker/extension/freeze gốc.
+Lead giao Codex phần evaluator độc lập trên `lead/VF-047-evaluator` trong thời gian Hạ chưa tham gia. Ngày 06/12 Lead PHai237 duyệt `eye-corner-midpoints-v1`, đúng công thức và điều kiện bên dưới, **chỉ cho thực nghiệm dev ban đầu**. Đây là protocol nội bộ, **chưa có xác nhận mentor**, không cho phép chấm held-out hay mở revision chưa được cấp quyền. Lead báo đã QC các export gold mới; đang chuẩn bị hồ sơ quyết định gắn hash/revision, chưa chấm NME thật hoặc chạy pilot. Đã kiểm prediction r2 theo quyền Lead cấp, không kết nối CVAT/Docker hoặc sửa tracker/extension/freeze gốc.
 
 Evaluator mới: [benchmark/evaluation/evaluator.py](../benchmark/evaluation/evaluator.py), chạy offline bằng thư viện chuẩn Python. Vẽ biểu đồ tùy chọn bằng matplotlib **đã cài sẵn**, không tự cài hoặc thêm dependency dùng chung. CLI before/after cũ và prototype `eval_v2.py` giữ nguyên: CLI cũ chỉ chẩn đoán cặp đầy đủ, chưa có adapter freeze/common-support M0–M2; prototype chưa kiểm manifest/hash/mapping đủ cho bàn giao này.
 
@@ -122,7 +122,7 @@ Trong lần kiểm này, review độc lập của hai seed và semantic root đ
 py -3.13 benchmark/evaluation/dmd_intake.py --manifest results/dmd-r2-intake/manifest.dev.r02.json --check-seeds --output results/dmd-r2-intake/prediction_and_seed_validation.json
 ```
 
-Khi gold về, chỉ nhận gói `r02` đã review độc lập và được cấp quyền. Không mở revision pending/needs-correction. Dùng [gold_r02.entry.template.json](../benchmark/evaluation/gold_r02.entry.template.json) làm entry trong `gold.files`; template giữ `pending_review`, không phải quyết định. Hoàn tất metadata sau quyết định thật và tạo **manifest mới** (ví dụ `manifest.dev.r02.ready.json`) để giữ draft/pin lịch sử:
+Chỉ chấm batch đánh giá `r02` đã review độc lập và được cấp quyền. **Revision batch không phải revision annotation nguồn.** Nguồn có thể là `r3`, `r2` hoặc `r02`; giữ tên, bytes và revision thật. Không đổi annotation thành r02 để qua gate. Khi Lead cấp quyền chuẩn bị export đã QC nhưng manifest nguồn còn pending, chỉ chuẩn hóa và tạo hồ sơ pending; không tự sửa manifest nguồn hoặc sinh quyết định reviewed. Revision còn mơ hồ phải được Lead xác nhận trước khi mở XML. Với release native đã có metadata/decision kiểu seed, dùng [gold_r02.entry.template.json](../benchmark/evaluation/gold_r02.entry.template.json); đó là đường legacy dưới đây. Với export XML mới, dùng quy trình kế tiếp. Tạo **manifest mới** để giữ draft/pin lịch sử:
 
 1. Reviewer/Lead cung cấp release metadata và decision nguyên bytes, danh tính canonical, revision/hash, frame gốc, annotation native, XML BP1 và normalized tương ứng. Gold nguồn không chuyển sang tracker; annotator không tự review. Không dùng prediction làm gold, không tune/reseed bằng target gold.
 2. Release gold cần `release_revision: r02`, `source_revision: native-sha256:<hash native>`, `original_frames`, `sequence_id`, `guideline: VF50-BP1`, `review_status: reviewed`, `checked_twice: true`, `annotator`, `reviewer`, `reviewed_at` có timezone, `native_annotation_sha256`, `xml_sha256`, `normalized_sha256`, `review_decision_sha256`. Decision nguyên gốc cần `decision: reviewed`, cùng BP1/sequence/reviewer/reviewed_at, `checked_twice`, `source_annotation_sha256` và `xml_sha256` đúng release. Không tạo lại quyết định hoặc tự gắn reviewed nếu thiếu; yêu cầu reviewer/handoff hoàn chỉnh.
@@ -134,7 +134,32 @@ Khi gold về, chỉ nhận gói `r02` đã review độc lập và được c�
 py -3.13 benchmark/evaluation/evaluator.py --manifest results/dmd-r2-intake/manifest.dev.r02.ready.json --score-dev --output results/dev-r02-nme-run01 --plots
 ```
 
-`--score-dev` thể hiện yêu cầu chấm thật, **không** bỏ qua gate. Không dùng manifest v1 hoặc đổi evidence thật thành synthetic. Thiếu bất kỳ artifact bắt buộc nào thì dừng, không xuất số NME thay thế. Normalizer không hợp lệ ở một frame đã review vẫn xuất NME null với lý do, coverage/pixel error riêng; không phải lỗi để tự sửa gold. Hiện chưa có gói gold r02 reviewed và seed runner exact bytes trong intake, nên chưa chạy lệnh này.
+`--score-dev` thể hiện yêu cầu chấm thật, **không** bỏ qua gate. Không dùng manifest v1 hoặc đổi evidence thật thành synthetic. Thiếu bất kỳ artifact bắt buộc nào thì dừng, không xuất số NME thay thế. Normalizer không hợp lệ ở một frame đã review vẫn xuất NME null với lý do, coverage/pixel error riêng; không phải lỗi để tự sửa gold. Hồ sơ quyết định gold và seed runner exact bytes chưa đầy đủ, nên chưa chạy lệnh này.
+
+### Hồ sơ review export XML và revision nguồn
+
+[gold_xml.py](../benchmark/evaluation/gold_xml.py) chỉ mở các đường dẫn được chỉ định cho revision Lead đã cấp quyền. Kiểm source manifest BP1/sequence/revision/XML SHA/mapping, đủ frame kỳ vọng, đúng ảnh/local index/kích thước và 7 skeleton Shape/50 ID. Không dùng thứ tự XML, thứ tự điểm hoặc vị trí x để đoán ID/frame. Không chạy tracker, không đọc ảnh, không tune. Ví dụ generic:
+
+```powershell
+py -3.13 benchmark/evaluation/gold_xml.py --xml "<export_r3.xml>" --mapping "<mapping.csv>" --source-manifest "<export_r3.manifest.json>" --sequence S01 --frames 3930 3960 --source-revision r3 --annotator pvd2201 --reviewer PHai237 --output results/gold-intake/review/duong-s01-r3
+```
+
+Nếu nguồn có native JSON, thêm `--native "<native_annotations.json>"` để pin/copy nguyên bytes làm bằng chứng kèm. Không tạo native giả khi export chỉ có XML. XML là nguồn tọa độ cho đường adapter này; không thay tọa độ XML đã làm tròn bằng số native có nhiều chữ số hơn. `face_id` là `driver` theo handoff; nguồn khác phải khai báo `--face-id` đúng identity đã duyệt, không đoán.
+
+Output mới chứa bản sao nguyên bytes của XML/mapping/manifest/native (nếu có), `normalized.json`, `review_request.json` và `decision.PENDING.template.json`. Giữ nguồn tại chỗ. Visible/Occluded giữ nguyên số từ XML; Outside dùng null ở tọa độ evaluator, giữ chuỗi tọa độ/flags gốc trong `source_xml`. ID explicit và frame gốc; không clamp hoặc đổi visibility. Chuẩn hóa là chuyển schema, **không phải review nhãn** và không phải số đo chất lượng.
+
+`review_request.json` có `batch_revision: r02`, `source_annotation_revision` thật, `annotation_revision: xml-sha256:<hash XML>`, canonical annotator/reviewer, frame set, converter và SHA256 mọi artifact. Manifest nguồn còn pending được giữ nguyên; quyết định riêng mới là bằng chứng review. Lead phải kiểm hồ sơ/identity/revision và cấp quyết định thật, không chỉ đổi tên file. Template cố ý `decision: pending_review`, `checked_twice: false`, `reviewed_at: null`.
+
+Quyết định thật theo `vf047-gold-review-decision-v1` cần `decision: reviewed`, `checked_twice: true`, `reviewer_id`, `annotator_id`, `reviewed_at` có timezone và `request_sha256` đúng bytes hồ sơ Lead duyệt. Không điền thay quyết định của Lead. Đường legacy native ở trên vẫn được hỗ trợ; không dùng revision annotation của nó để thay revision nguồn XML.
+
+Sau quyết định thật:
+
+1. Copy cả gói đã duyệt và quyết định vào đích evaluation được Lead chỉ định, bảo toàn tên/revision nguồn và bytes. Không move/xóa nguồn hay đổi ACL. Kiểm SHA256 bản copy; tracker không nhận gold.
+2. Copy gói vào root manifest local, dùng [gold_xml.entry.template.json](../benchmark/evaluation/gold_xml.entry.template.json) trong `gold.files`. `revision` là batch `r02`; `source_annotation_revision`/`annotation_revision` phải đúng request; pin `review_request`/`decision` tương đối root manifest. Artifact bên trong request tương đối thư mục request. Chỉ đặt entry `review_status: reviewed` khi quyết định thật khớp.
+3. Khai báo `gold.expected_frame_set` chính xác: `[["S01",3930],["S01",3960],["S01",3990],["S01",4019],["S02",720],["S02",750],["S02",780],["S02",809]]`. Batch phải đủ 8 frame, không trùng/thiếu/thừa. Gate kiểm lại quyết định **trước khi đọc labels**, kiểm hash mọi artifact, chuẩn hóa lại XML để đối chiếu chính xác JSON và so mapping tên ảnh/kích thước/SHA ảnh với freeze. Rà soát reviewer độc lập và PR evaluator trước chấm.
+4. Bổ sung hai seed runner nguyên bytes khớp freeze, chạy lại `dmd_intake.py --check-seeds`, rồi lệnh `evaluator.py --score-dev ... --plots` ở trên. Đặt output mới trong local `results/.../evaluation/output/<run>`; chỉ upload kết quả vào evaluation/output sau khi đủ gate. Không tạo bảng NME thật hoặc số thay thế khi thiếu artifact.
+
+Checksum preview có thể thuộc revision cũ: không dùng hash r1 để xác nhận XML r2/r3. Pin manifest revision mới và tính SHA256 XML raw; ghi rõ file preview nào chưa tái tạo/không được kiểm, không gọi cả gói preview đã pass nếu chỉ kiểm technical artifacts.
 
 ### Pilot — chỉ chuẩn bị
 

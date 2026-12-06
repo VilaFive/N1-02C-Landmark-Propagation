@@ -80,6 +80,53 @@ def has_identity(text, identity):
     return isinstance(text, str) and re.search(r"(?<![a-z0-9_-])" + re.escape(identity) + r"(?![a-z0-9_-])", text, re.I) is not None
 
 
+def reviewed_xml_gold(root, entry):
+    """Bind an actual human decision to the whole conversion request first.
+
+    XML is the authoritative export here, not a fabricated native JSON. Source
+    annotation r3/r2/r02 and evaluation batch r02 are separate identities.
+    """
+    from gold_xml import CONVERTER, SOURCE_FORMAT, check_source_manifest, convert
+    require(entry.get("revision") == "r02" and entry.get("review_status") == "reviewed",
+            "Gold batch revision/review missing; labels not opened")
+    request = read_json(artifact(root, entry["review_request"]))
+    decision = read_json(artifact(root, entry["decision"]))
+    require(request.get("schema") == "vf047-gold-review-request-v1" and request.get("batch_revision") == "r02"
+            and request.get("guideline") == "VF50-BP1" and request.get("converter") == CONVERTER
+            and request.get("source_format") == SOURCE_FORMAT and request.get("frame_index_kind") == "original",
+            "Gold request protocol mismatch; labels not opened")
+    require(decision.get("schema") == "vf047-gold-review-decision-v1" and decision.get("decision") == "reviewed"
+            and decision.get("checked_twice") is True and decision.get("request_sha256") == entry["review_request"]["sha256"],
+            "Independent gold review missing/request hash mismatch; labels not opened")
+    check_timestamp(decision.get("reviewed_at"))
+    for key in ("sequence_id", "original_frames", "source_annotation_revision", "annotation_revision", "annotator_id", "reviewer_id"):
+        require(entry.get(key) == request.get(key) and entry.get(key) is not None,
+                f"Gold {key} differs from reviewed request; labels not opened")
+    annotator, reviewer = request["annotator_id"], request["reviewer_id"]
+    require(isinstance(annotator, str) and annotator.strip() and isinstance(reviewer, str) and reviewer.strip()
+            and annotator.strip().casefold() != reviewer.strip().casefold()
+            and decision.get("reviewer_id") == reviewer and decision.get("annotator_id") == annotator,
+            "Gold independent review identities mismatch; labels not opened")
+    require(request["annotation_revision"] == "xml-sha256:" + request["artifacts"]["xml"]["sha256"],
+            "Gold annotation revision/hash mismatch; labels not opened")
+    expected = request["original_frames"]
+    require(isinstance(expected, list) and expected and all(integer(f) for f in expected)
+            and expected == sorted(set(expected)), "Gold reviewed frame set invalid")
+    # Source labels are read only after the entire request and real decision pass.
+    artifacts = request["artifacts"]
+    require(set(artifacts) in ({"xml", "mapping", "source_manifest", "normalized"},
+                              {"xml", "mapping", "source_manifest", "source_native", "normalized"}), "Gold source artifacts incomplete")
+    request_dir = child(root, entry["review_request"]["file"]).parent
+    data = {key: artifact(request_dir, ref) for key, ref in artifacts.items()}
+    check_source_manifest(data["source_manifest"], data["xml"], data["mapping"], request["sequence_id"], request["source_annotation_revision"])
+    require(entry.get("frame_index_kind") == "original", "Gold normalized index must be original")
+    converted = convert(data["xml"], data["mapping"], request["sequence_id"], expected,
+                        request["source_annotation_revision"], request["face_id"])
+    normalized = read_json(data["normalized"])
+    require(normalized == converted, "Gold normalized artifact differs from deterministic XML conversion")
+    return normalized, index_objects(normalized), request
+
+
 def reviewed_bundle(root, entry, kind):
     """Review metadata/decision are read and checked BEFORE annotation bytes.
 
@@ -87,6 +134,8 @@ def reviewed_bundle(root, entry, kind):
     fields plus release_revision and original_frames. Never creates approvals.
     """
     require(entry.get("review_status") == "reviewed", f"{kind}: missing independent review; labels not opened")
+    if kind == "gold" and entry.get("source_format") == "cvat-images-xml-v1":
+        return reviewed_xml_gold(root, entry)
     revision = entry.get("revision")
     require(revision == "r02" if kind == "gold" else isinstance(revision, str) and revision,
             f"{kind}: wrong release revision; labels not opened")
@@ -362,13 +411,35 @@ def load_reviewed_inputs(path):
     check_seed_bundles(root, manifest, predictions, seeds)
     gold, hashes = [], []
     for entry in gold_meta["files"]:
-        normalized, objects, _ = reviewed_bundle(root, entry, "gold")
+        normalized, objects, review = reviewed_bundle(root, entry, "gold")
         for (sequence, frame, _), obj in objects.items():
             require(sequence in mappings and frame != seeds[sequence] and mappings[sequence].get(frame) == obj["image_id"], "Gold mapping/seed/frame mismatch")
+        if entry.get("source_format") == "cvat-images-xml-v1":
+            freeze_entry = next(f for f in manifest["freezes"] if f["sequence_id"] == entry["sequence_id"])
+            frozen_mapping = list(csv.DictReader(io.StringIO(artifact(root, freeze_entry["mapping"]).decode("utf-8-sig"))))
+            request_dir = child(root, entry["review_request"]["file"]).parent
+            gold_mapping = list(csv.DictReader(io.StringIO(artifact(request_dir, review["artifacts"]["mapping"]).decode("utf-8-sig"))))
+            for row in gold_mapping:
+                if row["sequence_id"] != entry["sequence_id"]:
+                    continue
+                matches = [r for r in frozen_mapping if r["sequence_id"] == row["sequence_id"] and r["original_frame"] == row["original_frame"]]
+                require(len(matches) == 1 and all(matches[0][k] == row[k] for k in
+                        ("filename", "width", "height", "png_sha256")), "Gold/freeze mapping image SHA/dimensions mismatch")
+            hashes.append({"source_annotation_revision": entry["source_annotation_revision"],
+                           "annotation_revision": entry["annotation_revision"], "review_request_sha256": entry["review_request"]["sha256"],
+                           "decision_sha256": entry["decision"]["sha256"], "artifacts": review["artifacts"]})
+        else:
+            hashes.append({"normalized_sha256": entry["normalized"]["sha256"],
+                           "release_sha256": entry["release"]["sha256"], "decision_sha256": entry["decision"]["sha256"]})
         gold.extend(normalized)
-        hashes.append({"normalized_sha256": entry["normalized"]["sha256"],
-                       "release_sha256": entry["release"]["sha256"], "decision_sha256": entry["decision"]["sha256"]})
     index_objects(gold)  # Reject overlapping releases/duplicate frame-faces.
+    if any(g.get("source_format") == "cvat-images-xml-v1" for g in gold_meta["files"]):
+        expected = gold_meta.get("expected_frame_set")
+        require(isinstance(expected, list) and expected and all(isinstance(k, list) and len(k) == 2 and
+                isinstance(k[0], str) and integer(k[1]) for k in expected), "Missing expected gold frame set")
+        actual = [(o["sequence_id"], o["frame_index"]) for o in gold]
+        require(len(actual) == len(expected) == len(set(map(tuple, expected))) and set(actual) == set(map(tuple, expected)),
+                "Incomplete/extra gold batch frame set")
     metadata = {"schema": "vf047-report-v2", "evidence_class": manifest["evidence_class"], "split": "dev",
                 "normalizer": DEV_NORMALIZER, "manifest_sha256": manifest_sha, "gold_revision": "r02",
                 "gold_artifacts": hashes, "prediction_freeze_revision": "r2", "freezes": audit,
