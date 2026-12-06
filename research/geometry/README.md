@@ -1,4 +1,4 @@
-# Geometry Validator VF50-BP1 (prototype nghiên cứu, v0.2)
+# Geometry Validator VF50-BP1 (prototype nghiên cứu, v0.2.0 đã khóa)
 
 Nhiệm vụ của thư mục này: kiểm tra hình học các landmark VF50 (M3 trong METHODOLOGY), phát hiện **đảo ID, outlier, biến dạng bất thường và drift**, đồng thời **không báo nhầm** khi nhắm mắt, há miệng, cười hay quay đầu vừa phải. Validator chỉ trả về **ID nghi ngờ, lý do và bằng chứng số**. Nó không sửa tọa độ, không đổi visibility và không thay quyết định của người duyệt.
 
@@ -13,11 +13,14 @@ Toàn bộ số liệu dưới đây lấy từ **dữ liệu tổng hợp** ([s
 | [run_experiment.py](run_experiment.py) | So sánh 4 phương pháp trên cùng dữ liệu, ghi `synthetic_report.md` và `synthetic_results.json` |
 | [check_cvat_xml.py](check_cvat_xml.py) | Chạy kiểm tra trên file CVAT for images 1.1 ở máy local (hỗ trợ review seed/gold), chỉ đọc |
 | [test_vf50_geometry.py](test_vf50_geometry.py) | 27 unit test (7 test hồi quy cho audit v0.1) |
+| [make_parity_fixtures.py](make_parity_fixtures.py) | Sinh fixture parity Python → TypeScript cho phiên bản đã khóa (§8) |
+| [test_parity_fixtures.py](test_parity_fixtures.py) | 5 test: fixture tái lập được, khớp version/config, phủ mọi phép kiểm và trạng thái |
 
 Chạy (Python ≥ 3.11, chỉ dùng thư viện chuẩn, không thêm dependency):
 ```
 cd research/geometry
-python -m unittest -v test_vf50_geometry
+python -m unittest -v test_vf50_geometry test_parity_fixtures
+python make_parity_fixtures.py --check   # fixture đã commit phải tái lập đúng từng byte
 python run_experiment.py          # 400 seed kiểm thử, khoảng 20 giây
 python check_cvat_xml.py <annotations.xml> --reference-image <ảnh seed>   # dữ liệu local, không commit kết quả
 ```
@@ -273,8 +276,20 @@ Các ví dụ này đều có trong `test_vf50_geometry.py` và `run_experiment.
 
 ## 7. Bước tiếp theo (cần Lead duyệt)
 1. Lead duyệt interface `checkPair / checkSequence → {status, findings[{semanticId, code, score, evidence}], notChecked, fit, version, config}` cho bản TypeScript.
-2. Port v0.2 sang TypeScript (`packages/qc-core/src/geometry/`) kèm fixture parity Python ↔ TS (chỉ dữ liệu tổng hợp).
+2. Port v0.2.0 sang TypeScript (`packages/qc-core/src/geometry/`); test TS phải qua toàn bộ fixture parity ở §8.
 3. Chạy trên prediction M2 đã freeze của S01/S02 qua evaluator: tỷ lệ cảnh báo trên frame có/không có lỗi vượt dung sai theo gold, không đưa gold cho developer.
 4. Khi có số liệu thật, chọn lại điểm vận hành (z, hệ số an toàn) theo chi phí cảnh báo sai so với bỏ sót.
+
+## 8. Khóa phiên bản và fixture parity
+- **Phiên bản:** `VERSION = "vf50-geometry/0.2.0"`; tham số được định danh bằng `config_fingerprint()` = 16 ký tự đầu SHA-256 của JSON chuẩn hóa của `Config` (hiện `6432e4872f033e0e`). Cả hai nằm trong mọi report (`version`, `config`). Đổi hành vi hoặc tham số mặc định → tăng `VERSION` và sinh lại fixture; test sẽ báo nếu quên.
+- **Fixture:** [vf50-geometry-parity-0.2.0.json](../../packages/qc-core/tests/geometry/fixtures/vf50-geometry-parity-0.2.0.json), 27 ca, **chỉ dữ liệu tổng hợp**, seed riêng 2 000 000+ (tách khỏi dev, test và probe Lead):
+  - 8 ca hợp lệ (cứng, nhắm mắt, ngáp, cười + nhướn mày, cúi 25°, yaw 15°, nhiễu 2 px mặt nhỏ, occluded/lost/outside);
+  - 10 ca lỗi phủ đủ 9 mã kiểm một frame (kể cả mắt dời và `corner_shift`);
+  - 4 ca `unknown` (thiếu neo, kính râm, cúi 50°, scale ×3);
+  - 2 chuỗi 8 frame (drift / sạch) và 3 ca `structural_check`.
+- **Định dạng đầu vào** theo contract TS: `{semanticId, position: {x,y} | null, visibility, state}`; reference là seed, candidate là output tracker (`visibility: "unknown"`, `state: "proposed"`). Tọa độ làm tròn 1e-3 px **trước** khi chạy, nên đầu vào lưu trong file đúng là đầu vào đã kiểm.
+- **Đầu ra kỳ vọng** lưu độ chính xác đầy đủ (không làm tròn như `as_dict`): status, reason, not_checked, findings (id, code, score, evidence), score theo ID, fit.
+- **Tiêu chí parity cho TS:** chuỗi, số nguyên, thứ tự và tập ID/mã phải khớp tuyệt đối; số thực khớp với |Δ| ≤ 1e-9 + 1e-9·|giá trị|. Mỗi ca chỉ được giữ khi mọi score cách ngưỡng 1.0 ít nhất 0.02, nên sai khác ở bit cuối không thể lật quyết định; biên còn lại lưu trong `min_score_margin`.
+- Đã kiểm bộ so sánh: đổi `noise_safety` 1e-7 hoặc `z` 4 → 3.9 đều bị phát hiện.
 
 Nguồn: R5 Umeyama 1991; R7 Fischler & Bolles 1981; R10 Wu et al. 2018 (NME/normalizer); Sorkine 2006, *Differential Representations for Mesh Processing*, Computer Graphics Forum 25(4) (tọa độ Laplace); Rousseeuw 1984, *Least Median of Squares Regression*, JASA 79(388) (LMedS, đã thử và không dùng). Xem [ALGORITHM_THEORY](../../docs/ALGORITHM_THEORY.md).

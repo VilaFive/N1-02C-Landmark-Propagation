@@ -1,4 +1,4 @@
-"""VF50-BP1 geometry validator prototype (VF-044, research only).
+"""VF50-BP1 geometry validator prototype, v0.2.0 (VF-044, research only).
 
 The validator compares a candidate frame (tracker proposal) with a reviewed
 reference frame (seed) and returns *warnings only*: suspicious IDs, a reason
@@ -19,11 +19,19 @@ Pipeline (see README.md for the derivation and the defence notes):
      a window while staying below the single-frame threshold.
 
 Pure Python standard library; Python >= 3.11.
+
+Version lock: VERSION names the algorithm, config_fingerprint() the parameters. Both are part
+of every report; the TypeScript port must reproduce the parity fixtures generated for exactly
+this pair (make_parity_fixtures.py). Any change of behaviour bumps VERSION.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+
+VERSION = "vf50-geometry/0.2.0"
 
 # --------------------------------------------------------------------------
 # VF50-BP1 topology (scripts/vf50_bp1_labels.json, docs/VF50_GUIDELINE.md)
@@ -98,9 +106,11 @@ class Config:
     residual_along: dict[str, float] = field(default_factory=lambda: {"moingoai": 1.0, "moitrong": 1.1})
     # ---- noise model (v0.2) -------------------------------------------------------------------
     # sigma = per-axis std of the *difference* reference->candidate for one point, in pixels.
-    # It is estimated in every frame from the residuals of the anchor inliers of the similarity fit
-    # (unbiased RMS with 2n-4 degrees of freedom) and never goes below noise_floor_px. Every rule
-    # tolerance is max(relative * size, z * c * sigma), c = noise gain of that metric (README §4.2).
+    # It is estimated in every frame from the across-face component of the Laplacian change on
+    # eyes, brows and nose (invariant to pose, region shifts, blinks): median|x| / (0.6745*sqrt(1.5)),
+    # then sigma = max(noise_floor_px, noise_safety * sigma_local). The anchor residual RMS is kept
+    # as a diagnostic only (max_model_rms). Every rule tolerance is max(relative * size, z * c * sigma),
+    # c = noise gain of that metric (README §2.6).
     # v0.1 used a fixed sigma of 1.5 px and k = 4..5 without the noise gain -> 61-98% false
     # warnings once real noise was 1.5-2 px per axis (Lead audit, research/lead-handoff).
     noise_floor_px: float = 1.5
@@ -142,6 +152,15 @@ class Config:
                                    "region_offset"})
 
 
+def config_fingerprint(cfg: "Config | None" = None) -> str:
+    """SHA-256 (first 16 hex) of the canonical JSON of a Config: identifies the parameter set."""
+    d = asdict(cfg or Config())
+    d["checks"] = sorted(d["checks"])
+    d["scale_range"] = list(d["scale_range"])
+    raw = json.dumps(d, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
 @dataclass
 class Finding:
     id: int
@@ -162,13 +181,15 @@ class Report:
     findings: list[Finding]
     scores: dict[int, float]          # per-ID max score (continuous, for drift)
     not_checked: list[int]
+    config_id: str = ""
 
     @property
     def flagged_ids(self) -> set[int]:
         return {f.id for f in self.findings}
 
     def as_dict(self) -> dict:
-        return {"status": self.status, "reason": self.reason, "fit": self.fit,
+        return {"version": VERSION, "config": self.config_id,
+                "status": self.status, "reason": self.reason, "fit": self.fit,
                 "suspicious_ids": sorted(self.flagged_ids),
                 "findings": [f.as_dict() for f in sorted(self.findings, key=lambda f: (f.id, f.code))],
                 "not_checked": self.not_checked}
@@ -302,12 +323,16 @@ def _dist_to_poly(z: complex, poly: list[complex]) -> float:
 def to_frame(landmarks) -> dict[int, Landmark]:
     """Accept a list of Landmark or dicts; missing IDs become 'lost'.
 
-    Dicts may be {id,x,y,state} or follow CONTRACTS with separate keys
-    {id,x,y,visibility,state}: track state "lost" wins, otherwise the visibility
-    (visible|occluded|outside|unknown) is used. Visibility is never inferred.
+    Dicts may be {id,x,y,state}, {id,x,y,visibility,state} or the TypeScript contract
+    {semanticId, position: {x,y} | null, visibility, state}: track state "lost" wins,
+    otherwise the visibility (visible|occluded|outside|unknown) is used. Visibility is never inferred.
     """
     frame = {}
     for lm in landmarks:
+        if isinstance(lm, dict) and "semanticId" in lm:
+            pos = lm.get("position")
+            lm = {"id": lm["semanticId"], "x": pos["x"] if pos else None, "y": pos["y"] if pos else None,
+                  "visibility": lm.get("visibility"), "state": lm.get("state")}
         if isinstance(lm, dict):
             st = lm.get("state")
             if st != "lost" and lm.get("visibility"):
@@ -322,6 +347,12 @@ def to_frame(landmarks) -> dict[int, Landmark]:
 def validate(reference, candidate, cfg: Config | None = None) -> Report:
     """Compare a candidate frame with a reviewed reference frame. Warnings only."""
     cfg = cfg or Config()
+    rep = _validate(reference, candidate, cfg)
+    rep.config_id = config_fingerprint(cfg)
+    return rep
+
+
+def _validate(reference, candidate, cfg: Config) -> Report:
     ref, cand = to_frame(reference), to_frame(candidate)
     both = [i for i in range(50) if ref[i].usable and cand[i].usable]
     not_checked = [i for i in range(50) if i not in both]
@@ -755,7 +786,8 @@ def validate_sequence(reference, frames, cfg: Config | None = None) -> dict:
                 drift.append(Finding(i, "drift", last_ / cfg.drift_ratio,
                                      {"score_series": [round(s, 3) for s in series], "spearman_rho": rho}))
     last = reports[-1]
-    return {"frames": [r.as_dict() for r in reports], "drift": [d.as_dict() for d in drift],
+    return {"version": VERSION, "config": config_fingerprint(cfg),
+            "frames": [r.as_dict() for r in reports], "drift": [d.as_dict() for d in drift],
             "suspicious_ids_last_frame": sorted(last.flagged_ids | {d.id for d in drift})}
 
 
