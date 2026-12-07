@@ -121,6 +121,44 @@ test("opt-in diagnostics and pyramid reuse freeze complete synthetic traces", {t
   assert.deepEqual(observedPrediction, baselinePrediction);
 });
 
+test("P2 CLI selects one explicit variant and freezes its real FB diagnostics", {timeout: 180_000}, async () => {
+  const output = join(tempRoot, "p2-a10-synthetic");
+  const result = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", output,
+    "--ablation", "A10", "--repeat-id", "r1", "--run-order", "1", "--diagnostics"]);
+  assert.equal(result.status, 0, result.stderr);
+  const freeze = JSON.parse(await readFile(join(output, "freeze.json"), "utf8"));
+  const detail = JSON.parse(await readFile(join(output, "diagnostics_S01_P2_A10.json"), "utf8"));
+  const tracker = await createStepTracker("m1", {forwardBackwardEnabled: true, ambiguityRejectionEnabled: false});
+  assert.equal(freeze.ablation_variant, "A10");
+  assert.equal(freeze.repeat_id, "r1");
+  assert.equal(freeze.run_order, 1);
+  assert.equal(freeze.build_provenance.scheduler.budget_ms, 8);
+  assert.ok(freeze.build_provenance.cpu_model);
+  assert.match(freeze.build_provenance.warmup_policy, /no unrecorded warm-up/);
+  assert.deepEqual(freeze.methods.P2_A10.effective_config, tracker.effectiveConfig);
+  assert.equal(freeze.methods.P2_A10.algorithm, "lucas-kanade-pyramidal-p2-A10");
+  assert.deepEqual(freeze.methods.P2_A10.effective_config.experiment,
+    {variant: "A10", forwardBackwardEnabled: true, ambiguityRejectionEnabled: false});
+  assert.equal(detail.status, "complete");
+  assert.equal(detail.rows.length, 119 * 50);
+  assert.ok(detail.rows.some(row => row.backwardAttempted));
+  assert.ok(detail.rows.every(row => row.backwardAttempted === (row.backwardStatus !== null)));
+  assert.equal(freeze.experiment_options.ablation, "A10");
+  assert.equal(freeze.seed.review_status, "synthetic_fixture");
+
+  const unknown = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run", "--ablation", "A02"]);
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stderr, /--ablation must be A00, A10, A01, or A11/);
+  const conflict = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run",
+    "--methods", "M1,M2", "--ablation", "A00", "--repeat-id", "r1", "--run-order", "1", "--diagnostics"]);
+  assert.notEqual(conflict.status, 0);
+  assert.match(conflict.stderr, /shared M1 Lucas-Kanade backbone only/);
+  const missingProtocol = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run",
+    "--ablation", "A00"]);
+  assert.notEqual(missingProtocol.status, 0);
+  assert.match(missingProtocol.stderr, /P2 runs require --repeat-id/);
+});
+
 test("seed-outside is not reported as a new tracker loss and M0 profiling is not applicable", {timeout: 180_000}, async () => {
   const restore = await editSeed(seed => ({...seed, points: seed.points.map((point, index) => index === 0
     ? {...point, visibility: "outside", x: null, y: null}
