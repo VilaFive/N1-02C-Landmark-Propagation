@@ -1,5 +1,17 @@
 # Tích hợp extension CVAT
 
+## Kiểm lại packaged runtime — 07/12/2026
+
+Đã merge main `e32a283` (gồm PR #61, #58, #56) vào branch tích hợp, không conflict. Main QC đã pass. Không đổi production, M0–M4, contract, CI/policy hoặc quyền DMD; PR #55 tiếp tục draft.
+
+- Build và **318/318 Node test**, **73/73 test tập trung Apply/review/session**, **14/14 script test** pass sau cập nhật base.
+- `verify_apply_runtime.mjs` chạy trên CVAT 2.83.0 với chính dist mới: **22/22 kiểm tra pass**. Có 5 Apply, V/O tường minh, refresh lỗi/không cập nhật adapter, readback/duplicate, 5 Undo/Redo, bỏ redo stack rồi re-Apply, zoom trong held refresh, stale/Stop preflight, Resume, native correction và downstream invalidation, Undo không hồi sinh draft, Save/reload giữ nguyên năm frame. Chỉ có một Save native trong chu trình và một Save setup số; không có browser error hoặc request ghi ngoài dự kiến.
+- Harness Apply giới hạn cả GET và mutation annotation vào fixture synthetic; bỏ các probe DMD/gold, kể cả probe mong đợi HTTP403. Không đọc gold hoặc cấp grant DMD. Fixture mới riêng, không reset hay ghi đè các job cũ.
+- Gói có **41 file**; ZIP SHA256 `7dc2566f5284c09a4906e1d73b53d15066b53b864e5f078ea485cc8c1ab58d88`. Manifest SHA256 theo danh sách đường dẫn/kích thước/hash file là `06810798a942899334ae7675640a532b0ad9fbc812211df7711df72b8b24cabf`; dist trước/sau runtime và bản snapshot đều khớp. Evidence chỉ ở `.local/runtime-20261207/`, gồm `apply/checks.json`, log, hash và gói build.
+- **Harness review lifecycle chưa chạy lại:** fixture có sẵn chưa ở stage Validation và chưa được gán đúng reviewer độc lập. Lead cần đặt stage/assignee qua CVAT; agent không đổi ACL hoặc tự gán reviewer. Harness đã bổ sung giới hạn fixture, kiểm version, explicit reseed, receipt mới sau thu hồi và Save/reload; các bổ sung này mới kiểm cú pháp, chưa được xác minh runtime.
+
+CVAT/Docker đang hoạt động sẵn; không chạy lệnh khởi động hay vượt policy Docker. Cần hoàn tất `verify_review_lifecycle_runtime.mjs` với hai tài khoản và đúng gói trên, rồi Lead nghiệm thu trước bước pilot. Giới hạn audit/cross-browser/unsaved correction và race sau lần đọc cuối bên dưới vẫn còn; chưa có grant ghi DMD, pilot hoặc số đo thời gian/correction mới.
+
 ## Checkpoint chuẩn bị writer DMD sau PR #53 — 05/12, chờ nghiệm thu fixture
 
 Nền main `d2aeace` đã có PR #53/#54. **Chưa mở writer/grant DMD hoặc gold**; parser và kiểm pixel vẫn chỉ chấp nhận fixture synthetic đã biết. Nội dung dưới đây thay mô tả giới hạn PR #53 ở các mục lịch sử: chưa coi test Node hoặc một phần runtime là nghiệm thu DMD.

@@ -26,8 +26,7 @@ let job;
 try{
  assert.equal((await ctx.request.post(base+'/api/auth/login',{data:{username:accounts.tracker.username,password:accounts.tracker.password}})).status(),200);
  assert.equal((await (await ctx.request.get(base+'/api/server/about')).json()).version,'2.83.0');
- const server=async id=>{const r=await ctx.request.get(base+`/api/jobs/${id}/annotations`);assert.equal(r.status(),200);const body=await r.body();return {hash:createHash('sha256').update(body).digest('hex'),data:JSON.parse(body)};};
- const protectedBefore={};for(const key of ['synthetic','S01_sequence','S02_sequence'])protectedBefore[key]=(await server(oldJobs[key].job_id)).hash;
+ const server=async id=>{assert.equal(id,job?.job_id,'annotation reads are fixture-only');const r=await ctx.request.get(base+`/api/jobs/${id}/annotations`);assert.equal(r.status(),200);const body=await r.body();return {hash:createHash('sha256').update(body).digest('hex'),data:JSON.parse(body)};};
  try{job=JSON.parse(await readFile(path.join(out,'fixture-job.json'),'utf8'));}catch{
   assert(process.argv.includes('--prepare-synthetic'),'No known-pixel fixture: explicit --prepare-synthetic required');
   const headers={Authorization:'Token '+accounts.tracker.key},labels=JSON.parse(await readFile('scripts/vf50_bp1_labels.json','utf8'));
@@ -39,10 +38,11 @@ try{
   for(let i=0;i<60;i++){const list=await (await ctx.request.get(base+`/api/jobs?task_id=${task.id}`)).json();if(list.results.length){job={task_id:task.id,job_id:list.results[0].id};break;}await new Promise(r=>setTimeout(r,1000));}assert(job);
   await writeFile(path.join(out,'fixture-job.json'),JSON.stringify({...job,fixture:fixture.FIXTURE_ID}));
  }
+ assert(!Object.values(oldJobs).some(old=>old.job_id===job.job_id),'never use an existing DMD or protected job as the writable fixture');
  const numbers=Array.from({length:fixture.FIXTURE_FRAMES},(_,i)=>i),mapping=Object.fromEntries(numbers.map(n=>[n,n]));
  const grant={origin:base,version:'2.83.0',jobs:{[job.job_id]:{sequenceId:'synthetic-apply-noise',readPixels:true,ungroupedDriverId:'fixture-driver',originalFrames:mapping}}};
  const applyGrant={origin:base,version:'2.83.0',kind:'synthetic',jobs:{[job.job_id]:{taskId:job.task_id,sequenceId:'synthetic-apply-noise',frames:numbers.slice(1),fixture:fixture.FIXTURE_ID}}};
- await ctx.route('**/api/jobs/*/annotations*',async route=>{const r=route.request();if(r.method()==='GET')return route.continue();const allowed=saveAllowed&&new URL(r.url()).pathname===`/api/jobs/${job.job_id}/annotations`,item={method:r.method(),path:new URL(r.url()).pathname,nativeSave:allowed};if(allowed){writes.push(item);await route.continue();}else{blocked.push(item);await route.abort();}});
+ await ctx.route('**/api/jobs/*/annotations*',async route=>{const r=route.request(),fixtureOnly=new URL(r.url()).pathname===`/api/jobs/${job.job_id}/annotations`;if(r.method()==='GET'&&fixtureOnly)return route.continue();const allowed=saveAllowed&&fixtureOnly&&r.method()!=='GET',item={method:r.method(),path:new URL(r.url()).pathname,nativeSave:allowed};if(allowed){writes.push(item);await route.continue();}else{blocked.push(item);await route.abort();}});
  await ctx.route('**/api/jobs/*/data?*',async route=>{const u=new URL(route.request().url()),isOriginal=u.pathname===`/api/jobs/${job.job_id}/data`&&u.searchParams.get('quality')==='original';if(holdPixel&&isOriginal){const held=holdPixel;holdPixel=null;held.enter();await held.pending;await route.continue().catch(()=>{});}else if(failPixel&&isOriginal){failPixel=false;await route.fulfill({status:503,body:'declared synthetic network-fault probe'});}else await route.continue();});
  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
  const runtime=()=>page.evaluate(async()=>{const root=document.getElementById('vilafive-extension');if(!root)return null;window.__runtime=(await import(root.dataset.vfEntry)).getRuntime;const r=window.__runtime();return r?{state:r.adapter.getState(),meta:r.adapter.getMetadata(),session:window.__qa?.c.getState()??r.controls?.getState()??null}:null;});
@@ -165,8 +165,7 @@ try{
  await page.reload();await ready(0);for(let n=1;n<=5;n++){await change(n);const f=(await runtime()).state.frame.faces;assert.deepEqual(f.map(f=>f.points.map(p=>[p.semanticId,p.position,p.visibility])),applied[n].map(f=>f.points.map(p=>[p.semanticId,p.position,p.visibility])));}
  assert.equal((await server(job.job_id)).hash,saved.hash);assert.equal(writes.length-setupWrites,1);
  pass('five saved native frames survive reload exactly; one cycle PATCH, only from native Save');
- for(const key of Object.keys(protectedBefore))assert.equal((await server(oldJobs[key].job_id)).hash,protectedBefore[key]);for(const key of ['S01_gold','S02_gold'])assert.equal((await ctx.request.get(base+`/api/jobs/${oldJobs[key].job_id}/annotations`)).status(),403);
- assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);pass('DMD/old jobs unchanged, gold HTTP403, zero unexpected writes or browser errors');
+ assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);pass('fixture-only annotation access, zero DMD/gold requests, unexpected writes or browser errors');
  await options.locator('#apply-revoke').click();await page.locator('#vilafive-extension').waitFor({state:'detached'});pass('separate Apply grant revocation tears down shipped runtime');
  await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,fixture:fixture.FIXTURE_ID,consecutive_applied_frames:5,real_tracker:'M2',synthetic_confirmation_only:true,production_approval_injected:false,baseline_hash:baseline.hash,saved_hash:saved.hash,cycle_native_save_requests:writes.length-setupWrites,setup_native_save_requests:setupWrites,writes,blocked,errors},null,2));
 }catch(e){const p=ctx.pages().find(p=>p.url().includes('/jobs/'));if(p)await writeFile(path.join(out,'failure-state.json'),JSON.stringify(await p.evaluate(async()=>({session:window.__qa?.c.getState(),metadata:window.__runtime?.()?.adapter.getMetadata(),uiHistory:window.__publicApply?.store.getState().annotation.annotations.history,coreHistory:await window.__publicApply?.store.getState().annotation.job.instance.actions.get()}))));await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,blocked,errors},null,2));throw e;}finally{await ctx.close();}
