@@ -1,0 +1,14 @@
+{
+  "sequence_id": "<sequence>",
+  "revision": "r02",
+  "source_format": "cvat-images-xml-v1",
+  "source_annotation_revision": "<actual r3/r2/r02 from source>",
+  "annotation_revision": "xml-sha256:<actual XML SHA256>",
+  "review_status": "pending_review",
+  "frame_index_kind": "original",
+  "original_frames": [],
+  "annotator_id": "",
+  "reviewer_id": "",
+  "review_request": {"file": "gold/<batch>/review_request.json", "sha256": ""},
+  "decision": {"file": "gold/<batch>/decision.json", "sha256": ""}
+}
