@@ -46,3 +46,5 @@ Sau Mentor Duty 03/12: ưu tiên hoàn thành MVP và phép đo thật. Đây l�
 Mỗi người tự kiểm thử, bàn giao PR đúng scope và một kết quả/giới hạn tái lập. Không ép chạy nhiều hướng cùng lúc. Dương/Hùng chỉ tích hợp vào sản phẩm sau khi module nghiệm thu; Codex không bật Apply khi thiếu quyền. Không tự duyệt gold/seed mình, không tune held-out. [Hợp đồng](CONTRACTS.md), [tích hợp](INTEGRATION.md), [MVP](PRODUCT_SPEC.md).
 
 **Mốc tiếp theo (đề xuất cho báo cáo Chủ nhật 06/12):** chạy M0–M2 trên hai chuỗi dev; QC gold và bảng NME/coverage nếu đủ điều kiện; demo MVP hoặc nêu đúng phần còn chặn. Pilot đo gán tay vs tool chỉ khi workflow có thể dùng thật. Không lấy số synthetic thay số thực.
+
+**Cập nhật Mentor Duty 06/12:** xem [góp ý mentor và hướng triển khai đề xuất](BUILD_PHASE.md#mentor-duty--06122026) về tăng gold, normalizer theo pose và công chỉnh sửa của annotator. Đây là đầu vào cho kế hoạch tiếp theo, chưa thay đổi phân công/scope hoặc protocol hiện hành; chờ Lead chốt trước khi giao việc mới.
