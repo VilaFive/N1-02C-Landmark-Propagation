@@ -192,6 +192,54 @@ class FalseAlarmV02Test(unittest.TestCase):
         self.assertNotIn("order_inversion", codes)
 
 
+class PoseCompensationLimitTest(unittest.TestCase):
+    """Pose compensation explains a residual; it is not evidence that the points are correct.
+
+    Two masking cases found in the PR59 review are locked here: the report must expose the IDs
+    whose checks were skipped or widened, so that a consumer never reads them as verified.
+    """
+
+    def pair(self, seed, pitch=0.0):
+        rng = random.Random(seed)
+        from synthetic_vf50 import random_pose
+        rp = random_pose(rng, strength=0.4)
+        rp.scale = 130.0
+        ref = jitter(project(template(Expression()), rp), rng, 1.0)
+        p = random_pose(rng, rp, strength=0.4)
+        p.pitch_deg = pitch
+        return ref, jitter(project(template(Expression()), p), rng, 1.0), p
+
+    def test_nose_drag_mimicking_pose_is_reported_as_skipped(self):
+        # Frontal head; the tracker drags 11/12/13 down with an offset growing to the tip (12 px).
+        # This is indistinguishable from pitch in 2D: pose is "explained" and the nose is not flagged.
+        ref, cand, p = self.pair(3_000_001)
+        down = 1j * cmath.exp(1j * math.radians(p.roll_deg))
+        for i, share in ((11, 0.35), (12, 0.7), (13, 1.0)):
+            cand[i] += 12 * share * down
+        rep = validate(to_landmarks(ref), to_landmarks(cand))
+        self.assertTrue(rep.fit["pose"]["explained"])
+        self.assertFalse(rep.flagged_ids & set(GROUPS["songmui"]))      # the known miss
+        self.assertEqual(set(rep.pose_skipped), set(GROUPS["songmui"]))  # ...but it is not claimed verified
+        self.assertIn("pose_skipped", rep.as_dict())
+
+    def test_mouth_shift_under_pitch_is_reported_as_compensated(self):
+        # Whole mouth shifted 14 px across the face: caught when frontal, hidden under 20 deg pitch
+        # because the parallax bound widens the mouth tolerance by about |r13|.
+        shift = lambda c, p: {i: z + (14 * cmath.exp(1j * math.radians(p.roll_deg))
+                                      if i in GROUPS["moingoai"] + GROUPS["moitrong"] else 0) for i, z in c.items()}
+        mouth = set(GROUPS["moingoai"] + GROUPS["moitrong"])
+        ref, cand, p = self.pair(3_100_002)
+        frontal = validate(to_landmarks(ref), to_landmarks(shift(cand, p)))
+        self.assertTrue(mouth & frontal.flagged_ids)
+        self.assertEqual(frontal.pose_compensated, {})
+        ref, cand, p = self.pair(3_100_002, pitch=20.0)
+        pitched = validate(to_landmarks(ref), to_landmarks(shift(cand, p)))
+        self.assertTrue(pitched.fit["pose"]["explained"])
+        self.assertFalse(mouth & pitched.flagged_ids)                    # the known miss
+        self.assertTrue(mouth <= set(pitched.pose_compensated))          # ...reported as compensated
+        self.assertGreater(min(pitched.pose_compensated[i] for i in mouth), 14.0)
+
+
 class StructuralTest(unittest.TestCase):
     def test_bp1_outer_lip_rule(self):
         lms = to_landmarks(face(), {33: "occluded"})

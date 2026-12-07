@@ -1,4 +1,4 @@
-# Geometry Validator VF50-BP1 (prototype nghiên cứu, v0.2.0 đã khóa)
+# Geometry Validator VF50-BP1 (prototype nghiên cứu, v0.2.1 đã khóa)
 
 Nhiệm vụ của thư mục này: kiểm tra hình học các landmark VF50 (M3 trong METHODOLOGY), phát hiện **đảo ID, outlier, biến dạng bất thường và drift**, đồng thời **không báo nhầm** khi nhắm mắt, há miệng, cười hay quay đầu vừa phải. Validator chỉ trả về **ID nghi ngờ, lý do và bằng chứng số**. Nó không sửa tọa độ, không đổi visibility và không thay quyết định của người duyệt.
 
@@ -12,15 +12,15 @@ Toàn bộ số liệu dưới đây lấy từ **dữ liệu tổng hợp** ([s
 | [synthetic_vf50.py](synthetic_vf50.py) | Mặt 3D tham số theo BP1 (biểu cảm, yaw/pitch/roll), không dựa trên dữ liệu thật |
 | [run_experiment.py](run_experiment.py) | So sánh 4 phương pháp trên cùng dữ liệu, ghi `synthetic_report.md` và `synthetic_results.json` |
 | [check_cvat_xml.py](check_cvat_xml.py) | Chạy kiểm tra trên file CVAT for images 1.1 ở máy local (hỗ trợ review seed/gold), chỉ đọc |
-| [test_vf50_geometry.py](test_vf50_geometry.py) | 27 unit test (7 test hồi quy cho audit v0.1) |
+| [test_vf50_geometry.py](test_vf50_geometry.py) | 29 unit test (7 test hồi quy cho audit v0.1, 2 test giới hạn bù tư thế) |
 | [make_parity_fixtures.py](make_parity_fixtures.py) | Sinh fixture parity Python → TypeScript cho phiên bản đã khóa (§8) |
-| [test_parity_fixtures.py](test_parity_fixtures.py) | 5 test: fixture tái lập được, khớp version/config, phủ mọi phép kiểm và trạng thái |
+| [test_parity_fixtures.py](test_parity_fixtures.py) | 9 test: fixture tái lập trong dung sai, khớp version/config, phủ mọi phép kiểm/trạng thái/ca giới hạn; quy tắc so sánh |
 
 Chạy (Python ≥ 3.11, chỉ dùng thư viện chuẩn, không thêm dependency):
 ```
 cd research/geometry
 python -m unittest -v test_vf50_geometry test_parity_fixtures
-python make_parity_fixtures.py --check   # fixture đã commit phải tái lập đúng từng byte
+python make_parity_fixtures.py --check   # sinh lại trong bộ nhớ, so với file theo dung sai (không so từng byte)
 python run_experiment.py          # 400 seed kiểm thử, khoảng 20 giây
 python check_cvat_xml.py <annotations.xml> --reference-image <ảnh seed>   # dữ liệu local, không commit kết quả
 ```
@@ -45,6 +45,7 @@ Một điểm **được kiểm tra** khi có tọa độ hữu hạn và không
 - `score = giá trị đo / ngưỡng`. Điểm bị cảnh báo khi score ≥ 1.
 - Khi không đủ căn cứ, kết quả là `unknown`, không phải `ok`.
 - `validate_sequence(reference, frames)` thêm finding `drift`.
+- `pose_skipped`: ID bị **bỏ** kiểm phần dư vì được quy cho tư thế (mũi 10–13). `pose_compensated`: ID có ngưỡng bị **nới** theo cận thị sai, kèm số pixel đã cộng. Cả hai **không phải bằng chứng điểm đúng** (§3.4): `status: "ok"` với hai danh sách này khác rỗng nghĩa là "không thấy lỗi vượt ngưỡng đã nới", không phải "đã xác minh".
 - `fit` có thêm `sigma_px` (σ dùng cho ngưỡng), `sigma_local_px`, `sigma_anchor_px`, `pose` (`explained`, `tip_residual`) và `undecided_checks` (phép kiểm bị bỏ vì không phân xử được, ví dụ `eye_block:mattrai`).
 
 ## 2. Phương pháp, từng bước
@@ -235,6 +236,14 @@ v0.2 **cố ý** đổi một phần độ nhạy lấy ít báo sai, vì một 
    - Một mắt dời **cùng lúc** đầu xoay: trong 2D hai trường hợp gần như không phân biệt; ngưỡng mắt được nới theo thị sai nên recall giảm (mắt dời 15 px ≈ 46–66%).
    - Kính râm (cả hai mắt Outside) → `unknown` vì không còn khóe mắt để chuẩn hóa.
    - Mô hình tư thế dựa trên thứ tự độ sâu giải phẫu của mũi; tỷ lệ 0.2/0.6/1.0 là cận bảo thủ, **chưa đo trên DMD**.
+   - **Bù tư thế có thể che lỗi** (phát hiện khi review PR59; khóa bằng `PoseCompensationLimitTest` và hai ca `limit_*` trong fixture). Đo trên 100 seed riêng (3 000 000+), nhiễu 1 px, d ≈ 130 px:
+
+     | Ca | Kết quả |
+     |---|---|
+     | Mặt thẳng, tracker kéo 11/12/13 theo hướng xuống, tăng dần tới chóp (13 lệch 8 / 12 / 16 px) | bị coi là tư thế và mũi không bị báo ở 36% / 88% / 99% frame; mũi được báo 0% |
+     | Cả miệng lệch ngang 10 / 14 px | mặt thẳng: bắt 73% / 100%; cúi 20°: chỉ 1% / 1% vì ngưỡng được cộng ≈ \|r13\| |
+
+     Nguyên nhân: trong 2D, một lỗi kéo mũi tăng dần theo độ sâu giống hệt cúi/quay đầu; cận thị sai là đẳng hướng nên nới cả hướng ngang mặt dù cúi chủ yếu làm dịch theo chiều dọc. **Bù tư thế chỉ là một cách giải thích phần dư, không phải bằng chứng điểm đúng**: các ID trong `pose_skipped`/`pose_compensated` phải được hiển thị là "chưa xác minh", không được tính vào tỷ lệ "đạt" hay dùng để tự chấp nhận proposal. Hướng giảm (chưa làm, cần dữ liệu thật): cận thị sai có hướng theo r13, và kiểm tính nhất quán của tư thế theo thời gian.
    - Tất cả số liệu là tổng hợp; template 3D tự viết, không phải mặt người thật.
 
 ## 4. Bảng quy tắc hình học theo vùng (VF50-BP1)
@@ -275,21 +284,34 @@ Các ví dụ này đều có trong `test_vf50_geometry.py` và `run_experiment.
 - **Vì sao chấp nhận recall trượt bờ giảm từ 67% xuống 33%?** Ở nhiễu 1 px v0.1 nhạy hơn, nhưng ở nhiễu 1.5–2 px (gần thực tế) v0.1 báo đỏ 61–98% frame, tức không dùng được. Điểm vận hành mới chọn có chủ đích và chỉnh được (§3.3).
 
 ## 7. Bước tiếp theo (cần Lead duyệt)
-1. Lead duyệt interface `checkPair / checkSequence → {status, findings[{semanticId, code, score, evidence}], notChecked, fit, version, config}` cho bản TypeScript.
-2. Port v0.2.0 sang TypeScript (`packages/qc-core/src/geometry/`); test TS phải qua toàn bộ fixture parity ở §8.
+1. Lead chốt interface cho bản TypeScript. Thiết kế đề xuất (chưa phải contract chung):
+   ```ts
+   checkPair(reference, candidate, config?) / checkSequence(reference, frames, config?) → {
+     version: "vf50-geometry/0.2.1", config: string,          // config_fingerprint
+     status: "ok" | "warning" | "unknown", reason: string | null,
+     findings: {semanticId, code, score, evidence}[],         // chỉ cảnh báo, không sửa điểm
+     notChecked: number[],                                    // thiếu tọa độ, outside, lost
+     poseSkipped: number[],                                   // bỏ kiểm phần dư vì quy cho tư thế
+     poseCompensated: {semanticId, addedTolerancePx}[],       // ngưỡng bị nới theo thị sai
+     fit: {...}                                               // sigma, pose, scale..., chẩn đoán
+   }
+   ```
+   `poseSkipped` và `poseCompensated` bắt buộc có (kể cả rỗng). Lớp tích hợp không được hiển thị các ID này là "đạt" hay dùng chúng làm bằng chứng điểm đúng (§3.4).
+2. Port v0.2.1 sang TypeScript (`packages/qc-core/src/geometry/`); test TS phải qua toàn bộ fixture parity ở §8.
 3. Chạy trên prediction M2 đã freeze của S01/S02 qua evaluator: tỷ lệ cảnh báo trên frame có/không có lỗi vượt dung sai theo gold, không đưa gold cho developer.
 4. Khi có số liệu thật, chọn lại điểm vận hành (z, hệ số an toàn) theo chi phí cảnh báo sai so với bỏ sót.
 
 ## 8. Khóa phiên bản và fixture parity
-- **Phiên bản:** `VERSION = "vf50-geometry/0.2.0"`; tham số được định danh bằng `config_fingerprint()` = 16 ký tự đầu SHA-256 của JSON chuẩn hóa của `Config` (hiện `6432e4872f033e0e`). Cả hai nằm trong mọi report (`version`, `config`). Đổi hành vi hoặc tham số mặc định → tăng `VERSION` và sinh lại fixture; test sẽ báo nếu quên.
-- **Fixture:** [vf50-geometry-parity-0.2.0.json](../../packages/qc-core/tests/geometry/fixtures/vf50-geometry-parity-0.2.0.json), 27 ca, **chỉ dữ liệu tổng hợp**, seed riêng 2 000 000+ (tách khỏi dev, test và probe Lead):
+- **Phiên bản:** `VERSION = "vf50-geometry/0.2.1"` (0.2.1 chỉ thêm `pose_skipped`/`pose_compensated` vào đầu ra, quyết định không đổi so với 0.2.0); tham số được định danh bằng `config_fingerprint()` = 16 ký tự đầu SHA-256 của JSON chuẩn hóa của `Config` (hiện `6432e4872f033e0e`). Cả hai nằm trong mọi report (`version`, `config`). Đổi hành vi hoặc tham số mặc định → tăng `VERSION` và sinh lại fixture; test sẽ báo nếu quên.
+- **Fixture:** [vf50-geometry-parity-0.2.1.json](../../packages/qc-core/tests/geometry/fixtures/vf50-geometry-parity-0.2.1.json), 29 ca, **chỉ dữ liệu tổng hợp**, seed riêng 2 000 000+ (tách khỏi dev, test và probe Lead):
   - 8 ca hợp lệ (cứng, nhắm mắt, ngáp, cười + nhướn mày, cúi 25°, yaw 15°, nhiễu 2 px mặt nhỏ, occluded/lost/outside);
   - 10 ca lỗi phủ đủ 9 mã kiểm một frame (kể cả mắt dời và `corner_shift`);
+  - 2 ca giới hạn `limit_*` (mũi bị kéo giống tư thế, miệng lệch khi cúi 20°): kỳ vọng là **không báo** nhưng phải trả đúng `pose_skipped`/`pose_compensated`;
   - 4 ca `unknown` (thiếu neo, kính râm, cúi 50°, scale ×3);
   - 2 chuỗi 8 frame (drift / sạch) và 3 ca `structural_check`.
 - **Định dạng đầu vào** theo contract TS: `{semanticId, position: {x,y} | null, visibility, state}`; reference là seed, candidate là output tracker (`visibility: "unknown"`, `state: "proposed"`). Tọa độ làm tròn 1e-3 px **trước** khi chạy, nên đầu vào lưu trong file đúng là đầu vào đã kiểm.
-- **Đầu ra kỳ vọng** lưu độ chính xác đầy đủ (không làm tròn như `as_dict`): status, reason, not_checked, findings (id, code, score, evidence), score theo ID, fit.
-- **Tiêu chí parity cho TS:** chuỗi, số nguyên, thứ tự và tập ID/mã phải khớp tuyệt đối; số thực khớp với |Δ| ≤ 1e-9 + 1e-9·|giá trị|. Mỗi ca chỉ được giữ khi mọi score cách ngưỡng 1.0 ít nhất 0.02, nên sai khác ở bit cuối không thể lật quyết định; biên còn lại lưu trong `min_score_margin`.
+- **Đầu ra kỳ vọng** lưu độ chính xác đầy đủ (không làm tròn như `as_dict`): status, reason, not_checked, findings (id, code, score, evidence), score theo ID, fit, pose_skipped, pose_compensated.
+- **Tiêu chí parity cho TS** (`make_parity_fixtures.compare`, dùng chung cho `--check` và test; file **không** được so từng byte): status, reason, ID, mã, not_checked, pose_skipped, khóa và độ dài danh sách phải khớp tuyệt đối; số thực khớp với |Δ| ≤ 1e-9 + 1e-9·|giá trị| (`tolerance` trong file). Mỗi ca chỉ được giữ khi mọi score cách ngưỡng 1.0 ít nhất 0.02, nên sai khác ở bit cuối không thể lật quyết định; biên còn lại lưu trong `min_score_margin`.
 - Đã kiểm bộ so sánh: đổi `noise_safety` 1e-7 hoặc `z` 4 → 3.9 đều bị phát hiện.
 
 Nguồn: R5 Umeyama 1991; R7 Fischler & Bolles 1981; R10 Wu et al. 2018 (NME/normalizer); Sorkine 2006, *Differential Representations for Mesh Processing*, Computer Graphics Forum 25(4) (tọa độ Laplace); Rousseeuw 1984, *Least Median of Squares Regression*, JASA 79(388) (LMedS, đã thử và không dùng). Xem [ALGORITHM_THEORY](../../docs/ALGORITHM_THEORY.md).

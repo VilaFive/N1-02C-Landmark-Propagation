@@ -2,7 +2,7 @@
 
     cd research/geometry
     python make_parity_fixtures.py            # write the fixture file
-    python make_parity_fixtures.py --check    # regenerate in memory, fail if the file differs
+    python make_parity_fixtures.py --check    # regenerate in memory, compare with the file (tolerance)
 
 Synthetic data only (synthetic_vf50.py). Seeds 2_000_000+ are reserved for fixtures and are
 disjoint from dev (0-199, 60_000+, 90_000+), test (1000-1399) and the Lead probes.
@@ -30,7 +30,7 @@ from vf50_geometry import (GROUPS, VERSION, Config, config_fingerprint, structur
                            validate_sequence)
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "packages" / "qc-core" / "tests" / "geometry" / "fixtures" / "vf50-geometry-parity-0.2.0.json"
+OUT = ROOT / "packages" / "qc-core" / "tests" / "geometry" / "fixtures" / f"vf50-geometry-parity-{VERSION.split('/')[1]}.json"
 SEED_BASE = 2_000_000
 MIN_MARGIN = 0.02
 MAX_TRIES = 300
@@ -188,6 +188,20 @@ def seq_case(name, desc, corrupt):
     return {"name": name, "kind": "sequence", "description": desc, "build": build, "accept": accept}
 
 
+# Appended last so that adding them did not change the seeds of the earlier cases.
+LIMITS = [
+    # Known limits (README §3.4): pose compensation hides these errors, but must report the IDs.
+    case_error("limit_nose_drag_as_pose", "Tracker drags 11-13 with a tip-growing offset (12 px): read as pitch.",
+               lambda c, p, r: {i: z + ({11: 0.35, 12: 0.7, 13: 1.0}.get(i, 0) * 12j * cmath.exp(1j * math.radians(p.roll_deg)))
+                                for i, z in c.items()},
+               lambda rep: rep.fit.get("pose", {}).get("explained") and set(rep.pose_skipped) == set(GROUPS["songmui"])
+               and not rep.flagged_ids & set(GROUPS["songmui"])),
+    case_error("limit_mouth_shift_under_pitch", "Whole mouth shifted 14 px across the face under 20 deg pitch.",
+               lambda c, p, r: move(c, GROUPS["moingoai"] + GROUPS["moitrong"], 14 * cmath.exp(1j * math.radians(p.roll_deg))),
+               lambda rep: rep.fit.get("pose", {}).get("explained")
+               and set(GROUPS["moingoai"] + GROUPS["moitrong"]) <= set(rep.pose_compensated), pitch=20.0),
+]
+
 SEQUENCES = [seq_case("seq_creeping_nose_tip", "Nose tip creeps 2.2 px/frame for 8 frames.", True),
              seq_case("seq_clean", "Clean 8-frame sequence: no drift.", False)]
 
@@ -208,7 +222,28 @@ def report_raw(rep) -> dict:
             "findings": [{"id": f.id, "code": f.code, "score": f.score, "evidence": _num(f.evidence)}
                          for f in sorted(rep.findings, key=lambda f: (f.id, f.code))],
             "scores": {str(k): v for k, v in sorted(rep.scores.items())},
-            "fit": _num(rep.fit)}
+            "fit": _num(rep.fit), "pose_skipped": rep.pose_skipped,
+            "pose_compensated": {str(k): v for k, v in sorted(rep.pose_compensated.items())}}
+
+
+def compare(got, want, tol=TOLERANCE, path="$") -> list[str]:
+    """Parity rule shared with the TypeScript port. Strings, ints, booleans, None, keys and list
+    lengths must match exactly (status, reason, IDs, codes, not_checked); floats must satisfy
+    |got - want| <= abs + rel * |want|. Returns the list of mismatches (empty = parity)."""
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    if isinstance(want, float) or (isinstance(got, float) and num(want)):
+        if not num(got) or abs(got - want) > tol["abs"] + tol["rel"] * abs(want):
+            return [f"{path}: {got!r} != {want!r}"]
+        return []
+    if isinstance(want, dict):
+        if not isinstance(got, dict) or sorted(got) != sorted(want):
+            return [f"{path}: keys {sorted(got) if isinstance(got, dict) else got!r} != {sorted(want)}"]
+        return [m for k in want for m in compare(got[k], want[k], tol, f"{path}.{k}")]
+    if isinstance(want, list):
+        if not isinstance(got, list) or len(got) != len(want):
+            return [f"{path}: length/type differs"]
+        return [m for i, (g, w) in enumerate(zip(got, want)) for m in compare(g, w, tol, f"{path}[{i}]")]
+    return [] if (got == want and type(got) is type(want)) else [f"{path}: {got!r} != {want!r}"]
 
 
 def margin(scores) -> float | None:
@@ -260,7 +295,7 @@ def build() -> dict:
     cfg_dict = asdict(cfg)
     cfg_dict["checks"] = sorted(cfg_dict["checks"])
     cfg_dict["scale_range"] = list(cfg_dict["scale_range"])
-    cases = [run_case(s, cfg, i) for i, s in enumerate(CASES + SEQUENCES)] + structural_cases()
+    cases = [run_case(s, cfg, i) for i, s in enumerate(CASES + SEQUENCES + LIMITS)] + structural_cases()
     codes = sorted({f["code"] for c in cases if c["kind"] == "pair" for f in c["expected"]["findings"]}
                    | {d["code"] for c in cases if c["kind"] == "sequence" for d in c["expected"]["drift"]})
     return {"version": VERSION, "config_id": config_fingerprint(cfg), "config": cfg_dict,
@@ -284,9 +319,13 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     text = dumps(build())
     if args.check:
-        same = args.out.exists() and args.out.read_text(encoding="utf-8") == text
-        print("parity fixtures reproduced" if same else f"MISMATCH: regenerate {args.out}")
-        return 0 if same else 1
+        if not args.out.exists():
+            print(f"MISSING: {args.out}")
+            return 1
+        diff = compare(json.loads(text), json.loads(args.out.read_text(encoding="utf-8")))
+        print("parity fixtures reproduced (within tolerance)" if not diff
+              else f"MISMATCH ({len(diff)}):\n" + "\n".join(diff[:20]))
+        return 0 if not diff else 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(text, encoding="utf-8", newline="\n")
     data = json.loads(text)

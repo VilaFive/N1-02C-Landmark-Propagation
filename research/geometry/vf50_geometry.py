@@ -1,4 +1,4 @@
-"""VF50-BP1 geometry validator prototype, v0.2.0 (VF-044, research only).
+"""VF50-BP1 geometry validator prototype, v0.2.1 (VF-044, research only).
 
 The validator compares a candidate frame (tracker proposal) with a reviewed
 reference frame (seed) and returns *warnings only*: suspicious IDs, a reason
@@ -31,7 +31,7 @@ import json
 import math
 from dataclasses import asdict, dataclass, field
 
-VERSION = "vf50-geometry/0.2.0"
+VERSION = "vf50-geometry/0.2.1"
 
 # --------------------------------------------------------------------------
 # VF50-BP1 topology (scripts/vf50_bp1_labels.json, docs/VF50_GUIDELINE.md)
@@ -129,8 +129,13 @@ class Config:
     # ---- out-of-plane head rotation (v0.2) ----------------------------------------------------
     # The nose protrudes (root < bridge < tip in depth), so pitch/yaw move 11-13 coherently in one
     # direction with a magnitude that grows towards the tip. When that pattern is present the nose
-    # residual is explained by pose, not by a tracking error: nose residual checks are skipped and
-    # reported in not_checked_reason. Above pose_unknown the 2D model is not trusted at all.
+    # residual is attributed to pose: nose residual checks are skipped (Report.pose_skipped) and the
+    # other tolerances are widened by the parallax bound (Report.pose_compensated). Above
+    # pose_unknown the 2D model is not trusted at all.
+    # LIMITATION: this is an explanation, not evidence that the points are correct. A tracker that
+    # drags 11-13 with a tip-growing offset mimics pose and is not flagged; an error smaller than the
+    # parallax bound (e.g. the whole mouth shifted ~14 px under 20 deg pitch) is hidden. Consumers
+    # must treat pose_skipped / pose_compensated IDs as "not verified", never as "ok" (README §3.4).
     pose_check: bool = True
     pose_min: float = 0.06            # tip residual (units of d_t) from which pose is considered
     pose_cos: float = 0.8             # min cosine between the residual directions of 12 and 13
@@ -182,6 +187,9 @@ class Report:
     scores: dict[int, float]          # per-ID max score (continuous, for drift)
     not_checked: list[int]
     config_id: str = ""
+    # Pose compensation is NOT evidence that a point is correct (README §3.4):
+    pose_skipped: list[int] = field(default_factory=list)          # residual check skipped (nose)
+    pose_compensated: dict[int, float] = field(default_factory=dict)  # id -> tolerance added, px
 
     @property
     def flagged_ids(self) -> set[int]:
@@ -192,7 +200,8 @@ class Report:
                 "status": self.status, "reason": self.reason, "fit": self.fit,
                 "suspicious_ids": sorted(self.flagged_ids),
                 "findings": [f.as_dict() for f in sorted(self.findings, key=lambda f: (f.id, f.code))],
-                "not_checked": self.not_checked}
+                "not_checked": self.not_checked, "pose_skipped": self.pose_skipped,
+                "pose_compensated": {str(k): round(v, 3) for k, v in sorted(self.pose_compensated.items())}}
 
 
 # --------------------------------------------------------------------------
@@ -724,9 +733,20 @@ def _validate(reference, candidate, cfg: Config) -> Report:
                 "translation": [b.real, b.imag], "d_ref_px": d_ref, "d_t_px": d_t,
                 "anchor_inliers": inliers, "anchor_outliers": outliers,
                 "sigma_px": sigma, "sigma_local_px": sigma_local, "sigma_anchor_px": sigma_hat, "pose": pose,
-                "pose_skipped_ids": sorted(pose_skip), "undecided_checks": undecided,
+                "undecided_checks": undecided,
                 "regions_without_local_checks": skipped_regions}
-    return Report(status, None, fit_info, findings, scores, not_checked)
+    # IDs whose tolerance was widened by the parallax bound (largest widening of any check, px).
+    pose_comp = {}
+    if parallax > 0:
+        for i in both:
+            if i in pose_skip:
+                continue
+            share = depth_share(i)
+            if REGION_OF[i] in ("mattrai", "matphai"):
+                share = max(share, cfg.pose_eye_share)
+            pose_comp[i] = share * parallax * d_t
+    return Report(status, None, fit_info, findings, scores, not_checked,
+                  pose_skipped=sorted(pose_skip & set(both)), pose_compensated=pose_comp)
 
 
 def fit_mode_robust(cfg: Config) -> bool:
