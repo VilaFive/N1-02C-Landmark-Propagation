@@ -1,0 +1,1 @@
+pilot_id,trial_id,annotator_id,condition,sequence_id,start_original_frame,end_original_frame,seed_original_frame,phase,start_monotonic_s,end_monotonic_s,duration_s,clock_id,review_complete,excluded,exclusion_reason,method,config_sha256,seed_revision,protocol_revision,notes
