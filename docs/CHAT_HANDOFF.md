@@ -1,4 +1,40 @@
-# Checkpoint tích hợp — 05/12/2026, sau PR #51
+# Bàn giao evaluator — 06/12/2026
+
+Lead PHai237 đã nghiệm thu NME dev P0 r2 trên đủ 8 frame gold và yêu cầu đóng băng `dev-r02-run01`. Checkpoint code evaluator là `1f19f0066db6f929d32954671e4d9cb2d4eb4105`, được Claude review độc lập APPROVE theo xác nhận chính thức của Lead; đây không phải review đã ghi trên GitHub. [PR #56](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/56) chờ Lead review/merge. Phần cập nhật bàn giao chỉ sửa tài liệu; không chạy lại thực nghiệm.
+
+## Kết quả đã nghiệm thu
+
+Ghép theo sequence, frame gốc, face và semantic ID BP1. Có 399 điểm gold hợp lệ để chấm, 1 Outside bị loại, 0 Occluded, 0 normalizer không hợp lệ; common support gồm 389 điểm. NME dưới đây là micro, trình bày bằng phần trăm; pixel là khoảng cách Euclidean trung bình trên prediction hợp lệ.
+
+| Phương pháp | Điểm hợp lệ / gold eligible | Coverage | NME | NME common support | Sai số trung bình (px) |
+|---|---:|---:|---:|---:|---:|
+| M0 | 399/399 | 100,0000% | 21,5711% | 21,3719% | 20,4116 |
+| M1 | 389/399 | 97,4937% | 4,2261% | 4,2261% | 4,0575 |
+| M2 | 389/399 | 97,4937% | 4,2261% | 4,2261% | 4,0575 |
+
+Trên cùng support, M1/M2 giảm NME tương đối 80,2260% so với M0. Cả hai mất 10 slot frame–ID ở lông mày; không có frame nào đủ toàn bộ điểm eligible, nên complete-frame NME là N/A. Coverage lông mày phải/trái theo giải phẫu người lái lần lượt 80% và 95%. Không chuyển số lost thành số thao tác sửa.
+
+Normalizer `eye-corner-midpoints-v1` theo [BENCHMARK](BENCHMARK.md) là protocol dev nội bộ được Lead duyệt, chưa được mentor xác nhận. Tám frame thuộc hai sequence cùng session, không phải kiểm định tổng quát hóa. M1/M2 giống nhau trên gold; kiểm toàn bộ prediction phát hiện hai slot khác nhau ngoài tập gold. Config còn khác `ablation.ambiguityRejectionEnabled` ngoài FB, nên chưa cô lập được tác dụng FB. Visibility của tracker chưa xác nhận; không có số accuracy visibility.
+
+## Đóng băng và provenance
+
+Run giữ nguyên CSV, báo cáo, biểu đồ, manifest, quyết định review, revision nguồn, seed nguyên bytes và lineage. Batch đánh giá r02 độc lập revision annotation nguồn; không đổi r3 thành r02. Artifact thật, hash đầu vào, receipt và đường dẫn riêng chỉ lưu ở vùng ignored/private. Biên bản nghiệm thu và danh mục SHA256 được tạo riêng ngoài run, không viết lại seal hoặc ZIP đã bàn giao. Không đưa ảnh, XML, tọa độ, kết quả từng frame hay link Drive riêng lên Git.
+
+Trước nghiệm thu đã có 72/72 regression và 5/5 kiểm tra bổ sung về hash XML/visibility cấp skeleton; arithmetic được đối chiếu độc lập. 60 file nguồn giữ nguyên hash; 23 file bàn giao gồm ZIP đã được đọc lại và kiểm bytes. Đây là bằng chứng của lượt chạy đã hoàn tất, không phải test/thực nghiệm mới trong cập nhật tài liệu này.
+
+## P1 và phần việc tiếp
+
+[PR #57](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/57) còn mở, HEAD `df4d952`, chưa merge. Theo báo cáo Quang trong PR: cache pyramid opt-in giữ prediction parity với P0 trên 36 tổ hợp; speedup median sequence cache-off/on là 1,790×/1,642× cho M1/M2 ở sequence thứ nhất và 1,796×/1,475× ở sequence thứ hai. Đây là báo cáo runtime Node trên DMD, chưa được evaluator xác minh độc lập từ artifact P1. File timing đã commit trong PR là synthetic, không thay bằng chứng DMD. Coverage proposal của P1 khác mẫu số coverage theo gold ở bảng trên. Hai seed P0 đã được evaluator nhận và kiểm hash; dòng seed handoff pending trong mô tả P1 không còn là blocker của P0.
+
+- Lead review/merge checkpoint tài liệu PR #56; giữ code evaluator đã duyệt và run đóng băng làm mốc so sánh. Không tự merge hoặc đổi scope/CI, PR #55.
+- Quang bàn giao artifact P1 qua đích được xác minh quyền; reviewer độc lập kiểm config/cache mode, hash, parity, median/p95 và môi trường trước nghiệm thu. Chưa tự bật cache/Apply, chưa suy runtime thành thời gian gán nhãn.
+- Giữ phân tích lông mày thành quan sát dev; nguyên nhân ảnh chưa được gán độc lập. Mọi thay đổi thuật toán hoặc đối chứng FB cần nhiệm vụ và run mới được Lead duyệt, không tune theo gold của run này.
+- Lead/mentor chốt protocol và thiết kế pilot; chỉ chạy khi workflow assisted được nghiệm thu và có quyền. [PILOT_PROTOCOL](../benchmark/evaluation/PILOT_PROTOCOL.md) cùng hai CSV hiện là bản chuẩn bị, chưa có time/correction thực đo.
+- Bản trình bày mentor: [tóm tắt thực nghiệm](../benchmark/evaluation/MENTOR_SUMMARY.md). Chưa có số tiết kiệm thời gian gán nhãn, corrections/frame hoặc nghiệm thu sản phẩm từ NME dev.
+
+---
+
+# Snapshot tích hợp lịch sử — 05/12/2026, sau PR #51
 
 Main nền `0830e81` đã ghép PR #51, QC CI main đã xác minh pass. Codex tiếp tục trên branch được giao `lead/VF-048-integration`, không sửa M0–M4, CI/policy hoặc quyền DMD/gold. Checkpoint mới chỉ synthetic; thiết kế writer DMD được Lead duyệt ngày 05/12 làm cơ sở bước sau, **chưa cấp quyền ghi**.
 
