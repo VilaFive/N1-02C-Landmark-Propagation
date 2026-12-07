@@ -222,3 +222,10 @@ test('after reseed, viewing an earlier labelled frame keeps the lineage; an obse
  assert.deepEqual(invalidated,[0],'an observed edit before the seed invalidates only that frame proof');
  f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),draft,'lineage after the seed is untouched');f.dispose();
 });
+test('viewing pre-existing target labels bars the lineage without revoking proofs; an observed edit revokes',async()=>{
+ const f=await setup();const invalidated=[];f.approvals.invalidate=n=>invalidated.push(n);f.c.start();await until(()=>f.c.getState().phase==='done');
+ const labelled=snapshot(2);labelled.skeletons=snapshot().skeletons.map(s=>({...s,frame:2}));f.adapter.update(origin,labelled);await tick();
+ assert.equal(f.c.getDraft(),null);assert.match(f.c.getState().reason,/nhãn native/);assert.deepEqual(invalidated,[],'first view of saved labels is not an edit');
+ f.adapter.update(origin,snapshot(3));f.adapter.update(origin,labelled);await tick();assert.deepEqual(invalidated,[],'revisiting the same revision is not an edit');
+ const edited=structuredClone(labelled);edited.skeletons[0].elements[0].points[0]+=.25;f.adapter.update(origin,edited);await tick();assert.deepEqual(invalidated,[2]);f.dispose();
+});

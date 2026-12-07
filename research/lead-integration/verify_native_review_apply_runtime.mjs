@@ -15,8 +15,10 @@ await mkdir(out,{recursive:true});
 const accounts=JSON.parse(await readFile(path.join(configArg,'.local/vf043/accounts.json'),'utf8')),job=JSON.parse(await readFile(jobFile,'utf8'));
 const fixture=await import(pathToFileURL(path.join(pack,'extension/src/integration/synthetic-fixture.js')).href);
 assert.equal(job.fixture,fixture.FIXTURE_ID,'combined runtime requires the known numeric fixture');
-const root=Number(rootArg),target=root+1,downstream=root+2,away=root+3,base='http://localhost:8080';
-assert(Number.isInteger(root)&&root>=0&&away<fixture.FIXTURE_FRAMES,'root, three empty frames after it');
+// Needs only two empty frames after the saved root; the downstream empty frame doubles as the
+// neutral frame used to leave and re-observe. root+3 is only read as pixels (Resume hold).
+const root=Number(rootArg),target=root+1,downstream=root+2,away=downstream,base='http://localhost:8080';
+assert(Number.isInteger(root)&&root>=0&&root+3<fixture.FIXTURE_FRAMES,'root, two empty targets and one later frame');
 const checks=[],writes=[],blocked=[],foreign=[],audits=[],errors=[],faults=[],reads=[],dialogs=[],contexts=[];
 let saving=false,issueFaults=0,holdPixel=null;
 const pass=s=>{checks.push(s);console.log('PASS',s);};
@@ -67,8 +69,8 @@ async function drag(page){const before=await page.evaluate(()=>({meta:window.__r
  const node=page.locator('#cvat_canvas_shape_'+before.meta.skeletons.at(-1).elements[0].clientId),box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
  await page.mouse.move(x,y);await page.waitForTimeout(150);await page.mouse.down();await page.mouse.move(x+9,y+6,{steps:10});await page.mouse.up();
  await page.waitForFunction(b=>JSON.stringify(window.__r().adapter.getState().frame.faces.map(f=>f.points.map(p=>p.position)))!==b,before.faces);return before.faces;}
-// Leave through an empty frame so revisiting re-observes without touching other saved roots.
-async function review(page,frame){await move(page,away);await move(page,frame);const button=page.getByRole('button',{name:'Xác nhận review độc lập',exact:true});await button.waitFor({timeout:30000});accept(page);await button.click();
+// The reviewer arrives at the frame after the grant exists, so arrival is the observation.
+async function review(page,frame){if(await page.evaluate(()=>window.__r().adapter.getMetadata().currentCvatFrame)!==frame)await move(page,frame);const button=page.getByRole('button',{name:'Xác nhận review độc lập',exact:true});await button.waitFor({timeout:30000});accept(page);await button.click();
  await why(page).filter({hasText:'Đã review độc lập'}).waitFor({timeout:30000});return Number(/issue #(\d+)/.exec(await why(page).innerText())[1]);}
 // A session without a seed adopts a matching receipt on observation; an existing different seed
 // needs the explicit "Dùng seed đã duyệt" action. Either way Start must be bound to this frame.
@@ -85,7 +87,7 @@ try{
  assert.equal((await get('/api/server/about')).version,'2.83.0');
  const [u,v,j,t,initial]=await Promise.all([get('/api/users/self'),(async()=>{const r=await reviewer.request.get(base+'/api/users/self');assert.equal(r.status(),200);return r.json();})(),get(`/api/jobs/${job.job_id}`),get(`/api/tasks/${job.task_id}`),get(`/api/jobs/${job.job_id}/annotations`)]);
  assert.equal(t.owner.id,u.id);assert.equal(j.assignee?.id,v.id);assert.notEqual(u.id,v.id);assert.equal((await reviewer.request.get(base+`/api/tasks/${job.task_id}`)).status(),200,'reviewer must read task owner; never elevated here');
- assert.equal(initial.shapes.filter(s=>s.frame===root).length,7);assert(!initial.shapes.some(s=>[target,downstream,away].includes(s.frame)),'targets must be empty; never overwrite');
+ assert.equal(initial.shapes.filter(s=>s.frame===root).length,7);assert(!initial.shapes.some(s=>[target,downstream].includes(s.frame)),'targets must be empty; never overwrite');
  const issuesBefore=new Set((await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).map(i=>i.id)),initialHash=digest(canonical(initial.shapes));
  pass('fixture preflight: owner/assigned reviewer distinct, saved root with 7 skeletons, empty targets, reviewer reads owner metadata');
  const lead=await open(owner,'owner',true),rev=await open(reviewer,'reviewer',false);

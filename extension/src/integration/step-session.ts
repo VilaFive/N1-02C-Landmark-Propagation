@@ -42,8 +42,11 @@ export class StepControls implements TrackingControls{
     for(const n of this.barriers)if(n<=m.currentCvatFrame)this.barriers.delete(n);
   }
   private access(){return this.pin?this.pin.reason():this.deps.pixels.accessReason();}
-  private nativeEdited(frame:number,hasNative:boolean){
-    this.deps.approvals.invalidate?.(frame);
+  /** edited: a revision change was observed (or the writer proved a correction). Labels that
+   * already existed when first viewed still bar the lineage but are not evidence of an edit,
+   * so they never revoke a review proof for that frame. */
+  private nativeEdited(frame:number,hasNative:boolean,edited=true){
+    if(edited)this.deps.approvals.invalidate?.(frame);
     this.deps.writer?.invalidateFrom(frame);for(const n of this.applyFeedback.keys())if(n>=frame)this.applyFeedback.delete(n);
     this.cancel();this.store.onFrameEdited(frame);this.paused=true;this.requiresRestart=true;
     if(hasNative)this.barriers.add(frame);else this.barriers.delete(frame);
@@ -76,7 +79,7 @@ export class StepControls implements TrackingControls{
         const effect=nativeEffect;
         if(effect==="applied"||effect==="undo"||effect==="pending")this.barriers.delete(m.currentCvatFrame);
         else{
-          this.nativeEdited(m.currentCvatFrame,s.frame.faces.length>0);
+          this.nativeEdited(m.currentCvatFrame,s.frame.faces.length>0,previous!==undefined&&previous!==s.frame.key.revision);
         }
       }
       this.nativeKeys.set(m.currentCvatFrame,s.frame.key.revision);
