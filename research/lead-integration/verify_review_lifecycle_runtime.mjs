@@ -13,7 +13,7 @@ const fixture=await import(pathToFileURL(path.join(pack,'extension/src/integrati
 assert.equal(job.fixture,fixture.FIXTURE_ID,'review lifecycle requires the known numeric fixture');
 const rootFrame=Number(rootArg),targetFrame=Number(targetArg),base='http://localhost:8080',checks=[],writes=[],audits=[],contexts=[];
 assert(Number.isInteger(rootFrame)&&rootFrame>=0&&Number.isInteger(targetFrame)&&targetFrame>rootFrame&&targetFrame<8);
-let saving=false;const pass=s=>{checks.push(s);console.log('PASS',s);};
+let saving=false;const state={};const pass=s=>{checks.push(s);console.log('PASS',s);};
 const permission={origin:base,version:'2.83.0',jobs:{[job.job_id]:{sequenceId:'synthetic-review-noise',readPixels:true,ungroupedDriverId:'fixture-driver',originalFrames:Object.fromEntries(Array.from({length:8},(_,i)=>[i,i]))}}};
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const canonical=shapes=>[...shapes].sort((a,b)=>a.id-b.id).map(s=>({...s,elements:[...s.elements].sort((a,b)=>a.id-b.id)}));
@@ -46,7 +46,7 @@ try{
  assert.equal(initial.shapes.filter(s=>s.frame===rootFrame).length,7);assert(!initial.shapes.some(s=>s.frame===targetFrame),'never overwrite saved target');
  const issuesBefore=new Set((await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).map(i=>i.id));
  const lead=await open(owner);lead.once('dialog',d=>d.accept());await lead.evaluate(({u,v})=>{const r=window.__r();return window.__p.createGrant(r.adapter.getState().frame,r.adapter.getMetadata(),u,v,()=>true);},{u:u.id,v:v.id});
- const review=await open(reviewer);review.once('dialog',d=>d.accept());const receipt1=await review.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});
+ const review=await open(reviewer);review.once('dialog',d=>d.accept());const receipt1=await review.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});state.receipt1=receipt1;
  assert(await resolve(lead));assert(await resolve(review));assert(await valid(lead));assert(await valid(review));pass('two real accounts consume one exact server-authored receipt from packaged provider');
  await lead.evaluate(()=>window.__r().controls.reseed());assert.equal(await lead.evaluate(()=>window.__r().controls.getState().canStart),true);
  assert.equal(await lead.evaluate(()=>window.__r().controls.getState().progress.done),0);assert.equal(await lead.evaluate(()=>window.__r().controls.getState().canApply),false);
@@ -73,7 +73,7 @@ try{
  assert.equal(await resolve(lead),false);assert.equal(await resolve(review),false);assert.equal(digest(await get(`/api/jobs/${job.job_id}/annotations`)),digest(saved));pass('Undo cannot revive revoked receipt; correction and review metadata never Save annotation');
  await review.reload();await ready(review,0);await move(review,rootFrame);await review.waitForTimeout(500);assert.equal(await review.evaluate(()=>window.__r().controls.getState().canStart),false);pass('fresh browser runtime reads revocation barrier rather than resurrecting pre-correction review');
  lead.once('dialog',d=>d.accept());await lead.evaluate(({u,v})=>{const r=window.__r();return window.__p.createGrant(r.adapter.getState().frame,r.adapter.getMetadata(),u,v,()=>true);},{u:u.id,v:v.id});
- const renewedReview=await open(reviewer);renewedReview.once('dialog',d=>d.accept());const receipt2=await renewedReview.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});
+ const renewedReview=await open(reviewer);renewedReview.once('dialog',d=>d.accept());const receipt2=await renewedReview.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});state.receipt2=receipt2;
  assert.equal(await valid(lead),false,'new receipt cannot revive the old pinned proof');assert(await resolve(lead));assert(await valid(lead));
  await lead.evaluate(()=>window.__r().controls.reseed());const reseeded=await lead.evaluate(()=>({state:window.__r().controls.getState(),review:window.__r().controls.getReviewState()}));
  assert.deepEqual(reseeded.state.progress,{done:0,total:7-rootFrame});assert.equal(reseeded.review.canReseed,false);
@@ -85,15 +85,19 @@ try{
  assert.equal(await lead.evaluate(()=>window.__r().controls.getState().progress.done),0);assert.equal(digest(await get(`/api/jobs/${job.job_id}/annotations`)),digest(saved));
  pass('Save/reload retains exact seed annotation and renewed review without automatic tracking');
  // Only barriers created by THIS run count: new issue IDs, authored by the owner or assigned reviewer,
- // bound to this grant pair/root, naming only the receipt consumed before the correction.
- assert.equal(writes.length,1);const fresh=(await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).filter(i=>!issuesBefore.has(i.id));const barriers=[];
+ // bound to this grant pair/root. The provider names every decision it saw for the corrected binding,
+ // so a barrier may repeat a receipt that a barrier from an EARLIER run already revoked (same frame
+ // reused as root). It must name receipt1, never receipt2, and nothing that was still active.
+ assert.equal(writes.length,1);const fresh=(await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).filter(i=>!issuesBefore.has(i.id));const barriers=[];state.barriers=barriers;
+ const revokedBefore=new Set();for(const id of issuesBefore)for(const c of await all(`/api/comments?issue_id=${id}&page_size=100`)){let value;try{value=JSON.parse(c.message);}catch{continue;}if(value?.schema==='vf50-review-revoke-v1')for(const p of value.proofs??[])revokedBefore.add(p);}
  for(const issue of fresh)for(const c of await all(`/api/comments?issue_id=${issue.id}&page_size=100`)){let value;try{value=JSON.parse(c.message);}catch{continue;}if(value?.schema==='vf50-review-revoke-v1')barriers.push({issue:issue.id,actor:c.owner.id,issueOwner:issue.owner.id,frame:issue.frame,value});}
  assert(barriers.length>=1,'the observed correction persisted a new barrier in this run');
  for(const b of barriers){assert.equal(b.actor,b.issueOwner);assert([u.id,v.id].includes(b.actor),'barrier actor is the task owner or assigned reviewer');assert.equal(b.frame,rootFrame);
   assert.deepEqual([b.value.job,b.value.task,b.value.frame,b.value.annotator,b.value.reviewer],[job.job_id,job.task_id,rootFrame,u.id,v.id]);
-  assert(b.value.proofs.length>0&&b.value.proofs.every(p=>p.startsWith(`issue:${receipt1}:`)),'barrier names only the pre-correction receipt');}
+  assert(b.value.proofs.some(p=>p.startsWith(`issue:${receipt1}:`)),'barrier names the pre-correction receipt');
+  assert(b.value.proofs.every(p=>p.startsWith(`issue:${receipt1}:`)||revokedBefore.has(p)),'barrier names no other receipt that was still active');}
  assert(!barriers.some(b=>b.value.proofs.some(p=>p.startsWith(`issue:${receipt2}:`))),'renewed receipt is never revoked');
  assert(audits.every(a=>a.method==='POST'));assert.equal(audits.length,4+barriers.length,'audit POSTs = two grants + two decisions + new barriers');
  pass('one explicit native Save only; new server barriers verified by actor/proof, ACL and existing labels preserved');
- await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,root_frame:rootFrame,target_frame:targetFrame,native_save_requests:writes.length,audit_requests:audits,receipts:[receipt1,receipt2],new_revocation_barriers:barriers,root_hash:rootHash,saved_hash:digest(saved),scripted_synthetic_review_only:true},null,2));
-}catch(e){await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,audits},null,2));throw e;}finally{await Promise.all(contexts.map(c=>c.close()));}
+ await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,root_frame:rootFrame,target_frame:targetFrame,native_save_requests:writes.length,audit_requests:audits,receipts:[receipt1,receipt2],new_revocation_barriers:barriers,proofs_revoked_before_run:[...revokedBefore],root_hash:rootHash,saved_hash:digest(saved),scripted_synthetic_review_only:true},null,2));
+}catch(e){await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,audits,receipts:[state.receipt1,state.receipt2],new_revocation_barriers:state.barriers},null,2));throw e;}finally{await Promise.all(contexts.map(c=>c.close()));}
