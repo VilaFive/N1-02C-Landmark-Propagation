@@ -84,7 +84,25 @@ export function mountUi(root, adapter, options = {}) {
     why.id = "vf-why";
     const note = doc.createElement("p");
     note.className = "note";
-    bd.append(st, meta, bar, act, apply, review, why, note);
+    const visibility = doc.createElement("div");
+    visibility.hidden = true;
+    const visibilityLabel = doc.createElement("label");
+    visibilityLabel.textContent = "Xác nhận visibility · chọn ID/nhóm";
+    const selection = doc.createElement("select");
+    selection.multiple = true;
+    selection.size = 4;
+    selection.setAttribute("aria-label", "ID hoặc nhóm visibility");
+    visibilityLabel.append(selection);
+    visibility.append(visibilityLabel);
+    for (const value of ["visible", "occluded"]) {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.textContent = value === "visible" ? "Visible" : "Occluded";
+        button.addEventListener("click", () => { const ids = [...new Set(Array.from(selection.selectedOptions).flatMap(o => o.value.split(",").map(Number)))]; if (ids.length)
+            human?.confirmVisibility?.(ids, value, visibilityToken); });
+        visibility.append(button);
+    }
+    bd.append(st, meta, bar, act, apply, review, visibility, why, note);
     box.append(hd, bd);
     shadow.append(svg, box);
     root.append(host);
@@ -96,6 +114,8 @@ export function mountUi(root, adapter, options = {}) {
     let drawnKey = null, drawnFrame = null, drawnVp = null;
     let overlayCount = 0;
     let vm = null;
+    let visibilityKey = "";
+    let visibilityToken = "";
     const drag = new DragTracker();
     const cache = { status: "", meta: "", why: "", note: "", label: "", progress: -1, enabled: false, hasAction: true, mock: false, open: true, secondary: false, secondaryEnabled: false, human: 0 };
     /* ---- render ---- */
@@ -199,6 +219,22 @@ export function mountUi(root, adapter, options = {}) {
             apply.disabled = !secondary?.enabled;
         }
         const h = human?.getReviewState(), humanMode = h?.canReseed ? 2 : h?.canReview ? 1 : 0;
+        const v = human?.getVisibilityState?.() ?? null, vkey = JSON.stringify(v);
+        if (vkey !== visibilityKey) {
+            visibilityKey = vkey;
+            visibilityToken = v?.token ?? "";
+            visibility.hidden = !v;
+            if (v) {
+                const selected = new Set(Array.from(selection.selectedOptions).map(o => o.value));
+                selection.textContent = "";
+                const add = (ids, label) => { const option = doc.createElement("option"); option.value = ids.join(","); option.textContent = label; option.selected = selected.has(option.value); selection.append(option); };
+                add(v.points.map(p => p.id), "Tất cả 50 ID");
+                for (const group of v.groups)
+                    add(group.ids, `Nhóm ID ${group.ids.join(", ")}`);
+                for (const point of v.points)
+                    add([point.id], `ID ${point.id}: ${point.blocked ?? point.value ?? "chưa xác nhận"}`);
+            }
+        }
         if (cache.human !== humanMode) {
             cache.human = humanMode;
             review.hidden = humanMode === 0;

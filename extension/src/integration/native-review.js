@@ -7,7 +7,10 @@ const need = (ok, message) => { if (!ok)
     throw Error(message); };
 const stable = (value) => Array.isArray(value) ? value.map(stable) : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value;
 export async function reviewHash(value) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(stable(value)))))].map(x => x.toString(16).padStart(2, "0")).join(""); }
-const sameBinding = (a, b) => ["job", "task", "frame", "originalFrame", "sequence", "guideline", "contentHash", "frameHash", "revision", "fixture"].every(k => a[k] === b[k]);
+// The saved root, including native IDs, is the revision authority. Job-wide updated_date
+// changes on unrelated Save. Legacy timestamp receipts remain bound to their exact root hash.
+const sameBinding = (a, b) => ["job", "task", "frame", "originalFrame", "sequence", "guideline", "contentHash", "frameHash", "fixture"].every(k => a[k] === b[k]) &&
+    (a.revision === b.revision || b.revision === `frame:${b.frameHash}` && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(a.revision));
 const nativeSeed = (frame) => ({ ...structuredClone(frame), faces: frame.faces.map(f => ({ ...f, points: f.points.map(p => ({ ...p, state: "seed" })) })) });
 /** Synthetic-only review audit. Server-owned native issues carry identity across accounts.
  * Storage/imported JSON can supply pointers, never a trusted actor or an approval by itself.
@@ -27,9 +30,38 @@ export class NativeReviewProvider {
     proofs = new WeakMap();
     remember(key, proof, seed) { const all = this.accepted.get(key) ?? new Set(); all.add(proof); this.accepted.set(key, all); if (seed)
         this.proofs.set(seed, proof); }
-    invalidate(frame) { const key = `${this.adapter.getMetadata()?.jobId}/${frame}`, proof = this.accepted.get(key); if (proof)
-        for (const item of proof)
-            this.invalidated.add(item); this.accepted.delete(key); }
+    auditPending = Promise.resolve();
+    auditFailed = false;
+    invalidate(frame) {
+        const key = `${this.adapter.getMetadata()?.jobId}/${frame}`, proof = this.accepted.get(key);
+        if (proof)
+            for (const item of proof)
+                this.invalidated.add(item);
+        this.accepted.delete(key);
+        // Persist a barrier through the authenticated public issue API. No annotation mutation.
+        // Imported packages on real jobs retain the read-only fallback; no DMD audit grant exists.
+        const meta = this.adapter.getMetadata();
+        if (!proof || !meta || !this.scope(meta) || ![...proof].some(p => p.startsWith("issue:")))
+            return;
+        const api = this.context(), job = api?.store.getState().annotation.job.instance;
+        this.auditPending = this.auditPending.then(async () => {
+            try {
+                need(api && job?.id === meta.jobId && this.context() === api && this.adapter.getMetadata()?.jobId === meta.jobId, "Revocation context changed");
+                const [actor, task, j] = await Promise.all([this.read("/api/users/self"), this.read(`/api/tasks/${meta.taskId}`), this.read(`/api/jobs/${meta.jobId}`)]);
+                need(task.owner?.id !== j.assignee?.id && (actor.id === task.owner?.id || actor.id === j.assignee?.id) && api.core.classes.Issue && job.openIssue, "Cannot authenticate review revocation");
+                const value = { schema: "vf50-review-revoke-v1", job: meta.jobId, task: meta.taskId, frame, annotator: task.owner.id, reviewer: j.assignee.id, proofs: [...proof].filter(p => p.startsWith("issue:")) };
+                const image = await this.pixels.readFrame(frame, new AbortController().signal);
+                await verifyFixturePixels(frame, image.pixels);
+                need(this.context() === api && this.adapter.getMetadata()?.jobId === meta.jobId && this.scope(this.adapter.getMetadata()), "Revocation context changed");
+                const issue = await job.openIssue(new api.core.classes.Issue({ job: meta.jobId, frame, position: [0, 0, FIXTURE_WIDTH - 1, FIXTURE_HEIGHT - 1] }), JSON.stringify(value));
+                const stored = (await this.records(meta.jobId)).find(r => r.id === issue.id && r.owner === actor.id && r.hash);
+                need(stored?.hash === await reviewHash(value), "Revocation not verified");
+            }
+            catch {
+                this.auditFailed = true;
+            }
+        });
+    }
     constructor(adapter, permission, context, route, fetcher, pixels, confirm, fallback) {
         this.adapter = adapter;
         this.permission = permission;
@@ -86,6 +118,7 @@ export class NativeReviewProvider {
         need(saved.status === "ready" && await contentHash(saved.frame) === hash, "Native frame chưa khớp bản Save; không review");
         const binding = { job: meta.jobId, task: meta.taskId, frame: meta.currentCvatFrame, originalFrame: meta.originalFrame, sequence: frame.key.sequenceId, guideline: "VF50-BP1", fixture: FIXTURE_ID, contentHash: hash,
             frameHash: await reviewHash(shapes.map(s => ({ ...s, elements: [...(s.elements ?? [])].sort((a, b) => a.id - b.id) })).sort((a, b) => a.id - b.id)), revision: jobData.updated_date, adapterRevision: frame.key.revision };
+        binding.revision = `frame:${binding.frameHash}`;
         return { binding, owner: task.owner.id, assignee: jobData.assignee, api: api, job: job, source };
     }
     async records(job) {
@@ -107,7 +140,7 @@ export class NativeReviewProvider {
                 catch {
                     continue;
                 }
-                if (!["vf50-review-grant-v1", "vf50-review-decision-v1"].includes(v?.schema) || v.job !== job || v.frame !== issue.frame || !Number.isSafeInteger(v.annotator) || !Number.isSafeInteger(v.reviewer) || v.annotator === v.reviewer)
+                if (!["vf50-review-grant-v1", "vf50-review-decision-v1", "vf50-review-revoke-v1"].includes(v?.schema) || v.job !== job || v.frame !== issue.frame || !Number.isSafeInteger(v.annotator) || !Number.isSafeInteger(v.reviewer) || v.annotator === v.reviewer)
                     continue;
                 rows.push({ id: issue.id, owner: issue.owner.id, created: comment.created_date, hash: await reviewHash(v), value: v });
             }
@@ -115,19 +148,40 @@ export class NativeReviewProvider {
         return rows;
     }
     grant(rows, binding, owner, assignee) {
-        return rows.find(e => e.value.schema === "vf50-review-grant-v1" && e.owner === owner && e.value.annotator === owner && e.value.reviewer !== owner && e.value.reviewer === assignee?.id && sameBinding(e.value, binding));
+        const matches = rows.filter(e => e.value.schema === "vf50-review-grant-v1" && e.owner === owner && e.value.annotator === owner && e.value.reviewer !== owner && e.value.reviewer === assignee?.id && sameBinding(e.value, binding));
+        return matches.sort((a, b) => b.id - a.id)[0];
+    }
+    receipts(rows, grant, binding) {
+        const revocations = rows.filter(e => e.value.schema === "vf50-review-revoke-v1" && e.value.task === binding.task && e.value.frame === binding.frame &&
+            e.value.annotator === grant.value.annotator && e.value.reviewer === grant.value.reviewer && [e.value.annotator, e.value.reviewer].includes(e.owner));
+        const revoked = new Set();
+        for (const row of revocations) {
+            const value = row.value;
+            need(Array.isArray(value.proofs) && value.proofs.length > 0 && value.proofs.length <= 100 && value.proofs.every(p => /^issue:[1-9]\d*:[a-f0-9]{64}$/.test(p)), "Review revocation audit malformed");
+            for (const proof of value.proofs)
+                revoked.add(proof);
+        }
+        const matches = rows.filter(e => !revoked.has(`issue:${e.id}:${e.hash}`) && !this.invalidated.has(`issue:${e.id}:${e.hash}`) && e.value.schema === "vf50-review-decision-v1" && e.owner === grant.value.reviewer && e.value.reviewer === e.owner && e.value.annotator === grant.value.annotator &&
+            e.value.grantIssue === grant.id && e.value.grantHash === grant.hash && e.value.decision === "reviewed" && sameBinding(e.value, binding));
+        // Concurrent receipts are ambiguous. A server barrier and a fresh independent decision
+        // are required; never choose the first receipt returned by the server.
+        return matches;
     }
     decision(rows, grant, binding) {
-        return rows.find(e => !this.invalidated.has(`issue:${e.id}:${e.hash}`) && e.value.schema === "vf50-review-decision-v1" && e.owner === grant.value.reviewer && e.value.reviewer === e.owner && e.value.annotator === grant.value.annotator &&
-            e.value.grantIssue === grant.id && e.value.grantHash === grant.hash && e.value.decision === "reviewed" && sameBinding(e.value, binding));
+        const matches = this.receipts(rows, grant, binding);
+        return matches.length === 1 ? matches[0] : undefined;
     }
     async eligibility(frame, meta) {
         if (!this.scope(meta))
             return { canReview: false, reason: "Review trực tiếp chưa được cấp cho dữ liệu này; dùng gói reviewed" };
+        await this.auditPending;
+        if (this.auditFailed)
+            return { canReview: false, reason: "Chưa xác minh thu hồi review; cần kiểm tra audit" };
         try {
             const s = await this.snapshot(frame, meta), [actor, rows] = await Promise.all([this.read("/api/users/self"), this.records(meta.jobId)]), grant = this.grant(rows, s.binding, s.owner, s.assignee);
             need(grant && grant.value.reviewer === actor.id && actor.id !== grant.value.annotator, "Cần grant owner cấp cho reviewer độc lập đang đăng nhập");
             need(s.api.core.classes.Issue && s.job.openIssue, "Thiếu API issue công khai; dùng gói reviewed");
+            need(this.receipts(rows, grant, s.binding).length < 2, "Nhiều receipt cùng grant; Lead cần cấp grant mới rồi review độc lập");
             need(!this.decision(rows, grant, s.binding), "Revision này đã review; dùng seed đã duyệt");
             return { canReview: true, reason: "Review độc lập cho revision đã Save; chưa dùng làm seed" };
         }
@@ -146,8 +200,11 @@ export class NativeReviewProvider {
         return this.publish(s, value, actor.id, isCurrent, `Cấp review SYNTHETIC job ${meta.jobId}, frame ${meta.currentCvatFrame}, annotator #${annotator}, reviewer #${reviewer}?`);
     }
     async review(frame, meta, isCurrent) {
+        await this.auditPending;
+        need(!this.auditFailed, "Review revocation unverified");
         const s = await this.snapshot(frame, meta), [actor, rows] = await Promise.all([this.read("/api/users/self"), this.records(meta.jobId)]), grant = this.grant(rows, s.binding, s.owner, s.assignee);
         need(grant && grant.value.reviewer === actor.id && actor.id !== grant.value.annotator, "Reviewer không được cấp quyền hoặc đang tự review");
+        need(this.receipts(rows, grant, s.binding).length < 2, "Nhiều receipt cùng grant; cần barrier hoặc grant mới trước review");
         need(!this.decision(rows, grant, s.binding), "Revision này đã review; dùng seed đã duyệt");
         const value = { ...s.binding, schema: "vf50-review-decision-v1", annotator: grant.value.annotator, reviewer: actor.id, grantIssue: grant.id, grantHash: grant.hash, decision: "reviewed" };
         return this.publish(s, value, actor.id, isCurrent, `Xác nhận đã review độc lập đủ 50 ID/visibility VF50-BP1 trên ảnh gốc SYNTHETIC, job ${meta.jobId}, frame ${meta.currentCvatFrame}?\nChỉ ghi bằng chứng review qua issue CVAT. Không ghi annotation/Save hoặc tự dùng proposal làm seed.`);
@@ -182,7 +239,8 @@ export class NativeReviewProvider {
     /** Recheck the exact consumed proof; never substitute another receipt after revocation. */
     async validate(seed, meta) {
         const proof = this.proofs.get(seed), sourceMeta = { ...meta, currentCvatFrame: seed.ref.cvatFrame, originalFrame: seed.ref.originalFrame };
-        if (!proof || this.invalidated.has(proof))
+        await this.auditPending;
+        if (this.auditFailed || !proof || this.invalidated.has(proof))
             return false;
         try {
             if (proof.startsWith("import:")) {
@@ -193,7 +251,8 @@ export class NativeReviewProvider {
             else {
                 const s = await this.snapshot(seed.frame, sourceMeta, true), rows = await this.records(meta.jobId), grant = this.grant(rows, s.binding, s.owner, s.assignee);
                 const receipt = grant && rows.find(e => `issue:${e.id}:${e.hash}` === proof);
-                if (grant && receipt && this.decision([receipt], grant, s.binding))
+                const active = grant && this.decision(rows, grant, s.binding);
+                if (receipt && active?.id === receipt.id && active.hash === receipt.hash)
                     return true;
             }
         }
@@ -202,6 +261,9 @@ export class NativeReviewProvider {
         return false;
     }
     async resolve(frame, meta) {
+        await this.auditPending;
+        if (this.auditFailed)
+            return null;
         const key = `${meta.jobId}/${meta.currentCvatFrame}`, imported = await this.fallback.resolve(frame, meta);
         if (imported) {
             const proof = `import:${key}:${imported.ref.contentHash}:${imported.approvedBy}:${imported.approvedAtMs}`;

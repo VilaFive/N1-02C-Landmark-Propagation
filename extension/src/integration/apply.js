@@ -23,6 +23,37 @@ export class SyntheticApplyWriter {
     historyJob = "";
     visit = 0;
     viewer = "";
+    visibility = new Map();
+    decisionKey(draft) { const s = this.adapter.getState(); return JSON.stringify([s.status === "ready" ? s.frame.key : null, draft]); }
+    choices(draft) { const entry = this.visibility.get(draft.target.cvatFrame); return entry?.key === this.decisionKey(draft) ? entry.values : new Map(); }
+    pointBlock(p, width, height) {
+        if (p.state !== "proposed" || p.reason !== null)
+            return p.reason ?? p.state;
+        if (p.seedVisibility === "outside")
+            return "Outside";
+        if (!p.position)
+            return "null";
+        if (!Number.isFinite(p.position.x) || !Number.isFinite(p.position.y) || p.position.x < 0 || p.position.y < 0 || p.position.x >= width || p.position.y >= height)
+            return "ngoài biên";
+        return p.visibility !== "unknown" ? "prediction visibility không hợp lệ" : null;
+    }
+    visibilityState(draft) {
+        if (!draft || !this.grant?.jobs[this.adapter.getMetadata()?.jobId ?? -1])
+            return null;
+        const values = this.choices(draft), m = this.adapter.getMetadata(), s = this.adapter.getState();
+        if (s.status !== "ready")
+            return null;
+        return { token: this.decisionKey(draft), groups: m.taxonomy.map(g => ({ name: String(g.labelId), ids: g.points.map(p => p.semanticId) })), points: draft.faces.flatMap(f => f.points.map(p => ({ id: p.semanticId, value: values.get(p.semanticId) ?? null,
+                blocked: this.pointBlock(p, s.frame.width, s.frame.height) }))) };
+    }
+    confirmVisibility(draft, ids, value) {
+        if (!["visible", "occluded"].includes(value) || !ids.length || ids.some(id => !Number.isInteger(id) || id < 0 || id > 49))
+            throw Error("Visibility selection invalid");
+        const values = this.choices(draft);
+        for (const id of ids)
+            values.set(id, value);
+        this.visibility.set(draft.target.cvatFrame, { key: this.decisionKey(draft), values });
+    }
     listeners = new Set();
     subscribe(listener) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
     emit(e, kind, hasNative) { for (const fn of [...this.listeners])
@@ -63,11 +94,14 @@ export class SyntheticApplyWriter {
         if (draft.target.cvatFrame !== m.currentCvatFrame || draft.target.originalFrame !== m.originalFrame || draft.target.sequenceId !== g.sequenceId || draft.faces.length !== 1 || draft.faces[0].faceId !== p.ungroupedDriverId)
             return "Draft/mapping/driver không khớp";
         const pts = draft.faces[0].points;
-        const occluded = pts.filter(p => p.seedVisibility === "occluded" || p.visibility === "occluded").map(p => p.semanticId).sort((a, b) => a - b);
-        if (occluded.length)
-            return `Occluded cần xử lý: ID ${occluded.join(", ")}; khóa Apply, không đổi thành Visible`;
-        if (pts.length !== 50 || new Set(pts.map(p => p.semanticId)).size !== 50 || pts.some(p => !Number.isInteger(p.semanticId) || p.semanticId < 0 || p.semanticId > 49 || p.state !== "proposed" || p.visibility !== "unknown" || p.seedVisibility === "outside" || p.reason !== null || !p.position || !Number.isFinite(p.position.x) || !Number.isFinite(p.position.y) || p.position.x < 0 || p.position.y < 0 || p.position.x >= s.frame.width || p.position.y >= s.frame.height))
-            return "Apply cần đủ 50 điểm; lost/null hoặc tọa độ lỗi bị chặn";
+        if (pts.length !== 50 || new Set(pts.map(p => p.semanticId)).size !== 50 || pts.some(p => !Number.isInteger(p.semanticId) || p.semanticId < 0 || p.semanticId > 49))
+            return "Apply cần đủ 50 điểm và ID duy nhất";
+        const blocked = pts.map(p => ({ id: p.semanticId, reason: this.pointBlock(p, s.frame.width, s.frame.height) })).filter(p => p.reason);
+        if (blocked.length)
+            return `Apply cần đủ 50 điểm; bị chặn: ${blocked.map(p => `ID ${p.id} (${p.reason})`).join(", ")}. Sửa native rồi review/reseed`;
+        const missing = pts.filter(p => !this.choices(draft).has(p.semanticId)).map(p => p.semanticId).sort((a, b) => a - b);
+        if (missing.length)
+            return `Chưa xác nhận visibility: ID ${missing.join(", ")}`;
         return null;
     }
     /** Follow the public global history, including transitions on other/empty frames.
@@ -79,22 +113,19 @@ export class SyntheticApplyWriter {
             this.history = null;
             this.historyJob = job;
         }
-        const before = this.history;
         this.history = history ? structuredClone(history) : null;
-        if (!before || !history)
+        if (!history)
             return;
-        const count = before.undo.length - history.undo.length;
-        if (count <= 0 || JSON.stringify(history.undo) !== JSON.stringify(before.undo.slice(0, -count)) ||
-            JSON.stringify(history.redo) !== JSON.stringify([...before.redo, ...before.undo.slice(-count).reverse()])) {
-            if (count > 0)
-                this.history = before;
-            return;
-        }
-        for (let i = before.undo.length - 1; i >= history.undo.length; i--) {
-            const [action, frame] = before.undo[i], e = frame === null ? undefined : this.applied.get(frame);
-            if (action === "Created objects" && e?.state === "applied" && e.history &&
-                JSON.stringify(e.history.undo) === JSON.stringify(before.undo.slice(0, i + 1)))
+        for (const e of this.applied.values()) {
+            const owned = e.history?.undo;
+            if (!owned)
+                continue;
+            const count = owned.length - history.undo.length;
+            if (e.state !== "undo" && count > 0 && JSON.stringify(history.undo) === JSON.stringify(owned.slice(0, -count)) &&
+                JSON.stringify(history.redo.slice(-count)) === JSON.stringify(owned.slice(-count).reverse())) {
                 e.state = "undo";
+                e.undoHistory = structuredClone(history);
+            }
         }
     }
     /** Preserve exact Apply deltas across visits/Save. Only a proven native Undo may remove them. */
@@ -108,23 +139,37 @@ export class SyntheticApplyWriter {
             this.visit++;
         }
         const history = this.context()?.store.getState().annotation.annotations.history;
-        this.observeHistory(history, `${m.taskId}/${m.jobId}`);
+        // UI history can lag the collection after a failed refresh; it is a retry hint only.
         const e = this.applied.get(m.currentCvatFrame);
         if (!e || e.job !== m.jobId || e.task !== m.taskId)
             return null;
+        if (e.checking)
+            return "pending";
+        if (e.pending && !e.verified) {
+            const observed = JSON.stringify([this.visit, s.frame.key, history]);
+            if (observed !== e.observed) {
+                const api = this.context(), job = api?.store.getState().annotation.job.instance;
+                if (api && job)
+                    void this.reconcile(e, api, job);
+            }
+            return "pending";
+        }
         if (m.skeletons.length === 7 && m.skeletons.map(s => s.clientId).sort((a, b) => a - b).join() === e.ids.join() && semantic(s.frame) === e.content) {
             e.state = "applied";
+            e.undoHistory = null;
             e.pending = false;
             e.verified = true;
-            if (!e.history && history?.undo.at(-1)?.[0] === "Created objects" && history.undo.at(-1)?.[1] === m.currentCvatFrame)
-                e.history = structuredClone(history);
             return "applied";
         }
         if (!m.skeletons.length && !s.frame.faces.length) {
-            if (e.state === "undo") {
-                e.pending = false;
+            if (e.state === "undo" && e.verified && !e.pending && e.observed === JSON.stringify([this.visit, s.frame.key, history]))
                 return "undo";
-            }
+            e.pending = true;
+            e.verified = false;
+            const api = this.context(), job = api?.store.getState().annotation.job.instance;
+            if (api && job)
+                void this.reconcile(e, api, job);
+            return "pending";
         }
         // The adapter may still show the pre-put snapshot or an incomplete refresh. Do not
         // mistake it for a correction: compare the authoritative public collection first.
@@ -154,24 +199,45 @@ export class SyntheticApplyWriter {
         e.observed = JSON.stringify([this.visit, observed.status === "ready" ? observed.frame.key : null, api.store.getState().annotation.annotations.history]);
         const current = () => this.applied.get(e.frame) === e && this.context() === api && api.store.getState().annotation.job.instance === job && job.id === e.job && this.route().path === `/tasks/${e.task}/jobs/${e.job}`;
         try {
-            const history = job.actions?.get ? await job.actions.get() : api.store.getState().annotation.annotations.history;
+            const history = job.actions?.get ? await job.actions.get() : undefined;
             if (!current())
                 return;
-            this.observeHistory(history, `${e.task}/${e.job}`);
             const raw = await job.annotations.get(e.frame, true, []);
             if (!current())
                 return;
+            const after = job.actions?.get ? await job.actions.get() : undefined;
+            if (!current())
+                return;
+            if (JSON.stringify(history) !== JSON.stringify(after))
+                throw Error("Collection history changed during readback");
+            this.observeHistory(history, `${e.task}/${e.job}`);
             const checker = new CvatReadOnlyAdapter(this.permission);
             checker.update(this.permission.origin, { ...e.snapshot, skeletons: raw.map(readSkeleton) });
             const state = checker.getState();
             checker.dispose();
             const exact = state.status === "ready" && raw.length === 7 && raw.map(s => s.clientID).sort((a, b) => a - b).join() === e.ids.join() && semantic(state.frame) === e.content;
-            if (!exact && !(raw.length === 0 && e.state === "undo")) {
+            let editedAfterUndo = false;
+            if (e.state === "undo" && e.undoHistory && history) {
+                let prefix = 0;
+                while (prefix < e.undoHistory.undo.length && prefix < history.undo.length && JSON.stringify(e.undoHistory.undo[prefix]) === JSON.stringify(history.undo[prefix]))
+                    prefix++;
+                editedAfterUndo = history.undo.slice(prefix).some(action => action[1] === e.frame);
+            }
+            if (!exact && !(raw.length === 0 && e.state === "undo" && e.undoHistory && history && !editedAfterUndo)) {
                 this.invalidateFrom(e.frame);
                 this.emit(e, "correction", raw.length > 0);
                 return;
             }
             e.verified = true;
+            if (exact) {
+                e.state = "applied";
+                e.undoHistory = null;
+                const live = this.adapter.getState(), meta = this.adapter.getMetadata();
+                if (live.status === "ready" && meta?.currentCvatFrame === e.frame && meta.skeletons.map(s => s.clientId).sort((a, b) => a - b).join() === e.ids.join() && semantic(live.frame) === e.content)
+                    e.pending = false;
+            }
+            else if (e.state === "undo")
+                e.pending = false;
             if (exact && !e.history && history?.undo.at(-1)?.[0] === "Created objects" && history.undo.at(-1)?.[1] === e.frame)
                 e.history = structuredClone(history);
             const observed = this.adapter.getState();
@@ -188,10 +254,12 @@ export class SyntheticApplyWriter {
             e.checking = false;
         }
     }
-    invalidateFrom(frame) { for (const n of this.applied.keys())
+    invalidateFrom(frame) { for (const n of this.visibility.keys())
+        if (n >= frame)
+            this.visibility.delete(n); for (const n of this.applied.keys())
         if (n >= frame)
             this.applied.delete(n); }
-    reset() { this.applied.clear(); this.history = null; this.historyJob = ""; this.viewer = ""; this.visit++; }
+    reset() { this.visibility.clear(); this.applied.clear(); this.history = null; this.historyJob = ""; this.viewer = ""; this.visit++; }
     async apply(input) {
         const reason = this.reason(input.draft);
         if (reason)
@@ -203,7 +271,8 @@ export class SyntheticApplyWriter {
         requireValue(seed.guideline === "VF50-BP1" && seed.ref.sequenceId === s.frame.key.sequenceId && seed.frame.key.sequenceId === s.frame.key.sequenceId && seed.frame.width === s.frame.width && seed.frame.height === s.frame.height && seed.ref.cvatFrame < m.currentCvatFrame, "Seed identity/dimensions không khớp target");
         const sourceIndex = m.frameNumbers.indexOf(seed.ref.cvatFrame), targetIndex = m.frameNumbers.indexOf(m.currentCvatFrame), mapping = this.permission.jobs[m.jobId].originalFrames;
         requireValue(sourceIndex >= 0 && targetIndex > sourceIndex && m.frameNumbers.slice(sourceIndex, targetIndex + 1).every((n, i, ns) => !m.deletedCvatFrames?.includes(n) && (!i || n === ns[i - 1] + 1 && mapping[n] === mapping[ns[i - 1]] + 1)), "Mapping seed-target có gap/frame xóa");
-        const targetKey = JSON.stringify(s.frame.key), generation = draft.generation;
+        const targetKey = JSON.stringify(s.frame.key), generation = draft.generation, visibility = new Map(this.choices(input.draft));
+        const visibilityKey = this.decisionKey(input.draft);
         requireValue(draft.humanSeed.contentHash === seed.ref.contentHash && draft.humanSeed.sequenceId === seed.ref.sequenceId && draft.humanSeed.cvatFrame === seed.ref.cvatFrame && draft.humanSeed.originalFrame === seed.ref.originalFrame && draft.hops === draft.target.originalFrame - seed.ref.originalFrame && draft.parentOriginalFrame === draft.target.originalFrame - 1 && Number.isSafeInteger(generation) && generation > 0, "Lineage không khớp seed");
         requireValue(draft.faces.every(f => f.points.every(p => p.seedVisibility === seed.frame.faces.find(h => h.faceId === f.faceId)?.points.find(h => h.semanticId === p.semanticId)?.visibility)), "Seed visibility không khớp lineage");
         const viewer = `${m.taskId}/${m.jobId}/${m.currentCvatFrame}`;
@@ -219,7 +288,7 @@ export class SyntheticApplyWriter {
             const job = api.store.getState().annotation.job.instance;
             const guard = () => {
                 const now = this.adapter.getState(), a = api.store.getState().annotation, r = this.route(), g = this.grant?.jobs[m.jobId];
-                requireValue(!input.signal?.aborted && input.isCurrent() && this.context() === api && a.job.instance === job && job.id === m.jobId && job.taskId === m.taskId && now.status === "ready" && JSON.stringify(now.frame.key) === targetKey && !a.job.fetching && !a.player.frame.fetching && a.annotations.initialized && !a.annotations.filters.length && a.player.frame.number === m.currentCvatFrame && !a.annotations.states.length && r.origin === this.grant?.origin && r.path === `/tasks/${m.taskId}/jobs/${m.jobId}` && g?.frames.includes(m.currentCvatFrame), "Seed/target/quyền đã đổi; hủy Apply");
+                requireValue(visibilityKey === this.decisionKey(input.draft) && JSON.stringify([...visibility]) === JSON.stringify([...this.choices(input.draft)]) && !input.signal?.aborted && input.isCurrent() && this.context() === api && a.job.instance === job && job.id === m.jobId && job.taskId === m.taskId && now.status === "ready" && JSON.stringify(now.frame.key) === targetKey && !a.job.fetching && !a.player.frame.fetching && a.annotations.initialized && !a.annotations.filters.length && a.player.frame.number === m.currentCvatFrame && !a.annotations.states.length && r.origin === this.grant?.origin && r.path === `/tasks/${m.taskId}/jobs/${m.jobId}` && g?.frames.includes(m.currentCvatFrame), "Seed/target/quyền đã đổi; hủy Apply");
             };
             guard();
             for (const n of [seed.ref.cvatFrame, m.currentCvatFrame]) {
@@ -246,14 +315,14 @@ export class SyntheticApplyWriter {
             const target = await job.annotations.get(m.currentCvatFrame, true, []);
             guard();
             requireValue(!target.length, "Target đã có annotation; không ghi đè");
-            if (!this.confirm(`Apply SYNTHETIC đã kiểm pixel, job ${m.jobId}, frame ${m.currentCvatFrame}, 50 điểm, generation ${generation}?\nSeed frame ${seed.ref.cvatFrame}, hash ${seed.ref.contentHash.slice(0, 12)}; ${draft.algorithm}.\nXác nhận đã xem đủ 50 điểm và đặt Visible cho bản copy native. Occluded/lost bị chặn. Proposal vẫn chưa duyệt; Undo/Save native, không tự Save.`))
+            if (!this.confirm(`Apply SYNTHETIC đã kiểm pixel, job ${m.jobId}, frame ${m.currentCvatFrame}, 50 điểm, generation ${generation}?\nSeed frame ${seed.ref.cvatFrame}, hash ${seed.ref.contentHash.slice(0, 12)}; ${draft.algorithm}.\n${[...visibility.values()].filter(v => v === "visible").length} Visible, ${[...visibility.values()].filter(v => v === "occluded").length} Occluded do người gán xác nhận; lost/Outside bị chặn. Proposal vẫn chưa duyệt; Undo/Save native, không tự Save.`))
                 return "cancelled";
             const make = (value) => new api.core.classes.ObjectState({ objectType: "shape", frame: m.currentCvatFrame, attributes: {}, zOrder: 0, occluded: false, outside: false, source: "auto", ...value });
             const objects = m.taxonomy.map(binding => {
                 const label = job.labels.find(l => l.id === binding.labelId);
                 return make({ shapeType: "skeleton", label, points: [], elements: binding.points.map(b => {
                         const p = draft.faces[0].points.find(p => p.semanticId === b.semanticId);
-                        return make({ shapeType: "points", label: label.structure.sublabels.find(l => l.id === b.labelId), points: [p.position.x, p.position.y] });
+                        return make({ shapeType: "points", label: label.structure.sublabels.find(l => l.id === b.labelId), points: [p.position.x, p.position.y], occluded: visibility.get(p.semanticId) === "occluded" });
                     }) });
             });
             guard();
@@ -267,11 +336,11 @@ export class SyntheticApplyWriter {
             requireValue(!finalTarget.length, "Target đã có annotation; không ghi đè");
             input.onWriting?.();
             const ids = await job.annotations.put(objects);
-            const committed = { job: m.jobId, task: m.taskId, frame: m.currentCvatFrame, ids: [...ids].sort((a, b) => a - b), state: "applied", history: null, pending: true, verified: false, checking: true, observed: "", refreshError: false,
-                snapshot: { ...snapshot, frame: m.currentCvatFrame }, content: semantic({ ...seed.frame, faces: draft.faces.map(f => ({ faceId: f.faceId, points: f.points.map(p => ({ ...p, visibility: "visible" })) })) }) };
+            const committed = { job: m.jobId, task: m.taskId, frame: m.currentCvatFrame, ids: [...ids].sort((a, b) => a - b), state: "applied", history: null, undoHistory: null, pending: true, verified: false, checking: true, observed: "", refreshError: false,
+                snapshot: { ...snapshot, frame: m.currentCvatFrame }, content: semantic({ ...seed.frame, faces: draft.faces.map(f => ({ faceId: f.faceId, points: f.points.map(p => ({ ...p, visibility: visibility.get(p.semanticId) })) })) }) };
             this.applied.set(m.currentCvatFrame, committed);
             try {
-                const history = job.actions?.get ? await job.actions.get() : api.store.getState().annotation.annotations.history;
+                const history = job.actions?.get ? await job.actions.get() : undefined;
                 if (history?.undo.at(-1)?.[0] === "Created objects" && history.undo.at(-1)?.[1] === m.currentCvatFrame) {
                     committed.history = structuredClone(history);
                     this.observeHistory(history, `${m.taskId}/${m.jobId}`);
