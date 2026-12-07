@@ -1,0 +1,15 @@
+{
+  "sequence_id": "<sequence>",
+  "revision": "r02",
+  "review_status": "pending_review",
+  "frame_index_kind": "original",
+  "original_frames": [],
+  "annotation_revision": "",
+  "annotator_id": "",
+  "reviewer_id": "",
+  "release": {"file": "gold/<batch>/release.json", "sha256": ""},
+  "decision": {"file": "gold/<batch>/decision.json", "sha256": ""},
+  "native": {"file": "gold/<batch>/native.json", "sha256": ""},
+  "xml": {"file": "gold/<batch>/labels.xml", "sha256": ""},
+  "normalized": {"file": "gold/<batch>/normalized.json", "sha256": ""}
+}
