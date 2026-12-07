@@ -45,7 +45,10 @@ async function launch(role,account){
   if(r.method()==='GET'&&role==='owner')reads.push(u.pathname);return route.fallback();});
  return ctx;
 }
-async function ready(page,n){await page.waitForFunction(async n=>{const el=document.getElementById('vilafive-extension');if(!el)return false;window.__r=(await import(el.dataset.vfEntry)).getRuntime;const r=window.__r(),m=r?.adapter.getMetadata();return r?.adapter.getState().status==='ready'&&m?.currentCvatFrame===n&&!!r.adapter.getState().viewport&&!!r.controls;},n,{timeout:60000});}
+// Synchronous predicate: an async one returns a (truthy) pending promise and can settle early.
+async function ready(page,n){await page.waitForFunction(n=>{const el=document.getElementById('vilafive-extension');if(!el)return false;
+ if(window.__rEntry!==el.dataset.vfEntry){window.__rEntry=el.dataset.vfEntry;window.__r=null;import(el.dataset.vfEntry).then(m=>{window.__r=m.getRuntime;});}
+ const r=window.__r?.(),m=r?.adapter.getMetadata();return r?.adapter.getState().status==='ready'&&m?.currentCvatFrame===n&&!!r.adapter.getState().viewport&&!!r.controls;},n,{timeout:60000});}
 async function move(page,n){const input=page.getByRole('spinbutton').first();await input.fill(String(n));await input.press('Enter');await input.blur();await ready(page,n);}
 async function open(ctx,role,withApply){
  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(role+': '+e.message));

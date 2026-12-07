@@ -35,6 +35,14 @@ test('minimal human action switches from independent review to reseed; stale cap
  state={canReview:false,canReseed:false};button.dispatch('click',{});listener();t.env.win.runFrame();assert.equal(button.hidden,true);assert.deepEqual(calls,['review','reseed']);t.unmount();assert.equal(listener,null);
 });
 
+test('unverified authority notice stays visible in the ready phase while Start remains enabled for an explicit retry',()=>{
+ const notice='Chưa xác minh được bằng chứng review (HTTP 500); chưa chạy tracking. Bấm Bắt đầu lại để kiểm mới';
+ let h={canReview:false,canReseed:false,authority:notice},listener;const human={getReviewState:()=>h,subscribe:fn=>{listener=fn;return()=>{};}};
+ const c=fakeControls({phase:'ready',canStart:true,reason:notice}),t=setup({controls:c,human});t.env.win.runFrame();
+ assert.equal(t.act.disabled,false);assert.equal(t.sh.find('why').hidden,false);assert.equal(t.sh.find('why').textContent,notice);
+ h={canReview:false,canReseed:false,authority:''};c.set({phase:'ready',canStart:true,reason:''});listener?.();t.env.win.runFrame();assert.equal(t.sh.find('why').hidden,true);t.unmount();
+});
+
 test("starts collapsed to the V, mock labelled, main action disabled with reason (no controls)", () => {
  const t=setup();
  assert.equal(t.box.attrs["data-open"],"false");

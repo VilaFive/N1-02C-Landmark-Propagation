@@ -7,7 +7,8 @@ export type IdGroup=Readonly<{name:string;ids:readonly number[]}>;
 export type ReferenceState=Readonly<{key:Readonly<{sequenceId:string;frameIndex:number}>;frame:number;generation:number;seedFrame:number;groups:readonly IdGroup[];
   points:readonly Readonly<{id:number;position:Readonly<{x:number;y:number}>|null;status:"proposed"|"lost"|"seed-outside";seed?:string}>[]}>;
 export interface HumanReviewControls{
-  getReviewState():Readonly<{canReview:boolean;canReseed:boolean}>;
+  /** authority: unverified review-proof notice. Shown even when Start/Resume stays enabled for an explicit retry. */
+  getReviewState():Readonly<{canReview:boolean;canReseed:boolean;authority?:string}>;
   subscribe(listener:()=>void):()=>void;
   reviewCurrent():void;reseed():void;
   getVisibilityState?():Readonly<{token:string;groups:readonly IdGroup[];points:readonly VisibilityPoint[]}>|null;

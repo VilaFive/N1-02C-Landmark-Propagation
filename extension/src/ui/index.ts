@@ -153,8 +153,10 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
   if(vnote!==visibilityNote){visibilityNote=vnote;visibilityInfo.textContent=vnote;visibilityInfo.hidden=!vnote;}
   renderReference();
   if(cache.human!==humanMode){cache.human=humanMode;review.hidden=humanMode===0;review.disabled=review.hidden;review.textContent=humanMode===2?"Dùng seed đã duyệt":"Xác nhận review độc lập";}
-  if(cache.why!==vm.why){cache.why=vm.why;why.textContent=vm.why;why.hidden=!vm.why;
-   if(vm.why)act.setAttribute("aria-describedby","vf-why");else act.removeAttribute("aria-describedby");}
+  // The ready-phase model hides reasons while Start is enabled; an unverified-authority notice must stay visible.
+  const whyText=h?.authority&&!vm.why.includes(h.authority)?[vm.why,h.authority].filter(Boolean).join(" · "):vm.why;
+  if(cache.why!==whyText){cache.why=whyText;why.textContent=whyText;why.hidden=!whyText;
+   if(whyText)act.setAttribute("aria-describedby","vf-why");else act.removeAttribute("aria-describedby");}
   if(cache.note!==vm.note){cache.note=vm.note;note.textContent=vm.note;note.hidden=!vm.note;}
   if(open)dirty|=D_PLACE; // panel height may have changed
  };

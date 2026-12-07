@@ -36,7 +36,7 @@ export class StepControls implements TrackingControls{
   private get done(){return this.store.latest()?.hops??0;}
   private emit(){for(const fn of [...this.listeners])try{fn();}catch{/* isolated consumer */}}
   private cancel(){this.epoch++;this.controller?.abort();this.controller=null;}
-  private clear(){this.cancel();this.pendingApply?.controller.abort();this.pin?.dispose();this.pin=null;this.seed=null;this.store.onSeedFrameObserved("");this.candidate=null;this.reviewAllowed=false;this.reviewHint="";this.nativeKeys.clear();this.applyFeedback.clear();this.references.clear();this.authority="";this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
+  private clear(){this.authority="";this.cancel();this.pendingApply?.controller.abort();this.pin?.dispose();this.pin=null;this.seed=null;this.store.onSeedFrameObserved("");this.candidate=null;this.reviewAllowed=false;this.reviewHint="";this.nativeKeys.clear();this.applyFeedback.clear();this.references.clear();this.authority="";this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
   private adopt(seed:HumanSeed){const m=this.adapter.getMetadata()!;this.seed=seed;this.store.begin(seed);this.total=m.frameNumbers.length-seed.frame.key.frameIndex-1;this.message="";
     this.frames=m.frameNumbers.slice(seed.frame.key.frameIndex).map(cvatFrame=>({cvatFrame,originalFrame:this.deps.originalFrames[m.jobId]?.[cvatFrame]}));
     for(const n of this.barriers)if(n<=m.currentCvatFrame)this.barriers.delete(n);
@@ -165,7 +165,7 @@ export class StepControls implements TrackingControls{
         status:p.state==="proposed"?"proposed" as const:p.reason==="seed-outside"?"seed-outside" as const:"lost" as const,seed:p.seedVisibility}))).sort((a,b)=>a.id-b.id)};
   }
   getReviewState(){const s=this.adapter.getState(),ready=!this.disposed&&s.status==="ready"&&!this.access()&&!this.reviewing&&!this.applying;
-    return {canReview:ready&&this.reviewAllowed&&!!this.deps.approvals.review,canReseed:ready&&!!this.candidate&&(this.explicitReseed||!this.seed||this.requiresRestart||this.seed.ref.cvatFrame!==this.candidate.ref.cvatFrame||this.seed.ref.contentHash!==this.candidate.ref.contentHash)};
+    return {authority:this.authority,canReview:ready&&this.reviewAllowed&&!!this.deps.approvals.review,canReseed:ready&&!!this.candidate&&(this.explicitReseed||!this.seed||this.requiresRestart||this.seed.ref.cvatFrame!==this.candidate.ref.cvatFrame||this.seed.ref.contentHash!==this.candidate.ref.contentHash)};
   }
   async reviewCurrent(){
     const s=this.adapter.getState(),m=this.adapter.getMetadata();if(!this.getReviewState().canReview||s.status!=="ready"||!m||!this.deps.approvals.review)return;
