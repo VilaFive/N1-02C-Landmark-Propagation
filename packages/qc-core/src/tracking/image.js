@@ -291,6 +291,8 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
         }
     }
     let iterations = 0;
+    let lastMinEigenvalue = null;
+    let lastUpdateStepMagnitude = null;
     const levelsUsed = startLevel + 1;
     const iterationsByLevel = Array(levels).fill(0);
     const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
@@ -342,10 +344,12 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
         const trace = gxx + gyy;
         const discriminant = Math.sqrt(Math.max(0, (gxx - gyy) ** 2 + 4 * gxy * gxy));
         const minEigen = (trace - discriminant) / (2 * area);
+        lastMinEigenvalue = Number.isFinite(minEigen) ? minEigen : null;
         const determinant = gxx * gyy - gxy * gxy;
         if (!Number.isFinite(minEigen) || minEigen < minEigenvalue ||
             !Number.isFinite(determinant) || determinant <= Number.EPSILON * trace * trace) {
-            return { ok: false, reason: "low-texture-or-singular-gradient", levelsUsed, iterations, failedLevel: level, iterationsByLevel };
+            return { ok: false, reason: "low-texture-or-singular-gradient", levelsUsed, iterations, failedLevel: level,
+                iterationsByLevel, minEigenvalue: lastMinEigenvalue };
         }
         let converged = false;
         for (let iteration = 0; iteration < maxIterations; iteration++) {
@@ -379,6 +383,7 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
             }
             dx += stepX;
             dy += stepY;
+            lastUpdateStepMagnitude = Math.hypot(stepX, stepY);
             iterations++;
             iterationsByLevel[level]++;
             if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
@@ -393,7 +398,8 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
             }
         }
         if (!converged) {
-            return { ok: false, reason: "not-converged", levelsUsed, iterations, failedLevel: level, iterationsByLevel };
+            return { ok: false, reason: "not-converged", levelsUsed, iterations, failedLevel: level,
+                iterationsByLevel, minEigenvalue: lastMinEigenvalue, updateStepMagnitude: lastUpdateStepMagnitude };
         }
     }
     const position = { x: point.x + dx, y: point.y + dy };
@@ -403,5 +409,6 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
         position.y < 0 || position.y >= original.height) {
         return { ok: false, reason: "tracked-point-out-of-bounds", levelsUsed, iterations, failedLevel: 0, iterationsByLevel };
     }
-    return { ok: true, position, levelsUsed, iterations, iterationsByLevel };
+    return { ok: true, position, levelsUsed, iterations, iterationsByLevel,
+        minEigenvalue: lastMinEigenvalue, updateStepMagnitude: lastUpdateStepMagnitude };
 }

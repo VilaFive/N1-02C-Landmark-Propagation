@@ -3,6 +3,17 @@ import { createLKConfig } from "./config.js";
 import { forwardBackwardError, passesForwardBackwardCheck } from "./forward-backward.js";
 import { CooperativeScheduler, buildPyramid, estimateCoarseDisplacement, rgbaToGray, trackPointLK, } from "./image.js";
 import { validateStepInput, validateStepOutput, validateStepPair, validateTrackPair } from "./validation.js";
+async function measured(times, stage, action) {
+    if (!times)
+        return action();
+    const started = performance.now();
+    try {
+        return await action();
+    }
+    finally {
+        times[stage] = (times[stage] ?? 0) + performance.now() - started;
+    }
+}
 function unavailable(reason) {
     return { status: "unavailable", reason };
 }
@@ -41,13 +52,14 @@ async function hashRgba(pixels) {
     const digest = new Uint8Array(await cryptoApi.subtle.digest("SHA-256", pixels));
     return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
 }
-async function prepareFramePyramid(frame, config, signal, cache, stats) {
+async function prepareFramePyramid(frame, config, signal, cache, stats, times, onYield) {
     const hashStartedAt = performance.now();
-    const rgbaHash = await hashRgba(frame.rgba);
+    const rgbaHash = await measured(times, "cache_content_hash", () => hashRgba(frame.rgba));
     if (stats)
         stats.contentHashMs += performance.now() - hashStartedAt;
     if (signal.aborted)
         return null;
+    const lookupStartedAt = times ? performance.now() : 0;
     const cached = cache.get(frame.rgba);
     if (cached &&
         cached.sequenceId === frame.key.sequenceId &&
@@ -56,16 +68,20 @@ async function prepareFramePyramid(frame, config, signal, cache, stats) {
         cached.width === frame.width &&
         cached.height === frame.height &&
         cached.rgbaHash === rgbaHash) {
+        if (times)
+            times.cache_lookup = (times.cache_lookup ?? 0) + performance.now() - lookupStartedAt;
         if (stats)
             stats.cacheHits++;
         return cached;
     }
+    if (times)
+        times.cache_lookup = (times.cache_lookup ?? 0) + performance.now() - lookupStartedAt;
     if (stats)
         stats.cacheMisses++;
-    const gray = await rgbaToGray(frame.rgba, frame.width, frame.height, signal);
+    const gray = await measured(times, "rgba_to_gray", () => rgbaToGray(frame.rgba, frame.width, frame.height, signal, onYield));
     if (!gray || signal.aborted)
         return null;
-    const pyramid = await buildPyramid(gray, config.maxLevel, config.windowSize, signal);
+    const pyramid = await measured(times, "gaussian_pyramid", () => buildPyramid(gray, config.maxLevel, config.windowSize, signal, onYield));
     if (!pyramid || signal.aborted)
         return null;
     const prepared = {
@@ -103,41 +119,48 @@ export function createCopyTracker() {
         },
     };
 }
-async function runLK(input, signal, method, config, ablation, allowDraftReference = false, preserveOutOfBoundsProposal = false, pyramidCache, pyramidReuseStats, schedulerStats) {
+async function runLK(input, signal, method, config, ablation, allowDraftReference = false, preserveOutOfBoundsProposal = false, pyramidCache, pyramidReuseStats, schedulerStats, stageTimes) {
     if (!input)
         return { result: unavailable("Invalid tracking input"), diagnostics: [] };
     if (!signal || typeof signal.aborted !== "boolean") {
         return { result: unavailable("Invalid AbortSignal"), diagnostics: [] };
     }
+    const validationStartedAt = stageTimes ? performance.now() : 0;
     const invalid = allowDraftReference ? validateStepPair(input, signal) : validateTrackPair(input, signal);
+    if (stageTimes)
+        stageTimes.input_validation = (stageTimes.input_validation ?? 0) + performance.now() - validationStartedAt;
     if (invalid)
         return { result: unavailable(invalid), diagnostics: [] };
     if (signal.aborted)
         return { result: unavailable("Tracking cancelled"), diagnostics: [] };
     const { previous, next, seed } = input;
+    const onYield = schedulerStats ? (waitMs) => {
+        schedulerStats.yieldCount++;
+        schedulerStats.waitMs += waitMs;
+    } : undefined;
     let previousPyramid;
     let nextPyramid;
     if (pyramidCache) {
-        const previousPrepared = await prepareFramePyramid(previous, config, signal, pyramidCache, pyramidReuseStats);
+        const previousPrepared = await prepareFramePyramid(previous, config, signal, pyramidCache, pyramidReuseStats, stageTimes, onYield);
         if (!previousPrepared || signal.aborted)
             return { result: unavailable("Tracking cancelled"), diagnostics: [] };
-        const nextPrepared = await prepareFramePyramid(next, config, signal, pyramidCache, pyramidReuseStats);
+        const nextPrepared = await prepareFramePyramid(next, config, signal, pyramidCache, pyramidReuseStats, stageTimes, onYield);
         if (!nextPrepared || signal.aborted)
             return { result: unavailable("Tracking cancelled"), diagnostics: [] };
         previousPyramid = previousPrepared.pyramid;
         nextPyramid = nextPrepared.pyramid;
     }
     else {
-        const previousGray = await rgbaToGray(previous.rgba, previous.width, previous.height, signal);
+        const previousGray = await measured(stageTimes, "rgba_to_gray", () => rgbaToGray(previous.rgba, previous.width, previous.height, signal, onYield));
         if (!previousGray || signal.aborted)
             return { result: unavailable("Tracking cancelled"), diagnostics: [] };
-        const nextGray = await rgbaToGray(next.rgba, next.width, next.height, signal);
+        const nextGray = await measured(stageTimes, "rgba_to_gray", () => rgbaToGray(next.rgba, next.width, next.height, signal, onYield));
         if (!nextGray || signal.aborted)
             return { result: unavailable("Tracking cancelled"), diagnostics: [] };
-        previousPyramid = await buildPyramid(previousGray, config.maxLevel, config.windowSize, signal);
+        previousPyramid = await measured(stageTimes, "gaussian_pyramid", () => buildPyramid(previousGray, config.maxLevel, config.windowSize, signal, onYield));
         if (!previousPyramid || signal.aborted)
             return { result: unavailable("Tracking cancelled"), diagnostics: [] };
-        nextPyramid = await buildPyramid(nextGray, config.maxLevel, config.windowSize, signal);
+        nextPyramid = await measured(stageTimes, "gaussian_pyramid", () => buildPyramid(nextGray, config.maxLevel, config.windowSize, signal, onYield));
         if (!nextPyramid || signal.aborted)
             return { result: unavailable("Tracking cancelled"), diagnostics: [] };
     }
@@ -174,6 +197,9 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     iterations: 0,
                     failedLevel: null,
                     coarseMatchMargin: null,
+                    coarseLevel: null,
+                    initialDisplacement: null,
+                    finalDisplacement: null,
                     forwardIterationsByLevel: [],
                     backwardIterationsByLevel: [],
                 });
@@ -181,7 +207,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
             }
             const topLevel = previousPyramid.length - 1;
             const coarse = config.coarseSearchEnabled
-                ? await estimateCoarseDisplacement(previousPyramid, nextPyramid, point.position, config.windowSize, config.coarseSearchRadius, config.coarseSearchMinMargin, signal, ablation.pyramidFallbackEnabled, ablation.coarsePatchNormalizationEnabled)
+                ? await measured(stageTimes, "coarse_search", () => estimateCoarseDisplacement(previousPyramid, nextPyramid, point.position, config.windowSize, config.coarseSearchRadius, config.coarseSearchMinMargin, signal, ablation.pyramidFallbackEnabled, ablation.coarsePatchNormalizationEnabled, onYield))
                 : null;
             if (signal.aborted)
                 return { result: unavailable("Tracking cancelled"), diagnostics: [] };
@@ -193,6 +219,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     forwardStatus: false, backwardStatus: null, fbError: null, reason: coarse.reason,
                     levelsUsed: previousPyramid.length, iterations: 0,
                     failedLevel: coarse.failedLevel, coarseMatchMargin: null,
+                    coarseLevel: coarse.failedLevel, initialDisplacement: null, finalDisplacement: null,
                     forwardIterationsByLevel: [], backwardIterationsByLevel: [],
                 });
                 continue;
@@ -200,7 +227,8 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
             const initialDisplacement = coarse?.ok ? coarse.displacement : { x: 0, y: 0 };
             const coarseMatchMargin = coarse?.ok ? coarse.margin : null;
             const initialLevel = coarse?.ok ? coarse.level : topLevel;
-            const forward = await trackPointLK(previousPyramid, nextPyramid, point.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, initialDisplacement, initialLevel, ablation.pyramidFallbackEnabled);
+            const coarseLevel = coarse?.ok ? coarse.level : coarse?.failedLevel ?? null;
+            const forward = await measured(stageTimes, "lk_forward", () => trackPointLK(previousPyramid, nextPyramid, point.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, initialDisplacement, initialLevel, ablation.pyramidFallbackEnabled, onYield));
             if (signal.aborted)
                 return { result: unavailable("Tracking cancelled"), diagnostics: [] };
             if (!forward.ok) {
@@ -210,6 +238,9 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     forwardStatus: false, backwardStatus: null, fbError: null, reason: forward.reason,
                     levelsUsed: forward.levelsUsed, iterations: forward.iterations,
                     failedLevel: forward.failedLevel, coarseMatchMargin,
+                    coarseLevel, initialDisplacement, finalDisplacement: null,
+                    failureMinEigenvalue: forward.minEigenvalue ?? null,
+                    failureUpdateStepMagnitude: forward.updateStepMagnitude ?? null,
                     forwardIterationsByLevel: forward.iterationsByLevel, backwardIterationsByLevel: [],
                 });
                 continue;
@@ -223,6 +254,8 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     reason: "outside-frame-bounds",
                     levelsUsed: forward.levelsUsed, iterations: forward.iterations,
                     failedLevel: null, coarseMatchMargin,
+                    coarseLevel, initialDisplacement,
+                    finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
                     forwardIterationsByLevel: forward.iterationsByLevel,
                     backwardIterationsByLevel: [],
                 });
@@ -235,6 +268,8 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     forwardStatus: true, backwardStatus: null, fbError: null, reason: null,
                     levelsUsed: forward.levelsUsed, iterations: forward.iterations,
                     failedLevel: null, coarseMatchMargin,
+                    coarseLevel, initialDisplacement,
+                    finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
                     forwardIterationsByLevel: forward.iterationsByLevel, backwardIterationsByLevel: [],
                 });
                 continue;
@@ -245,7 +280,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     y: -(forward.position.y - point.position.y) / (2 ** initialLevel),
                 }
                 : { x: 0, y: 0 };
-            const backward = await trackPointLK(nextPyramid, previousPyramid, forward.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, backwardInitialDisplacement, ablation.backwardInitializationEnabled && config.coarseSearchEnabled ? initialLevel : topLevel, ablation.pyramidFallbackEnabled);
+            const backward = await measured(stageTimes, "lk_backward", () => trackPointLK(nextPyramid, previousPyramid, forward.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, backwardInitialDisplacement, ablation.backwardInitializationEnabled && config.coarseSearchEnabled ? initialLevel : topLevel, ablation.pyramidFallbackEnabled, onYield));
             if (signal.aborted)
                 return { result: unavailable("Tracking cancelled"), diagnostics: [] };
             if (!backward.ok) {
@@ -255,13 +290,21 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     forwardStatus: true, backwardStatus: false, fbError: null, reason: backward.reason,
                     levelsUsed: forward.levelsUsed, iterations: forward.iterations + backward.iterations,
                     failedLevel: backward.failedLevel, coarseMatchMargin,
+                    coarseLevel, initialDisplacement,
+                    finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
+                    failureMinEigenvalue: backward.minEigenvalue ?? null,
+                    failureUpdateStepMagnitude: backward.updateStepMagnitude ?? null,
                     forwardIterationsByLevel: forward.iterationsByLevel,
                     backwardIterationsByLevel: backward.iterationsByLevel,
                 });
                 continue;
             }
+            const fbStartedAt = stageTimes ? performance.now() : 0;
             const fbError = forwardBackwardError(point.position, backward.position);
-            if (!passesForwardBackwardCheck(fbError, config.fbThreshold)) {
+            const passesFb = passesForwardBackwardCheck(fbError, config.fbThreshold);
+            if (stageTimes)
+                stageTimes.fb_check = (stageTimes.fb_check ?? 0) + performance.now() - fbStartedAt;
+            if (!passesFb) {
                 points.push(proposedPoint(point, null));
                 diagnostics.push({
                     faceId: face.faceId, semanticId: point.semanticId,
@@ -269,6 +312,8 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     reason: "forward-backward-inconsistent",
                     levelsUsed: forward.levelsUsed, iterations: forward.iterations + backward.iterations,
                     failedLevel: null, coarseMatchMargin,
+                    coarseLevel, initialDisplacement,
+                    finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
                     forwardIterationsByLevel: forward.iterationsByLevel,
                     backwardIterationsByLevel: backward.iterationsByLevel,
                 });
@@ -280,6 +325,8 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                 forwardStatus: true, backwardStatus: true, fbError, reason: null,
                 levelsUsed: forward.levelsUsed, iterations: forward.iterations + backward.iterations,
                 failedLevel: null, coarseMatchMargin,
+                coarseLevel, initialDisplacement,
+                finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
                 forwardIterationsByLevel: forward.iterationsByLevel,
                 backwardIterationsByLevel: backward.iterationsByLevel,
             });
@@ -329,11 +376,61 @@ function stepLossReason(reason) {
         return "ambiguous";
     return reason ? "tracker-lost" : null;
 }
+function pointTraces(input, frame, diagnostics, reasons, method, config) {
+    const previousPoints = new Map(input.reference.faces.flatMap(face => face.points.map(point => [`${face.faceId}:${point.semanticId}`, point])));
+    const currentPoints = new Map(frame.faces.flatMap(face => face.points.map(point => [`${face.faceId}:${point.semanticId}`, point])));
+    return diagnostics.map(item => {
+        const key = `${item.faceId}:${item.semanticId}`;
+        const previous = previousPoints.get(key);
+        const current = currentPoints.get(key);
+        const rawReason = item.reason;
+        const forwardAttempted = previous.position !== null && rawReason !== "ambiguous-coarse-match";
+        const backwardAttempted = method === "m2" && item.forwardStatus && rawReason !== "outside-frame-bounds";
+        const failureStage = rawReason === "seed-outside" ? "seed-outside"
+            : rawReason === "source-point-lost" || rawReason === "seed-point-missing" ? "existing-lost"
+                : rawReason === "ambiguous-coarse-match" ? "coarse-search"
+                    : rawReason === "outside-frame-bounds" ? "output-normalization"
+                        : rawReason === "forward-backward-inconsistent" ? "fb-rejection"
+                            : item.backwardStatus === false ? "lk-backward"
+                                : item.forwardStatus === false ? "lk-forward" : null;
+        return {
+            previousFrameIndex: input.previous.key.frameIndex,
+            nextFrameIndex: input.next.key.frameIndex,
+            faceId: item.faceId,
+            semanticId: item.semanticId,
+            previousState: previous.state,
+            currentState: current.state,
+            failureStage,
+            forwardAttempted,
+            forwardStatus: forwardAttempted ? item.forwardStatus : null,
+            forwardReason: failureStage === "lk-forward" ? rawReason : null,
+            backwardAttempted,
+            backwardStatus: backwardAttempted ? item.backwardStatus : null,
+            backwardReason: failureStage === "lk-backward" ? rawReason : null,
+            coarseStatus: !config.coarseSearchEnabled || previous.position === null ? "not-attempted"
+                : rawReason === "ambiguous-coarse-match" ? "rejected"
+                    : item.coarseMatchMargin !== null ? "matched" : "unmatched",
+            coarseLevel: item.coarseLevel ?? null,
+            coarseMatchMargin: item.coarseMatchMargin,
+            failedLevel: item.failedLevel,
+            forwardIterationsByLevel: [...item.forwardIterationsByLevel],
+            backwardIterationsByLevel: [...item.backwardIterationsByLevel],
+            initialDisplacement: item.initialDisplacement ? { ...item.initialDisplacement } : null,
+            finalDisplacement: item.finalDisplacement ? { ...item.finalDisplacement } : null,
+            failureMinEigenvalue: item.failureMinEigenvalue ?? null,
+            failureUpdateStepMagnitude: item.failureUpdateStepMagnitude ?? null,
+            fbError: item.fbError,
+            fbThreshold: item.backwardStatus === true ? config.fbThreshold : null,
+            rawReason,
+            sharedReason: reasons[key] ?? null,
+        };
+    });
+}
 export async function createStepTracker(method, options = {}) {
     if (method !== "m1" && method !== "m2") {
         throw new RangeError("StepTracker supports only M1 or M2");
     }
-    const { pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, pyramidReuseEnabled, pyramidReuseStats, schedulerStats, ...configOptions } = options;
+    const { pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, pyramidReuseEnabled, pyramidReuseStats, schedulerStats, diagnosticSink, stageSink, ...configOptions } = options;
     if (pyramidReuseStats &&
         (!Number.isSafeInteger(pyramidReuseStats.cacheHits) || pyramidReuseStats.cacheHits < 0 ||
             !Number.isSafeInteger(pyramidReuseStats.cacheMisses) || pyramidReuseStats.cacheMisses < 0 ||
@@ -366,7 +463,15 @@ export async function createStepTracker(method, options = {}) {
         configHash,
         effectiveConfig,
         async track(input, signal) {
+            const trackStartedAt = stageSink ? performance.now() : 0;
+            const stageTimes = stageSink ? {} : undefined;
+            const beforeScheduler = schedulerStats
+                ? { yieldCount: schedulerStats.yieldCount, waitMs: schedulerStats.waitMs }
+                : null;
+            const validationStartedAt = stageTimes ? performance.now() : 0;
             const invalid = validateStepInput(input, signal);
+            if (stageTimes)
+                stageTimes.input_validation = performance.now() - validationStartedAt;
             if (invalid)
                 return { status: "unavailable", reason: invalid };
             const pair = {
@@ -374,7 +479,7 @@ export async function createStepTracker(method, options = {}) {
                 next: input.next,
                 seed: input.reference,
             };
-            const tracked = await runLK(pair, signal, method, config, ablation, true, true, pyramidCache, pyramidReuseStats, schedulerStats);
+            const tracked = await runLK(pair, signal, method, config, ablation, true, true, pyramidCache, pyramidReuseStats, schedulerStats, stageTimes);
             if (tracked.result.status !== "available") {
                 return { status: "unavailable", reason: tracked.result.reason };
             }
@@ -387,9 +492,32 @@ export async function createStepTracker(method, options = {}) {
                 if (reason || point?.state === "lost")
                     reasons[key] = reason ?? "tracker-lost";
             }
+            const outputStartedAt = stageTimes ? performance.now() : 0;
             const outputError = validateStepOutput(tracked.result.frame, input, algorithm, reasons);
+            if (stageTimes)
+                stageTimes.output_validation = performance.now() - outputStartedAt;
             if (outputError)
                 return { status: "unavailable", reason: outputError };
+            if (diagnosticSink) {
+                const traces = pointTraces(input, tracked.result.frame, tracked.diagnostics, reasons, method, config);
+                try {
+                    diagnosticSink(traces);
+                }
+                catch { /* Observer errors cannot alter predictions. */ }
+            }
+            if (stageSink) {
+                try {
+                    stageSink({
+                        previousFrameIndex: input.previous.key.frameIndex,
+                        nextFrameIndex: input.next.key.frameIndex,
+                        trackerMs: performance.now() - trackStartedAt,
+                        stagesMs: { ...stageTimes },
+                        schedulerYieldCount: schedulerStats ? schedulerStats.yieldCount - (beforeScheduler?.yieldCount ?? 0) : 0,
+                        schedulerWaitMs: schedulerStats ? schedulerStats.waitMs - (beforeScheduler?.waitMs ?? 0) : 0,
+                    });
+                }
+                catch { /* Observer errors cannot alter predictions. */ }
+            }
             return { status: "available", frame: tracked.result.frame, reasons };
         },
     };
