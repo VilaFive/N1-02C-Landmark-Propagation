@@ -169,3 +169,56 @@ test('visibility click from a stale rendered frame cannot confirm another propos
  f.adapter.update(origin,snapshot(2));f.c.confirmVisibility([6],'occluded',token);assert.equal(calls.length,0);
  f.c.confirmVisibility([6],'occluded',f.c.getVisibilityState().token);assert.equal(calls.length,1);assert.equal(calls[0][0].target.cvatFrame,2);f.dispose();
 });
+
+test('authority states: unverified keeps seed/drafts for an explicit retry; invalid and revoked clear the session',async()=>{
+ for(const status of ['unverified','invalid','revoked']){
+  const f=await setup();let invalidated=0;f.approvals.invalidate=()=>invalidated++;
+  f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(2));const draft=f.c.getDraft();assert(draft);
+  f.adapter.update(origin,snapshot());await until(()=>f.c.getState().canStart);
+  f.approvals.check=async()=>({status,reason:'declared '+status});f.c.start();await until(()=>f.c.getState().phase!=='running');
+  if(status==='unverified'){
+   assert.match(f.c.getState().reason,/Chưa xác minh được bằng chứng review \(declared unverified\).*Bắt đầu lại/);assert.equal(f.c.getState().canStart,true);
+   f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),draft,'unverified never discards drafts');
+   f.approvals.check=async()=>({status:'valid',reason:''});f.adapter.update(origin,snapshot());await until(()=>f.c.getState().canStart);f.c.start();await until(()=>f.c.getState().phase==='done');
+   assert.doesNotMatch(f.c.getState().reason,/Chưa xác minh/);
+  }else{
+   assert.match(f.c.getState().reason,/thu hồi/);assert.equal(f.c.getState().canStart,false);
+   f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),null);assert.equal(f.c.getReferenceState(),null);
+  }
+  assert.equal(invalidated,0,'session never turns a check answer into a new revocation');f.dispose();
+ }
+});
+test('late authority answer after Stop neither runs, clears nor revokes',async()=>{
+ const f=await setup();let release,invalidated=0;f.approvals.invalidate=()=>invalidated++;
+ f.approvals.check=()=>new Promise(r=>release=r);f.c.start();f.c.stop();release({status:'invalid',reason:'late'});await tick();await tick();
+ assert.equal(invalidated,0);assert.equal(f.c.getState().canStart,true);assert.equal(f.c.getState().progress.done,0);f.dispose();
+});
+test('read-only reference survives native correction and downstream invalidation; never a draft, seed or Apply input',async()=>{
+ let applies=0;const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async()=>{applies++;return 'applied';}};
+ const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');
+ f.adapter.update(origin,snapshot(1));const draft=f.c.getDraft();assert(draft);assert.equal(f.c.getReferenceState(),null,'active proposal shown; no duplicate reference');
+ const edited=snapshot(1);edited.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,edited);await tick();
+ assert.equal(f.c.getDraft(),null);const ref=f.c.getReferenceState();assert(ref);assert.equal(ref.frame,1);assert.equal(ref.points.length,50);assert.equal(ref.generation,draft.generation);
+ const byId=new Map(draft.faces[0].points.map(p=>[p.semanticId,p]));
+ for(const p of ref.points){const d=byId.get(p.id);assert.deepEqual(p.position,d.position);assert.equal(p.status==='proposed',d.state==='proposed');if(d.state==='lost')assert.equal(p.position,null,'lost stays null');}
+ assert.equal(f.c.getState().canApply,false);await f.c.apply();assert.equal(applies,0,'reference never reaches the writer');
+ f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),null,'downstream draft invalidated');assert(f.c.getReferenceState(),'downstream reference stays read-only');
+ assert.equal(f.adapter.getState().proposals,undefined,'reference is never projected as the active proposal overlay');
+ assert.equal(f.c.getReviewState().canReseed,false,'reference cannot be used as a seed');
+ f.access(false);assert.equal(f.c.getReferenceState(),null,'hidden when pixel authority is lost');f.access(true);
+ f.adapter.update(origin,{...snapshot(2),jobId:8});assert.equal(f.c.getReferenceState(),null,'job change clears');f.dispose();
+});
+test('after reseed, viewing an earlier labelled frame keeps the lineage; an observed edit there only invalidates that frame proof',async()=>{
+ const f=await setup();const invalidated=[];f.approvals.invalidate=n=>invalidated.push(n);
+ let reviewedHash=null;const original=f.approvals.resolve.bind(f.approvals);
+ f.approvals.eligibility=async()=>({canReview:true,reason:'declared fixture reviewer'});f.approvals.review=async frame=>{reviewedHash=await contentHash(frame);return 42;};
+ f.approvals.resolve=async(frame,meta)=>meta.currentCvatFrame===1&&reviewedHash===await contentHash(frame)?createHumanSeed({...frame,faces:frame.faces.map(face=>({...face,points:face.points.map(p=>({...p,state:'seed'}))}))},{confirmed:true,approvedBy:'declared-independent-fixture',approvedAtMs:1,cvatFrame:1,originalFrame:101}):original(frame,meta);
+ const native=snapshot(1);native.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,native);await until(()=>f.c.getReviewState().canReview);
+ await f.c.reviewCurrent();await f.c.reseed();assert.equal(f.c.getState().canStart,true);f.c.start();await until(()=>f.c.getState().phase==='done');invalidated.length=0;
+ f.adapter.update(origin,snapshot(2));const draft=f.c.getDraft();assert(draft);assert.equal(draft.humanSeed.cvatFrame,1);
+ f.adapter.update(origin,snapshot());await tick();f.adapter.update(origin,snapshot(2));
+ assert.equal(f.c.getDraft(),draft,'viewing an earlier saved frame is not a correction');assert.deepEqual(invalidated,[]);assert.doesNotMatch(f.c.getState().reason,/nhãn native/);
+ const edited=snapshot();edited.skeletons[0].elements[0].points[0]+=.25;f.adapter.update(origin,snapshot());f.adapter.update(origin,edited);await tick();
+ assert.deepEqual(invalidated,[0],'an observed edit before the seed invalidates only that frame proof');
+ f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),draft,'lineage after the seed is untouched');f.dispose();
+});

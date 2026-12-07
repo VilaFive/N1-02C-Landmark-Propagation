@@ -50,7 +50,13 @@ export async function importReviewedSeed(manifestBytes:Uint8Array,normalizedByte
     contentHash:await contentHash(frame),approvedBy:"reviewer:"+await hash(new TextEncoder().encode(m.reviewer)),approvedAtMs:Date.parse(m.reviewed_at),decisionHash:m.review_decision_sha256,manifestHash:await hash(manifestBytes),normalizedHash:m.normalized_sha256};
   return parseApprovals({origin:permission.origin,entries:[entry]}).entries[0];
 }
+/** valid: pinned proof re-read and matched. unverified: read failed/incomplete (timeout, HTTP5xx,
+ * missing audit page); blocks the action but is never evidence of revocation. revoked: a barrier
+ * or local invalidation covers the proof. invalid: authority denied or a change was observed. */
+export type AuthorityStatus="valid"|"unverified"|"revoked"|"invalid";
+export type AuthorityCheck=Readonly<{status:AuthorityStatus;reason:string}>;
 export interface ApprovalProvider {validate?(seed:HumanSeed,meta:LiveMetadata):Promise<boolean>;
+  check?(seed:HumanSeed,meta:LiveMetadata):Promise<AuthorityCheck>;
   resolve(frame:LandmarkFrame,meta:LiveMetadata):Promise<HumanSeed|null>;
   eligibility?(frame:LandmarkFrame,meta:LiveMetadata):Promise<{canReview:boolean;reason:string}>;
   review?(frame:LandmarkFrame,meta:LiveMetadata,isCurrent:()=>boolean):Promise<number>;

@@ -38,9 +38,9 @@ async function setup(g=grant,occludedIds=[]){
  const api={store:{getState:()=>({annotation:a})},core:{classes:{ObjectState}},actionCreators:{changeFrameAsync:(...args)=>{actions.push(args);return {publicRefresh:true};}},dispatch:async()=>move(a.player.frame.number)};
  f.adapter.update(origin,fixtureSnapshot(1));
  const pixels={readFrame:async n=>({cvatFrame:n,originalFrame:n,pixels:{width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,rgba:fixtureRgba(n)}})};
- const writer=new SyntheticApplyWriter(f.adapter,permission,g,()=>api,()=>route,()=>confirmed,pixels);
+ const dialogs=[],writer=new SyntheticApplyWriter(f.adapter,permission,g,()=>api,()=>route,text=>{dialogs.push(text);return confirmed;},pixels);
  writer.confirmVisibility(draft,Array.from({length:50},(_,i)=>i),"visible");
- return {...f,writer,seed,draft,raw,calls,mutations,actions,a,api,pixels,move,input:()=>({seed,draft,revalidate:async()=>true,isCurrent:()=>current}),hook:fn=>hook=fn,confirm:v=>confirmed=v,stale:()=>current=false,route:v=>route=v};
+ return {...f,writer,dialogs,seed,draft,raw,calls,mutations,actions,a,api,pixels,move,input:()=>({seed,draft,revalidate:async()=>true,isCurrent:()=>current}),hook:fn=>hook=fn,confirm:v=>confirmed=v,stale:()=>current=false,route:v=>route=v};
 }
 test('Apply permission is separate, strict, synthetic-only; online/real sequences and malformed frames rejected',()=>{
  assert.deepEqual(parseApplyGrant(grant),grant);
@@ -222,4 +222,29 @@ test('zoom cannot unlock matching adapter while post-put readback is unverified'
  const applying=f.writer.apply(f.input());await seen;
  assert.equal(f.writer.observeNative(),'pending');f.adapter.setViewport({a:3,b:0,c:0,d:3,e:12,f:8});assert.equal(f.writer.observeNative(),'pending');
  assert.match(f.writer.reason(f.draft),/Apply/);release();assert.equal(await applying,'applied');assert.equal(f.writer.observeNative(),'applied');assert.equal(f.mutations.length,1);
+});
+
+const ALL=Array.from({length:50},(_,i)=>i);
+test('bulk Visible never overwrites seed Occluded or current Occluded IDs; guarded IDs are reported',async()=>{
+ const f=await setup(grant,[6,31]);f.writer.reset();
+ const state=f.writer.visibilityState(f.draft),p6=state.points.find(p=>p.id===6);assert.equal(p6.seed,'occluded');assert.equal(p6.guarded,true);assert.equal(p6.value,null,'seed visibility is never copied into the target');
+ assert.deepEqual(f.writer.confirmVisibility(f.draft,ALL,'visible'),[6,31]);assert.match(f.writer.reason(f.draft),/Chưa xác nhận visibility: ID 6, 31$/);
+ f.writer.confirmVisibility(f.draft,[12],'occluded');assert.deepEqual(f.writer.confirmVisibility(f.draft,ALL,'visible'),[6,12,31],'current Occluded decision survives bulk Visible');
+ const group=f.adapter.getMetadata().taxonomy.find(g=>g.points.some(p=>p.semanticId===6)).points.map(p=>p.semanticId);
+ assert(f.writer.confirmVisibility(f.draft,group,'visible').includes(6),'group Visible also skips guarded IDs');assert.equal(f.writer.visibilityState(f.draft).points.find(p=>p.id===6).value,null);
+ assert.deepEqual(f.writer.confirmVisibility(f.draft,[6,6],'visible'),[],'one unique selected ID is an individual confirmation');assert.equal(f.writer.visibilityState(f.draft).points.find(p=>p.id===6).value,'visible');
+ assert.equal(f.mutations.length,0);
+});
+test('single-ID confirmation changes a seed Occluded ID; final dialog states exact V/O decisions',async()=>{
+ const f=await setup(grant,[6,31]);f.writer.reset();f.writer.confirmVisibility(f.draft,ALL,'visible');
+ assert.deepEqual(f.writer.confirmVisibility(f.draft,[6],'visible'),[]);f.writer.confirmVisibility(f.draft,[31],'occluded');f.writer.confirmVisibility(f.draft,[12],'occluded');
+ assert.equal(f.writer.reason(f.draft),null);await f.writer.apply(f.input());
+ const points=f.mutations[0].flatMap(s=>s.elements),occluded=points.filter(p=>p.occluded).length;assert.equal(occluded,2);
+ assert.match(f.dialogs[0],/48 Visible, 2 Occluded \(ID 12, 31\)/);assert.match(f.dialogs[0],/seed Occluded được xác nhận riêng là Visible: ID 6/);
+});
+test('stale visibility token after frame change cannot reuse decisions; bulk Occluded remains allowed',async()=>{
+ const f=await setup();f.writer.reset();assert.deepEqual(f.writer.confirmVisibility(f.draft,ALL,'occluded'),[]);assert.equal(f.writer.reason(f.draft),null);
+ assert.deepEqual(f.writer.confirmVisibility(f.draft,ALL,'visible'),ALL,'all currently Occluded IDs are guarded from bulk Visible');
+ const token=f.writer.visibilityState(f.draft).token;f.draft.target={...f.draft.target,cvatFrame:2,originalFrame:2};f.draft.hops=2;f.draft.parentOriginalFrame=1;f.move(2);
+ assert.notEqual(f.writer.visibilityState(f.draft).token,token);assert.match(f.writer.reason(f.draft),/visibility/);
 });

@@ -4,6 +4,10 @@ import {snapshot,labels,origin} from './real-adapter-fixture.mjs';
 import {CvatReadOnlyAdapter} from '../../../dist/extension/src/adapter/live.js';
 import {NativeReviewProvider} from '../../../dist/extension/src/integration/native-review.js';
 import {fixtureRgba,FIXTURE_WIDTH as W,FIXTURE_HEIGHT as H} from '../../../dist/extension/src/integration/synthetic-fixture.js';
+import {StepControls} from '../../../dist/extension/src/integration/step-session.js';
+import {CvatPixelReader} from '../../../dist/extension/src/adapter/pixels.js';
+import {createStepTracker} from '../../../dist/packages/qc-core/src/tracking/index.js';
+import {makeTexture} from '../../../research/tracking/synthetic-fixtures.mjs';
 function setup(){
  const permission={origin,version:'2.83.0',jobs:{7:{sequenceId:'synthetic',readPixels:true,ungroupedDriverId:'driver',originalFrames:Object.fromEntries(Array.from({length:8},(_,i)=>[i,i]))}}};
  const native={...snapshot(),width:W,height:H,stopFrame:7,frameNumbers:[0,1,2,3,4,5,6,7]},adapter=new CvatReadOnlyAdapter(permission);adapter.update(origin,native);
@@ -14,13 +18,18 @@ function setup(){
    const row={id:serial++,job:issue.job,frame:issue.frame,owner:{id:actor}};issues.push(row);comments.push({id:serial++,issue:row.id,owner:{id:actor},message,created_date:'2026-12-05T00:01:00Z'});return row;
  }};
  const api={store:{getState:()=>({annotation:{job:{instance:job}}})},core:{classes:{Issue:class{constructor(v){Object.assign(this,v);}}}}};
- const fetcher=async(url,opts)=>{requests.push([url,opts.method]);if(deny)return new Response('{}',{status:403});const u=new URL(url),p=u.pathname;
-   const data=p==='/api/users/self'?{id:actor,username:'fixture-'+actor}:p==='/api/tasks/3'?{owner:{id:1}}:p==='/api/jobs/7'?{updated_date:revision,assignee:{id:assignee,username:'fixture-reviewer'}}:p==='/api/jobs/7/annotations'?{shapes,tags:[],tracks:[]}:p==='/api/issues'?{results:issues,next:null}:p==='/api/comments'?{results:comments.filter(c=>c.issue===Number(u.searchParams.get('issue_id'))),next:null}:null;
+ // Declared fault/paging hooks: fault(url) may return a Response or throw (network/timeout).
+ let fault=null,perPage=0,pageShape=b=>b;
+ const page=(list,u)=>{if(!perPage)return {results:list,next:null};const n=Number(u.searchParams.get('page')??1),next=new URL(u.href);next.searchParams.set('page',String(n+1));
+   return pageShape({count:list.length,results:list.slice((n-1)*perPage,n*perPage),next:n*perPage<list.length?next.href:null},n);};
+ const fetcher=async(url,opts)=>{requests.push([url,opts.method]);if(fault){const injected=await fault(new URL(url));if(injected)return injected;}if(deny)return new Response('{}',{status:403});const u=new URL(url),p=u.pathname;
+   const data=p==='/api/users/self'?{id:actor,username:'fixture-'+actor}:p==='/api/tasks/3'?{owner:{id:1}}:p==='/api/jobs/7'?{updated_date:revision,assignee:{id:assignee,username:'fixture-reviewer'}}:p==='/api/jobs/7/annotations'?{shapes,tags:[],tracks:[]}:p==='/api/issues'?page(issues,u):p==='/api/comments'?page(comments.filter(c=>c.issue===Number(u.searchParams.get('issue_id'))),u):null;
    assert(data,'unexpected GET '+url);return Response.json(data);
  };
  const pixels={readFrame:async n=>({cvatFrame:n,originalFrame:n,pixels:{width:W,height:H,rgba:fixtureRgba(n)}})};
  const provider=()=>new NativeReviewProvider(adapter,permission,()=>api,()=>({origin,path:'/tasks/3/jobs/7'}),fetcher,pixels,()=>confirmed,{resolve:async()=>null});
- return {adapter,native,permission,api,job,issues,comments,requests,shapes,pixels,provider,frame:()=>adapter.getState().frame,meta:()=>adapter.getMetadata(),actor:n=>actor=n,assign:n=>assignee=n,revision:v=>revision=v,unsaved:v=>unsaved=v,confirm:v=>confirmed=v,deny:v=>deny=v};
+ return {adapter,native,permission,api,job,issues,comments,requests,shapes,pixels,provider,frame:()=>adapter.getState().frame,meta:()=>adapter.getMetadata(),actor:n=>actor=n,assign:n=>assignee=n,revision:v=>revision=v,unsaved:v=>unsaved=v,confirm:v=>confirmed=v,deny:v=>deny=v,
+  fault:fn=>fault=fn,paging:(n,shape=b=>b)=>{perPage=n;pageShape=shape;},revocations:()=>comments.filter(c=>JSON.parse(c.message).schema==='vf50-review-revoke-v1')};
 }
 test('server-owned grant and independent reviewer receipt transfer across provider/browser sessions',async()=>{
  const f=setup(),p=f.provider();assert.equal(await p.resolve(f.frame(),f.meta()),null);await p.createGrant(f.frame(),f.meta(),1,2,()=>true);
@@ -113,4 +122,86 @@ test('unverified or forged revocation cannot grant permission or restore an inva
  f.pixels.readFrame=async()=>{throw Error('declared revocation pixel failure');};p.invalidate(0);
  assert.equal(await p.validate(seed,f.meta()),false);assert.equal(await p.resolve(f.frame(),f.meta()),null);assert.equal((await p.eligibility(f.frame(),f.meta())).canReview,false);
  assert.equal(f.comments.filter(c=>JSON.parse(c.message).schema==='vf50-review-revoke-v1').length,0);
+});
+
+// ---- E1/E4: authority states, no barrier on unverifiable reads, complete audit paging ----
+const once=(match,make)=>{let used=false;return u=>{if(used||!match(u))return;used=true;return make(u);};};
+const faults={http500:()=>new Response('{}',{status:500}),timeout:()=>{throw new DOMException('declared timeout','TimeoutError');},network:()=>{throw new TypeError('declared network failure');}};
+const AUTHORITY=['/api/issues','/api/comments','/api/tasks/3','/api/jobs/7','/api/jobs/7/annotations'];
+async function reviewed(){const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);const seed=await p.resolve(f.frame(),f.meta());assert(seed);return {f,p,seed};}
+for(const kind of Object.keys(faults))for(const path of AUTHORITY)test(`${kind} on ${path} is unverified: no barrier, proof kept, retry re-reads everything`,async()=>{
+ const {f,p,seed}=await reviewed();f.fault(once(u=>u.pathname===path,faults[kind]));
+ const first=await p.check(seed,f.meta());assert.equal(first.status,'unverified');assert.match(first.reason,kind==='http500'?/HTTP 500/:kind==='timeout'?/quá thời gian/:/lỗi mạng/);
+ assert.equal(f.revocations().length,0);assert.equal(await p.validate(seed,f.meta()),true,'the next explicit check succeeds');
+ const before=f.requests.length;assert.deepEqual(await p.check(seed,f.meta()),{status:'valid',reason:''});
+ const fresh=f.requests.slice(before).map(r=>new URL(r[0]).pathname);for(const need of AUTHORITY)assert(fresh.includes(need),'retry re-reads '+need);
+ assert(await f.provider().resolve(f.frame(),f.meta()),'other browsers still resolve the unchanged review');assert(f.requests.every(r=>r[1]==='GET'));
+});
+test('HTTP403 is invalid (fail closed) without writing a barrier; restored access validates the same proof',async()=>{
+ const {f,p,seed}=await reviewed();f.deny(true);const denied=await p.check(seed,f.meta());assert.equal(denied.status,'invalid');assert.match(denied.reason,/HTTP 403/);
+ f.deny(false);assert.equal(f.revocations().length,0);assert.equal((await p.check(seed,f.meta())).status,'valid');
+});
+test('confirmed seed change is invalid, writes exactly one barrier and is never revived by Undo or a new provider',async()=>{
+ const {f,p,seed}=await reviewed();f.native.skeletons[0].elements[0].points[0]+=.25;f.adapter.update(origin,f.native);
+ const changed=await p.check(seed,f.meta());assert.equal(changed.status,'invalid');assert.match(changed.reason,/Seed native đã đổi/);
+ f.native.skeletons[0].elements[0].points[0]-=.25;f.adapter.update(origin,f.native);
+ assert.equal((await p.check(seed,f.meta())).status,'revoked');assert.equal(f.revocations().length,1);
+ const barrier=JSON.parse(f.revocations()[0].message);assert.equal(f.revocations()[0].owner.id,2);assert.equal(barrier.proofs.length,1);assert.match(barrier.proofs[0],/^issue:\d+:[a-f0-9]{64}$/);
+ assert.equal(await f.provider().resolve(f.frame(),f.meta()),null);
+});
+test('a barrier written by another browser is reported as revoked without a duplicate barrier',async()=>{
+ const {f,p,seed}=await reviewed();const q=f.provider();assert(await q.resolve(f.frame(),f.meta()));q.invalidate(0);await q.resolve(f.frame(),f.meta());
+ assert.equal(f.revocations().length,1);assert.equal((await p.check(seed,f.meta())).status,'revoked');assert.equal(f.revocations().length,1);
+});
+test('complete audit is read across every issue/comment page',async()=>{
+ const {f,p,seed}=await reviewed();for(let i=0;i<4;i++)f.issues.push({id:5000+i,job:7,frame:0,owner:{id:3}});f.paging(1);
+ assert.equal((await p.check(seed,f.meta())).status,'valid');assert(f.requests.some(r=>new URL(r[0]).pathname==='/api/issues'&&new URL(r[0]).searchParams.get('page')==='6'));
+});
+const foreign=b=>{if(!b.next)return b;const u=new URL(b.next);u.host='evil.example';return {...b,next:u.href};};
+for(const [name,shape] of [['missing page',(b,n)=>n===2?{...b,next:null}:b],['foreign next page',foreign],['shifted duplicate',(b,n)=>n===2?{...b,results:[{id:100,job:7,frame:0,owner:{id:1}}]}:b],['filter dropped',(b)=>b.next?{...b,next:b.next.replace('job_id=7','job_id=8')}:b]])
+ test(`incomplete audit (${name}) is unverified, hides no barrier and writes none`,async()=>{
+  const {f,p,seed}=await reviewed();const q=f.provider();assert(await q.resolve(f.frame(),f.meta()));q.invalidate(0);await q.resolve(f.frame(),f.meta());
+  assert.equal(f.revocations().length,1);f.paging(1,shape);
+  const partial=await p.check(seed,f.meta());assert.equal(partial.status,'unverified',name);assert.equal(f.revocations().length,1);
+  f.paging(0);assert.equal((await p.check(seed,f.meta())).status,'revoked','complete read sees the barrier that the partial page hid');
+ });
+
+// ---- Combined in-memory composition: real provider + real StepControls + actual M1 tracker ----
+const until=async(fn,label='condition')=>{for(let i=0;i<2000;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('timed out: '+label);};
+const nativeAt=n=>({...snapshot(n),width:W,height:H,stopFrame:7,frameNumbers:[0,1,2,3,4,5,6,7]});
+async function combined(writer,hold){
+ const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
+ const texture=makeTexture(W,H),real=await createStepTracker('m1');let calls=0;
+ const tracker={...real,track:async(i,s)=>{if(++calls===2&&hold)await hold.promise;return real.track(i,s);}};
+ const pixels=new CvatPixelReader(f.adapter,f.permission,{origin:()=>origin,path:()=>'/tasks/3/jobs/7',fetch:async()=>new Response(new Uint8Array([1]),{headers:{'content-type':'image/png'}}),decode:async()=>texture.slice()});
+ const c=new StepControls(f.adapter,{pixels,approvals:p,tracker,method:'M1',writer,originalFrames:{7:f.permission.jobs[7].originalFrames}});
+ await until(()=>c.getState().canStart,'reviewed seed adopted');return {f,p,c,pixels};
+}
+test('combined provider+session: HTTP500 at Start, Resume and pre-put block without barrier; explicit retry re-verifies and proceeds',{timeout:120000},async()=>{
+ let release;const hold={promise:new Promise(r=>release=r)};let puts=0;
+ const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{if(!await i.revalidate())throw Error('revoked');puts++;return 'applied';}};
+ const {f,c,pixels}=await combined(writer,hold);const issue500=()=>f.fault(once(u=>u.pathname==='/api/issues',faults.http500));
+ try{
+  issue500();c.start();await until(()=>c.getState().phase!=='running','start check');
+  let s=c.getState();assert.match(s.reason,/Chưa xác minh được bằng chứng review.*HTTP 500.*Bắt đầu lại/);assert.equal(s.canStart,true);assert.equal(s.progress.done,0);assert.equal(f.revocations().length,0);
+  c.start();await until(()=>c.getState().progress.done===1,'first step');c.stop();release();await until(()=>c.getState().canResume,'paused');
+  issue500();c.resume();await until(()=>c.getState().phase!=='running','resume check');
+  s=c.getState();assert.match(s.reason,/Chưa xác minh.*HTTP 500.*Tiếp tục lại/);assert.equal(s.canResume,true);assert.equal(s.progress.done,1);assert.equal(f.revocations().length,0);
+  c.resume();await until(()=>c.getState().phase==='done','resume to done');assert.doesNotMatch(c.getState().reason,/Chưa xác minh/);
+  f.adapter.update(origin,nativeAt(1));const draft=c.getDraft();assert(draft);assert.equal(c.getState().canApply,true);
+  issue500();await c.apply();s=c.getState();assert.match(s.reason,/Lỗi Apply: Chưa xác minh được bằng chứng review.*HTTP 500.*chưa ghi annotation/);
+  assert.equal(puts,0);assert.equal(c.getDraft(),draft);assert.equal(s.canApply,true);assert.equal(f.revocations().length,0);
+  await c.apply();assert.equal(puts,1);assert.equal(f.revocations().length,0);f.adapter.update(origin,f.native);assert(await f.provider().resolve(f.frame(),f.meta()),'review never revoked by transient faults');
+ }finally{release();c.dispose();pixels.dispose();}
+});
+test('combined provider+session: confirmed seed change revokes, clears references and Undo cannot revive',{timeout:120000},async()=>{
+ const {f,c,pixels}=await combined({reason:()=>'not granted',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async()=>{throw Error('no put');}});
+ try{
+  c.start();await until(()=>c.getState().phase==='done','tracking');f.adapter.update(origin,nativeAt(2));assert(c.getDraft());
+  f.adapter.update(origin,f.native);await until(()=>c.getState().canStart,'back at seed');
+  f.native.skeletons[0].elements[0].points[0]+=.5;f.adapter.update(origin,f.native);await until(()=>f.revocations().length===1,'barrier');
+  assert.equal(c.getState().canStart,false);f.native.skeletons[0].elements[0].points[0]-=.5;f.adapter.update(origin,f.native);
+  await new Promise(r=>setTimeout(r,50));assert.equal(c.getState().canStart,false);assert.equal(c.getReviewState().canReseed,false);
+  f.adapter.update(origin,nativeAt(2));assert.equal(c.getReferenceState(),null,'reference cleared with the invalid seed');
+ }finally{c.dispose();pixels.dispose();}
 });

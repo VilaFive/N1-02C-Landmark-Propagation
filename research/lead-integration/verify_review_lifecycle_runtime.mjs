@@ -33,14 +33,17 @@ const valid=page=>page.evaluate(()=>{if(!window.__seed)throw Error('Missing pinn
 try{
  const owner=await launch('owner',accounts.tracker),reviewer=await launch('reviewer',accounts.seed);
  const get=async route=>{const r=await owner.request.get(base+route);assert.equal(r.status(),200);return r.json();};
+ // Complete paged read (owner helper, GET only). A missing page fails the run instead of under-counting.
+ const all=async route=>{const rows=[];let next=route,count=null;for(let page=0;next;page++){assert(page<50,'audit paging bound');const body=await get(next);if(page===0)count=body.count;rows.push(...body.results);next=body.next?(u=>u.pathname+u.search)(new URL(body.next)):null;}if(Number.isInteger(count))assert.equal(rows.length,count,'complete audit read');return rows;};
  assert.equal((await get('/api/server/about')).version,'2.83.0');
  const [u,v,j,t,initial]=await Promise.all([get('/api/users/self'),(async()=>{const r=await reviewer.request.get(base+'/api/users/self');assert.equal(r.status(),200);return r.json();})(),get(`/api/jobs/${job.job_id}`),get(`/api/tasks/${job.task_id}`),get(`/api/jobs/${job.job_id}/annotations`)]);
  assert.equal(t.owner.id,u.id);assert.equal(j.assignee.id,v.id);assert.notEqual(u.id,v.id);assert.equal(j.stage,'validation');
  const reviewerTask=await reviewer.request.get(base+`/api/tasks/${job.task_id}`);assert.equal(reviewerTask.status(),200,'reviewer needs public task metadata access to verify owner; never infer or elevate that authority');
  assert.equal((await reviewerTask.json()).owner.id,u.id);pass('both accounts can verify the same task owner through authenticated public metadata');
  assert.equal(initial.shapes.filter(s=>s.frame===rootFrame).length,7);assert(!initial.shapes.some(s=>s.frame===targetFrame),'never overwrite saved target');
+ const issuesBefore=new Set((await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).map(i=>i.id));
  const lead=await open(owner);lead.once('dialog',d=>d.accept());await lead.evaluate(({u,v})=>{const r=window.__r();return window.__p.createGrant(r.adapter.getState().frame,r.adapter.getMetadata(),u,v,()=>true);},{u:u.id,v:v.id});
- const review=await open(reviewer);review.once('dialog',d=>d.accept());await review.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});
+ const review=await open(reviewer);review.once('dialog',d=>d.accept());const receipt1=await review.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});
  assert(await resolve(lead));assert(await resolve(review));assert(await valid(lead));assert(await valid(review));pass('two real accounts consume one exact server-authored receipt from packaged provider');
  await lead.evaluate(()=>window.__r().controls.reseed());assert.equal(await lead.evaluate(()=>window.__r().controls.getState().canStart),true);
  assert.equal(await lead.evaluate(()=>window.__r().controls.getState().progress.done),0);assert.equal(await lead.evaluate(()=>window.__r().controls.getState().canApply),false);
@@ -67,7 +70,7 @@ try{
  assert.equal(await resolve(lead),false);assert.equal(await resolve(review),false);assert.equal(digest(await get(`/api/jobs/${job.job_id}/annotations`)),digest(saved));pass('Undo cannot revive revoked receipt; correction and review metadata never Save annotation');
  await review.reload();await ready(review,0);await move(review,rootFrame);await review.waitForTimeout(500);assert.equal(await review.evaluate(()=>window.__r().controls.getState().canStart),false);pass('fresh browser runtime reads revocation barrier rather than resurrecting pre-correction review');
  lead.once('dialog',d=>d.accept());await lead.evaluate(({u,v})=>{const r=window.__r();return window.__p.createGrant(r.adapter.getState().frame,r.adapter.getMetadata(),u,v,()=>true);},{u:u.id,v:v.id});
- const renewedReview=await open(reviewer);renewedReview.once('dialog',d=>d.accept());await renewedReview.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});
+ const renewedReview=await open(reviewer);renewedReview.once('dialog',d=>d.accept());const receipt2=await renewedReview.evaluate(()=>{const r=window.__r();return window.__p.review(r.adapter.getState().frame,r.adapter.getMetadata(),()=>true);});
  assert.equal(await valid(lead),false,'new receipt cannot revive the old pinned proof');assert(await resolve(lead));assert(await valid(lead));
  await lead.evaluate(()=>window.__r().controls.reseed());const reseeded=await lead.evaluate(()=>({state:window.__r().controls.getState(),review:window.__r().controls.getReviewState()}));
  assert.deepEqual(reseeded.state.progress,{done:0,total:7-rootFrame});assert.equal(reseeded.review.canReseed,false);
@@ -78,7 +81,16 @@ try{
  await lead.reload();await ready(lead,0);await move(lead,rootFrame);await lead.waitForFunction(()=>window.__r().controls.getState().canStart);
  assert.equal(await lead.evaluate(()=>window.__r().controls.getState().progress.done),0);assert.equal(digest(await get(`/api/jobs/${job.job_id}/annotations`)),digest(saved));
  pass('Save/reload retains exact seed annotation and renewed review without automatic tracking');
- assert.equal(writes.length,1);const rows=await get(`/api/issues?job_id=${job.job_id}&page_size=100`);let barriers=0;for(const row of rows.results){if(row.frame!==rootFrame)continue;const c=await get(`/api/comments?issue_id=${row.id}`);barriers+=c.results.filter(c=>{try{return JSON.parse(c.message).schema==='vf50-review-revoke-v1';}catch{return false;}}).length;}
- assert(barriers>=1);assert(audits.every(a=>a.method==='POST'));pass('one explicit native Save only; server-owned audit barriers retained, ACL and existing labels preserved');
- await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,root_frame:rootFrame,target_frame:targetFrame,native_save_requests:writes.length,audit_requests:audits,revocation_barriers:barriers,root_hash:rootHash,saved_hash:digest(saved),scripted_synthetic_review_only:true},null,2));
+ // Only barriers created by THIS run count: new issue IDs, authored by the owner or assigned reviewer,
+ // bound to this grant pair/root, naming only the receipt consumed before the correction.
+ assert.equal(writes.length,1);const fresh=(await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).filter(i=>!issuesBefore.has(i.id));const barriers=[];
+ for(const issue of fresh)for(const c of await all(`/api/comments?issue_id=${issue.id}&page_size=100`)){let value;try{value=JSON.parse(c.message);}catch{continue;}if(value?.schema==='vf50-review-revoke-v1')barriers.push({issue:issue.id,actor:c.owner.id,issueOwner:issue.owner.id,frame:issue.frame,value});}
+ assert(barriers.length>=1,'the observed correction persisted a new barrier in this run');
+ for(const b of barriers){assert.equal(b.actor,b.issueOwner);assert([u.id,v.id].includes(b.actor),'barrier actor is the task owner or assigned reviewer');assert.equal(b.frame,rootFrame);
+  assert.deepEqual([b.value.job,b.value.task,b.value.frame,b.value.annotator,b.value.reviewer],[job.job_id,job.task_id,rootFrame,u.id,v.id]);
+  assert(b.value.proofs.length>0&&b.value.proofs.every(p=>p.startsWith(`issue:${receipt1}:`)),'barrier names only the pre-correction receipt');}
+ assert(!barriers.some(b=>b.value.proofs.some(p=>p.startsWith(`issue:${receipt2}:`))),'renewed receipt is never revoked');
+ assert(audits.every(a=>a.method==='POST'));assert.equal(audits.length,4+barriers.length,'audit POSTs = two grants + two decisions + new barriers');
+ pass('one explicit native Save only; new server barriers verified by actor/proof, ACL and existing labels preserved');
+ await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,root_frame:rootFrame,target_frame:targetFrame,native_save_requests:writes.length,audit_requests:audits,receipts:[receipt1,receipt2],new_revocation_barriers:barriers,root_hash:rootHash,saved_hash:digest(saved),scripted_synthetic_review_only:true},null,2));
 }catch(e){await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,audits},null,2));throw e;}finally{await Promise.all(contexts.map(c=>c.close()));}
