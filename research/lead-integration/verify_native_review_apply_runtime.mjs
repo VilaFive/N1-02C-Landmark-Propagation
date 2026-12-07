@@ -27,7 +27,7 @@ const permission={origin:base,version:'2.83.0',jobs:{[job.job_id]:{sequenceId,re
 const applyGrant={origin:base,version:'2.83.0',kind:'synthetic',jobs:{[job.job_id]:{taskId:job.task_id,sequenceId,frames:[target,downstream],fixture:fixture.FIXTURE_ID}}};
 const digest=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
 const canonical=shapes=>[...shapes].sort((a,b)=>a.id-b.id).map(s=>({...s,elements:[...s.elements].sort((a,b)=>a.id-b.id)}));
-const ALL=Array.from({length:50},(_,i)=>i).join(',');
+let workspace=null;const ALL=Array.from({length:50},(_,i)=>i).join(',');
 async function launch(role,account){
  const ctx=await chromium.launchPersistentContext(path.join(out,role+'-profile-'+Date.now()),{executablePath:chrome,headless:true,ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${pack}`,`--load-extension=${pack}`],viewport:{width:1440,height:1000}});contexts.push(ctx);
  assert.equal((await ctx.request.post(base+'/api/auth/login',{data:{username:account.username,password:account.password}})).status(),200);
@@ -48,13 +48,15 @@ async function launch(role,account){
 // Synchronous predicate: an async one returns a (truthy) pending promise and can settle early.
 async function ready(page,n){await page.waitForFunction(n=>{const el=document.getElementById('vilafive-extension');if(!el)return false;
  if(window.__rEntry!==el.dataset.vfEntry){window.__rEntry=el.dataset.vfEntry;window.__r=null;import(el.dataset.vfEntry).then(m=>{window.__r=m.getRuntime;});}
- const r=window.__r?.(),m=r?.adapter.getMetadata();return r?.adapter.getState().status==='ready'&&m?.currentCvatFrame===n&&!!r.adapter.getState().viewport&&!!r.controls;},n,{timeout:60000});}
+ const r=window.__r?.(),m=r?.adapter.getMetadata();return r?.adapter.getState().status==='ready'&&m?.currentCvatFrame===n&&!!r.adapter.getState().viewport&&!!r.controls;},n,{timeout:60000}).catch(async e=>{
+  const seen=await page.evaluate(()=>{const r=window.__r?.();return {url:location.href,status:r?.adapter.getState().status??null,reason:r?.adapter.getState().reason??null,frame:r?.adapter.getMetadata()?.currentCvatFrame??null,controls:!!r?.controls};}).catch(()=>null);
+  throw new Error(`not ready on frame ${n}: ${JSON.stringify(seen)}`,{cause:e});});}
 async function move(page,n){const input=page.getByRole('spinbutton').first();await input.fill(String(n));await input.press('Enter');await input.blur();await ready(page,n);}
 async function open(ctx,role,withApply){
  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(role+': '+e.message));
- await page.goto(base+`/tasks/${job.task_id}/jobs/${job.job_id}`);await page.locator('#vilafive-extension').waitFor({state:'attached'});const id=new URL(await page.locator('#vilafive-extension').getAttribute('data-vf-entry')).host;
+ await page.goto(base+`/tasks/${job.task_id}/jobs/${job.job_id}?frame=0`);await page.locator('#vilafive-extension').waitFor({state:'attached'});const id=new URL(await page.locator('#vilafive-extension').getAttribute('data-vf-entry')).host;
  const options=await ctx.newPage();await options.goto(`chrome-extension://${id}/extension/demo.html`);
- await options.locator('#grant').setInputFiles({name:'fixture-read.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(permission))});await options.locator('#save').click();
+ await options.locator('#grant').setInputFiles({name:'fixture-read.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(permission))});await options.locator('#save').click();await options.locator('#status').filter({hasText:'Làm mới tab CVAT để dùng quyền này'}).waitFor();
  if(withApply){await options.locator('#apply-file').setInputFiles({name:'known-fixture-apply.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(applyGrant))});await options.locator('#apply-import').click();await options.locator('#apply-status').filter({hasText:'Đã nạp'}).waitFor();}
  await options.close();await page.reload();await ready(page,0);
  // Read-only public handle for collection/history checks and Lead grant setup. Never used to write annotations.
@@ -68,10 +70,23 @@ const why=page=>page.locator('#vilafive-extension .why');
 const accept=page=>page.once('dialog',d=>{dialogs.push(d.message());d.accept();});
 const collection=(page,n)=>page.evaluate(async n=>(await window.__api.store.getState().annotation.job.instance.annotations.get(n,true,[])).length,n);
 const grant=(page,ids)=>{accept(page);return page.evaluate(({u,v})=>{const r=window.__r();return window.__lead.createGrant(r.adapter.getState().frame,r.adapter.getMetadata(),u,v,()=>true);},ids);};
-async function drag(page){const before=await page.evaluate(()=>({meta:window.__r().adapter.getMetadata(),faces:JSON.stringify(window.__r().adapter.getState().frame.faces.map(f=>f.points.map(p=>p.position)))}));
- const node=page.locator('#cvat_canvas_shape_'+before.meta.skeletons.at(-1).elements[0].clientId),box=await node.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
- await page.mouse.move(x,y);await page.waitForTimeout(150);await page.mouse.down();await page.mouse.move(x+9,y+6,{steps:10});await page.mouse.up();
- await page.waitForFunction(b=>JSON.stringify(window.__r().adapter.getState().frame.faces.map(f=>f.points.map(p=>p.position)))!==b,before.faces);return before.faces;}
+// Job is in validation stage (needed for the assigned reviewer), so CVAT opens the Review
+// workspace where shapes cannot be dragged. Switching the UI workspace is client-side only.
+async function standard(page){const sel=page.locator('.cvat-workspace-selector');if(!await sel.count())return 'absent';const now=(await sel.innerText()).trim();if(/standard/i.test(now))return now;
+ // The open V panel covers the selector: collapse it, switch, reopen (UI only).
+ await page.getByRole('button',{name:'Thu gọn VilaFive',exact:true}).click();
+ await sel.click();await page.locator('.cvat-workspace-selector-dropdown .ant-select-item-option').filter({hasText:/^Standard$/}).click();await page.waitForTimeout(500);
+ await page.getByRole('button',{name:'Mở VilaFive',exact:true}).click();return now+' -> '+(await sel.innerText()).trim();}
+async function drag(page){workspace=await standard(page);const before=await page.evaluate(()=>({meta:window.__r().adapter.getMetadata(),faces:JSON.stringify(window.__r().adapter.getState().frame.faces.map(f=>f.points.map(p=>p.position)))}));
+ // Pick a point the pointer can actually hit: the open V panel may cover part of the canvas.
+ const hit=await page.evaluate(ids=>{for(const id of ids){const el=document.getElementById('cvat_canvas_shape_'+id);if(!el)continue;const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+  const top=document.elementFromPoint(x,y);if(top===el)return {x,y};}return null;},before.meta.skeletons.flatMap(k=>k.elements.map(e=>e.clientId)));
+ assert(hit,'a native landmark must be reachable outside the V panel');const {x,y}=hit;
+ // CVAT activates a shape on hover and only then drags it; a first gesture may just activate.
+ const changed=()=>page.waitForFunction(b=>JSON.stringify(window.__r().adapter.getState().frame.faces.map(f=>f.points.map(p=>p.position)))!==b,before.faces,{timeout:5000}).then(()=>true,()=>false);
+ for(let attempt=0;attempt<3;attempt++){await page.mouse.move(x-3,y-3);await page.mouse.move(x,y,{steps:3});await page.waitForTimeout(400);await page.mouse.down();await page.mouse.move(x+9,y+6,{steps:12});await page.waitForTimeout(100);await page.mouse.up();if(await changed())break;}
+ await page.waitForFunction(b=>JSON.stringify(window.__r().adapter.getState().frame.faces.map(f=>f.points.map(p=>p.position)))!==b,before.faces).catch(async e=>{await page.screenshot({path:path.join(out,'drag-failure.png')});
+  const seen=await page.evaluate(({x,y})=>{const t=document.elementFromPoint(x,y);return {top:t?.id||t?.tagName,cls:String(t?.className?.baseVal??t?.className??''),faces:window.__r().adapter.getState().frame.faces.length,skeletons:window.__r().adapter.getMetadata().skeletons.length};},{x,y});throw new Error('native drag not observed at '+JSON.stringify({x,y,seen,workspace}),{cause:e});});return before.faces;}
 // The reviewer arrives at the frame after the grant exists, so arrival is the observation.
 async function review(page,frame){if(await page.evaluate(()=>window.__r().adapter.getMetadata().currentCvatFrame)!==frame)await move(page,frame);const button=page.getByRole('button',{name:'Xác nhận review độc lập',exact:true});await button.waitFor({timeout:30000});accept(page);await button.click();
  await why(page).filter({hasText:'Đã review độc lập'}).waitFor({timeout:30000});return Number(/issue #(\d+)/.exec(await why(page).innerText())[1]);}
@@ -164,6 +179,6 @@ try{
  pass('one native Save only; browser /api requests confined to the fixture job/task; audit POSTs exactly grants+decisions+barrier; no browser errors');
  await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,root_frame:root,target_frame:target,downstream_frame:downstream,receipts:{root:receiptRoot,target:receiptTarget},new_revocation_barriers:barriers,declared_faults:faults,
   native_save_requests:writes.length,audit_requests:audits,blocked_writes:blocked,foreign_job_requests:foreign,request_guard_scope:'both browser contexts /api/**; other job/task path or job_id/task_id filter aborted and recorded',
-  dialogs,initial_hash:initialHash,saved_hash:digest(saved),shipped_entry_composition:true,approval_stub:false,scripted_synthetic_review_only:true},null,2));
+  dialogs,initial_hash:initialHash,saved_hash:digest(saved),ui_workspace_for_native_edit:workspace,shipped_entry_composition:true,approval_stub:false,scripted_synthetic_review_only:true},null,2));
 }catch(e){await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e?.stack??e),writes,blocked,foreign,audits,faults,dialogs,errors},null,2));throw e;}
 finally{await Promise.all(contexts.map(c=>c.close()));}

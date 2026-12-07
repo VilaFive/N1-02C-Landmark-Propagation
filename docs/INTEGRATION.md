@@ -1,5 +1,90 @@
 # Tích hợp extension CVAT
 
+## Pilot readiness — 08/12/2026 (`lead/VF-048-pilot-readiness`)
+
+Claude triển khai theo phân công của Lead; Codex hoặc Lead review, Claude không tự duyệt/merge. Gói #55 và evidence cũ giữ làm demo dự phòng. Không đổi tracking, M0–M4, P2, contract chung, dependency, CI/policy hoặc ACL. M1/M2 giữ mặc định, pyramid reuse vẫn tắt, không cấp writer/grant DMD.
+
+### Hành vi mới
+
+- **E1 — bằng chứng review có bốn trạng thái**: `valid`, `unverified`, `revoked`, `invalid`.
+  - `unverified`: timeout, lỗi mạng, HTTP 5xx, JSON hỏng, hoặc đọc audit không trọn (sai `count`/`next`, trùng ID, vượt giới hạn trang).
+    - Start, Resume và kiểm trước put đều dừng và **không ghi barrier**. Seed, draft và tham chiếu được giữ nguyên.
+    - Panel luôn hiện "Chưa xác minh được bằng chứng review (…); bấm … lại để kiểm mới", kể cả khi nút Start vẫn bật.
+    - Không tự chạy lại. Mỗi lần bấm lại đọc mới authority, seed, audit và target.
+  - `invalid`: HTTP 401/403/404, dữ liệu server sai dạng, hoặc không còn grant/receipt đơn nhất.
+    - Riêng khi đã khẳng định seed native đổi hoặc receipt không còn khớp (mismatch), provider ghi đúng một barrier.
+  - `revoked`: đã thấy barrier của browser khác, hoặc proof đã bị vô hiệu tại chỗ. Undo/reload không hồi sinh proof cũ.
+  - Câu trả lời đến sau Stop, đổi frame hoặc reseed bị bỏ qua. `step-session` không biến `unverified` thành `revoked`.
+  - Lần đầu xem một frame đã có nhãn từ trước vẫn chặn lineage, nhưng không thu hồi proof. Chỉ revision đổi thật mới tính là sửa native. Xem frame **trước** seed không xóa draft.
+- **E2 — Visible không ghi đè Occluded**:
+  - Panel liệt kê ID Occluded trong seed và ID đang Occluded.
+  - Visible áp cho nhiều ID bỏ qua các ID này và báo rõ đã bỏ qua ID nào. Muốn đổi, người gán chọn riêng từng ID trên cùng frame/proposal.
+  - Visibility của seed không bao giờ được dùng làm visibility đích. Dialog Apply hiện đúng quyết định V/O thật, không mặc định Visible. Prediction gốc, stale token và định danh proposal giữ nguyên.
+- **E3 — Tham chiếu chỉ đọc cho Lost/Outside**:
+  - Hiển thị:
+    - Là ảnh chụp RAM của proposal hợp lệ cuối cùng mỗi frame, vẽ bằng dấu `+` màu vàng, tách khỏi vòng proposal hiện hành.
+    - Danh sách "ID hoặc nhóm tham chiếu" có tất cả, theo nhóm, hoặc từng ID kèm tọa độ.
+    - Lost hiện "không có tọa độ". Outside chỉ ghi "Outside từ seed".
+  - Giới hạn:
+    - Không phải seed hay đề xuất hiện hành, không qua cổng Apply, không ghi gì.
+    - Lost luôn là `null`, không tự thành Outside. Không có placeholder hay tọa độ giả.
+  - Tự ẩn khi đổi frame/job, mất quyền, seed không còn khớp, hoặc reload (vì chỉ nằm trong RAM).
+  - Chưa có partial Apply hay prefill (để sau 10/12).
+- **E4 — audit và evidence**:
+  - Issue/comment đọc đủ phân trang. Đọc không trọn được coi là `unverified`.
+  - Harness kiểm từng barrier mới: actor, job/task/frame, annotator/reviewer và đúng proof, thay vì chỉ `barriers>=1`.
+  - Request guard ghi đúng phạm vi đã kiểm: `/api/**` của cả hai browser context; request tới job/task khác bị chặn và ghi lại.
+  - Lượt chạy lỗi được giữ nguyên.
+
+### Hướng dẫn người gán (không cần lập trình)
+
+1. Mở job CVAT được giao. Bấm **V** ở góc phải để mở VilaFive.
+2. Seed: gán đủ 50 ID trên frame gốc theo VF50-BP1 rồi **Save** native. Lead tạo grant review cho frame đó.
+3. Review thật: reviewer (tài khoản khác) mở cùng frame, kiểm ảnh gốc, bấm **Xác nhận review độc lập**.
+4. Người gán quay lại frame seed, bấm **Dùng seed đã duyệt** nếu nút hiện, rồi bấm **Bắt đầu tracking**.
+   - Nếu thấy "Chưa xác minh được bằng chứng review", chờ rồi bấm lại. Không có gì đã được ghi.
+5. Xem proposal (vòng tròn) từng frame. Kiểm từng landmark trên ảnh.
+   - Chọn V/O theo ID hoặc nhóm.
+   - ID Occluded phải chọn riêng; Visible hàng loạt sẽ bỏ qua chúng.
+6. Sửa native trong CVAT khi proposal sai. Sửa native luôn thắng: draft phía sau bị hủy.
+   - Dấu `+` vàng chỉ để tham chiếu, không phải đề xuất.
+7. Lost/Outside: người gán quyết định theo guideline.
+   - Lost không có tọa độ. Không đặt điểm giả.
+   - Outside chỉ khi ảnh cho thấy điểm ra ngoài.
+8. Bấm **Save** native trong CVAT. Extension không tự Save.
+9. Muốn tracking tiếp từ frame đã sửa thì cần review độc lập frame đó (bước 3), rồi reseed (bước 4).
+
+Log pilot là CSV, ghi tay hoặc xuất, dùng thời gian thật. Không cần dashboard hay timer.
+- Cột: `date,annotator,job,frame,step,start_iso,end_iso,seconds,ids_corrected,lost_ids,outside_ids,notes`.
+- Không ghi tọa độ, ảnh hay đường dẫn private vào log trên Git.
+
+### Còn chặn pilot DMD
+
+- **Chưa có writer/grant DMD**: Apply chỉ chạy trên fixture synthetic `vf-apply-noise-v1` đã kiểm pixel. Không bypass fixture guard.
+  - Đề xuất cho pilot: chế độ read-only kết hợp gán native, tức xem proposal và tham chiếu rồi sửa/Save trong CVAT, không Apply.
+  - Hoặc diễn tập synthetic, ghi rõ là synthetic. Không trình bày synthetic như pilot DMD.
+- Review trong harness là kịch bản tự động trên fixture synthetic, không phải quyết định nghiệm thu của con người hay accuracy DMD.
+- Chrome thông thường chưa được kiểm. Harness chỉ chạy Chrome for Testing headless.
+
+### Smoke test của Lead trên Chrome thông thường
+
+1. Giải nén ZIP của package, mở `chrome://extensions` và bật Developer mode.
+2. Bấm Load unpacked, chọn thư mục `package/`, rồi ghi lại extension ID.
+3. Trong trang tùy chọn của extension, nạp tệp quyền đọc của fixture synthetic. Chỉ khi muốn thử Apply thì nạp thêm quyền Apply synthetic.
+4. Mở job fixture, bấm V. Kiểm các mục sau:
+   - **Seed và review**: panel hiện seed, review và reseed.
+   - **Start**: bấm Start; nếu đang thử lỗi mạng (DevTools → offline) thì phải thấy thông báo "Chưa xác minh" và không có issue mới.
+   - **Proposal**: proposal hiện dạng vòng tròn.
+   - **Occluded**: Visible hàng loạt không đổi ID Occluded.
+   - **Tham chiếu**: sau khi sửa native, dấu `+` vàng vẫn hiện; đổi frame thì dấu `+` biến mất.
+   - **Save**: chỉ có Save do người bấm.
+5. Ghi kết quả (pass/fail kèm ảnh chụp) vào evidence private. Chỉ khi Lead tự kiểm mới được ghi "Chrome thông thường pass".
+
+Lệnh harness (cần CVAT local 2.83.0 và tài khoản fixture trong `.local`):
+- `verify_native_review_apply_runtime.mjs <playwright index.mjs> <chrome> <package> <config-root> <fixture-job.json> <root> <out>`: chạy ở root có hai frame trống liền sau.
+- `verify_review_lifecycle_runtime.mjs … <root> <target-trống> <out>`.
+- `verify_apply_runtime.mjs … --prepare-synthetic --output-dir=<out-mới>`.
+
 ## Kiểm lại packaged runtime — 07/12/2026
 
 Đã merge main `e32a283` (gồm PR #61, #58, #56) vào branch tích hợp, không conflict. Main QC đã pass. Không đổi production, M0–M4, contract, CI/policy hoặc quyền DMD; PR #55 tiếp tục draft.
