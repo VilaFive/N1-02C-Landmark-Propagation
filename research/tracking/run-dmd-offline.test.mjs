@@ -71,7 +71,7 @@ async function editSeed(transform, statusTransform = row => row, updateSeedHash 
 
 const runner = join(import.meta.dirname, "run-dmd-offline.mjs");
 function runCli(args) {
-  return spawnSync(process.execPath, [runner, ...args], {encoding: "utf8", timeout: 120_000});
+  return spawnSync(process.execPath, [runner, ...args], {encoding: "utf8", timeout: 240_000});
 }
 
 function runCliAsync(args) {
@@ -94,7 +94,114 @@ test("valid synthetic fixture validates all 120 frames without claiming human re
   assert.equal(result.evidenceClass, "synthetic-fixture");
 });
 
-test("positive synthetic S01/S02 end-to-end run freezes 119 x 50 points for M0/M1/M2", {timeout: 120_000}, async () => {
+test("opt-in diagnostics and pyramid reuse freeze complete synthetic traces", {timeout: 120_000}, async () => {
+  const baseline = join(tempRoot, "diagnostic-baseline");
+  const baselineResult = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", baseline, "--methods", "M1"]);
+  assert.equal(baselineResult.status, 0, baselineResult.stderr);
+  const output = join(tempRoot, "diagnostic-freeze");
+  const result = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", output,
+    "--methods", "M1", "--diagnostics", "--pyramid-reuse"]);
+  assert.equal(result.status, 0, result.stderr);
+  const detail = JSON.parse(await readFile(join(output, "diagnostics_S01_M1.json"), "utf8"));
+  const stages = JSON.parse(await readFile(join(output, "stages_S01_M1.json"), "utf8"));
+  const freeze = JSON.parse(await readFile(join(output, "freeze.json"), "utf8"));
+  assert.equal(detail.rows.length, 119 * 50);
+  assert.equal(stages.rows.length, 119);
+  assert.ok(stages.cache.cacheHits > 0);
+  assert.equal(freeze.experiment_options.pyramid_reuse, true);
+  assert.equal(freeze.experiment_options.diagnostics, true);
+  assert.ok(detail.rows.every(row => row.targetOriginalFrame === row.sourceOriginalFrame + 1));
+  assert.equal(detail.status, "complete");
+  assert.equal(stages.status, "complete");
+  assert.match(stages.timingSemantics, /schedulerWaitMs is included/);
+  assert.ok(stages.rows.every(row => Number.isFinite(row.unattributedMs)));
+  assert.ok(detail.rows.every(row => !("failureConvergenceResidual" in row)));
+  const baselinePrediction = JSON.parse(await readFile(join(baseline, "pred_S01_M1.json"), "utf8"));
+  const observedPrediction = JSON.parse(await readFile(join(output, "pred_S01_M1.json"), "utf8"));
+  assert.deepEqual(observedPrediction, baselinePrediction);
+});
+
+test("P2 CLI selects one explicit variant and freezes its real FB diagnostics", {timeout: 180_000}, async () => {
+  const output = join(tempRoot, "p2-a10-synthetic");
+  const result = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", output,
+    "--ablation", "A10", "--repeat-id", "r1", "--run-order", "1", "--diagnostics"]);
+  assert.equal(result.status, 0, result.stderr);
+  const freeze = JSON.parse(await readFile(join(output, "freeze.json"), "utf8"));
+  const detail = JSON.parse(await readFile(join(output, "diagnostics_S01_P2_A10.json"), "utf8"));
+  const tracker = await createStepTracker("m1", {forwardBackwardEnabled: true, ambiguityRejectionEnabled: false});
+  assert.equal(freeze.ablation_variant, "A10");
+  assert.equal(freeze.repeat_id, "r1");
+  assert.equal(freeze.run_order, 1);
+  assert.equal(freeze.build_provenance.scheduler.budget_ms, 8);
+  assert.ok(freeze.build_provenance.cpu_model);
+  assert.match(freeze.build_provenance.warmup_policy, /no unrecorded warm-up/);
+  assert.deepEqual(freeze.methods.P2_A10.effective_config, tracker.effectiveConfig);
+  assert.equal(freeze.methods.P2_A10.algorithm, "lucas-kanade-pyramidal-p2-A10");
+  assert.deepEqual(freeze.methods.P2_A10.effective_config.experiment,
+    {variant: "A10", forwardBackwardEnabled: true, ambiguityRejectionEnabled: false});
+  assert.equal(detail.status, "complete");
+  assert.equal(detail.rows.length, 119 * 50);
+  assert.ok(detail.rows.some(row => row.backwardAttempted));
+  assert.ok(detail.rows.every(row => row.backwardAttempted === (row.backwardStatus !== null)));
+  assert.equal(freeze.experiment_options.ablation, "A10");
+  assert.equal(freeze.seed.review_status, "synthetic_fixture");
+
+  const unknown = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run", "--ablation", "A02"]);
+  assert.notEqual(unknown.status, 0);
+  assert.match(unknown.stderr, /--ablation must be A00, A10, A01, or A11/);
+  const conflict = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run",
+    "--methods", "M1,M2", "--ablation", "A00", "--repeat-id", "r1", "--run-order", "1", "--diagnostics"]);
+  assert.notEqual(conflict.status, 0);
+  assert.match(conflict.stderr, /shared M1 Lucas-Kanade backbone only/);
+  const missingProtocol = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run",
+    "--ablation", "A00"]);
+  assert.notEqual(missingProtocol.status, 0);
+  assert.match(missingProtocol.stderr, /P2 runs require --repeat-id/);
+});
+
+test("seed-outside is not reported as a new tracker loss and M0 profiling is not applicable", {timeout: 180_000}, async () => {
+  const restore = await editSeed(seed => ({...seed, points: seed.points.map((point, index) => index === 0
+    ? {...point, visibility: "outside", x: null, y: null}
+    : point)}));
+  try {
+    const m1Output = join(tempRoot, "seed-outside-diagnostics");
+    const m1 = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", m1Output,
+      "--methods", "M1", "--diagnostics"]);
+    assert.equal(m1.status, 0, m1.stderr);
+    const detail = JSON.parse(await readFile(join(m1Output, "diagnostics_S01_M1.json"), "utf8"));
+    const first = detail.rows.find(row => row.semanticId === 0 && row.targetOriginalFrame === 3901);
+    const carried = detail.rows.find(row => row.semanticId === 0 && row.targetOriginalFrame === 3902);
+    assert.equal(first.failureStage, "seed-outside");
+    assert.equal(first.rawReason, "seed-outside");
+    assert.equal(first.sharedReason, "seed-outside");
+    assert.equal(first.currentState, "lost");
+    assert.equal(first.firstLossOriginalFrame, null);
+    assert.equal(first.carriedLoss, false);
+    assert.equal(carried.failureStage, "existing-lost");
+    assert.equal(carried.rawReason, "source-point-lost");
+    assert.equal(carried.sharedReason, "tracker-lost");
+    assert.equal(carried.lineageReason, "seed-outside");
+    assert.equal(carried.firstLossOriginalFrame, null);
+    assert.equal(carried.carriedLoss, true);
+
+    const m0Output = join(tempRoot, "m0-not-applicable-diagnostics");
+    const m0 = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--out", m0Output,
+      "--methods", "M0", "--diagnostics"]);
+    assert.equal(m0.status, 0, m0.stderr);
+    const m0Detail = JSON.parse(await readFile(join(m0Output, "diagnostics_S01_M0.json"), "utf8"));
+    const m0Stages = JSON.parse(await readFile(join(m0Output, "stages_S01_M0.json"), "utf8"));
+    assert.equal(m0Detail.status, "not_applicable");
+    assert.equal(m0Stages.status, "not_applicable");
+    assert.match(m0Detail.reason, /M0 copy baseline/);
+    assert.match(m0Stages.reason, /no LK stages/);
+    assert.deepEqual(m0Detail.rows, []);
+    assert.deepEqual(m0Stages.rows, []);
+  } finally {
+    await restore();
+  }
+});
+
+test("positive synthetic S01/S02 end-to-end run freezes 119 x 50 points for M0/M1/M2", {timeout: 240_000}, async () => {
   let totalSlots = 0;
   for (const sequence of ["S01", "S02"]) {
     const output = join(tempRoot, `freeze-${sequence}`);

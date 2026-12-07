@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {
   createCopyTracker,
   createForwardBackwardTracker,
@@ -196,13 +197,112 @@ test("research ablation switches isolate coarse, pyramid fallback, ambiguity and
   }
   repeated.input.previous.rgba.set(checker);
   repeated.input.next.rgba.set(transformTexture(checker, width, height, {dx: 4, dy: -2}));
-  const ambiguityRejected = await trackPairWithDiagnostics(repeated.input, signal(), "m2", config);
-  const ambiguityAllowed = await trackPairWithDiagnostics(repeated.input, signal(), "m2", {
+  const factorialRuns = [];
+  for (const [variant, fb, ambiguity] of [
+    ["A00", false, false], ["A10", true, false], ["A01", false, true], ["A11", true, true],
+  ]) {
+    factorialRuns.push([variant, await trackPairWithDiagnostics(repeated.input, signal(), "m1", {
+      ...config,
+      forwardBackwardEnabled: fb,
+      ambiguityRejectionEnabled: ambiguity,
+    })]);
+  }
+  const runByVariant = new Map(factorialRuns);
+  assert.ok(validPoints(runByVariant.get("A00").result.frame).length > 0);
+  assert.ok(validPoints(runByVariant.get("A10").result.frame).length > 0);
+  assert.equal(validPoints(runByVariant.get("A01").result.frame).length, 0);
+  assert.equal(validPoints(runByVariant.get("A11").result.frame).length, 0);
+  assert.ok(runByVariant.get("A00").diagnostics.every(item => item.backwardStatus === null));
+  assert.ok(runByVariant.get("A10").diagnostics.some(item => item.backwardStatus !== null));
+  assert.ok(runByVariant.get("A01").diagnostics.every(item => item.reason === "ambiguous-coarse-match"));
+  assert.ok(runByVariant.get("A11").diagnostics.every(item => item.reason === "ambiguous-coarse-match"));
+
+  const smallTranslation = makePair({transform: {dx: 4, dy: -2}});
+  const forwardOnly = await trackPairWithDiagnostics(smallTranslation.input, signal(), "m1", {
     ...config,
+    forwardBackwardEnabled: false,
+  });
+  const forwardBackward = await trackPairWithDiagnostics(smallTranslation.input, signal(), "m1", {
+    ...config,
+    forwardBackwardEnabled: true,
+  });
+  const bothEnabled = await trackPairWithDiagnostics(smallTranslation.input, signal(), "m1", {
+    ...config,
+    forwardBackwardEnabled: true,
+    ambiguityRejectionEnabled: true,
+  });
+  assert.equal(forwardOnly.result.status, "available");
+  assert.equal(forwardBackward.result.status, "available");
+  assert.ok(forwardOnly.diagnostics.every(item => item.backwardStatus === null));
+  assert.ok(forwardBackward.diagnostics.some(item => item.backwardStatus !== null));
+  assert.ok(bothEnabled.diagnostics.some(item => item.backwardStatus !== null));
+  const ambiguityOnly = await trackPairWithDiagnostics(smallTranslation.input, signal(), "m1", {
+    ...config,
+    forwardBackwardEnabled: false,
+    ambiguityRejectionEnabled: true,
+  });
+  assert.ok(validPoints(ambiguityOnly.result.frame).length > 0);
+  assert.ok(ambiguityOnly.diagnostics.every(item => item.backwardStatus === null));
+
+  const inconsistentPair = makePair({width: 256, height: 192, transform: {dx: 3, dy: -2}});
+  inconsistentPair.input.next.rgba.set(makeTexture(256, 192, 135));
+  const unstableCycle = await trackPairWithDiagnostics(inconsistentPair.input, signal(), "m1", {
+    ...config,
+    maxLevel: 3,
+    coarseSearchEnabled: false,
+    forwardBackwardEnabled: true,
     ambiguityRejectionEnabled: false,
   });
-  assert.equal(validPoints(ambiguityRejected.result.frame).length, 0);
-  assert.ok(validPoints(ambiguityAllowed.result.frame).length > 0);
+  assert.ok(unstableCycle.diagnostics.some(item => item.forwardStatus && item.backwardStatus === false));
+  assert.ok(unstableCycle.diagnostics.some(item => item.reason === "forward-backward-inconsistent" &&
+    item.backwardStatus === true && item.fbError > config.fbThreshold));
+
+  const variants = [];
+  const variantConfigs = [];
+  for (const [variant, fb, ambiguity] of [
+    ["A00", false, false], ["A10", true, false], ["A01", false, true], ["A11", true, true],
+  ]) {
+    const tracker = await createStepTracker("m1", {
+      ...config,
+      forwardBackwardEnabled: fb,
+      ambiguityRejectionEnabled: ambiguity,
+    });
+    assert.equal(tracker.effectiveConfig.experiment.variant, variant);
+    assert.equal(tracker.effectiveConfig.experiment.forwardBackwardEnabled, fb);
+    assert.equal(tracker.effectiveConfig.experiment.ambiguityRejectionEnabled, ambiguity);
+    assert.equal(tracker.algorithm, `lucas-kanade-pyramidal-p2-${variant}`);
+    variants.push(tracker.configHash);
+    variantConfigs.push(tracker.effectiveConfig);
+  }
+  assert.equal(new Set(variants).size, 4);
+  assert.ok(variantConfigs.every(item => JSON.stringify(item.config) === JSON.stringify(variantConfigs[0].config)));
+  assert.ok(variantConfigs.every(item => item.ablation.pyramidFallbackEnabled === variantConfigs[0].ablation.pyramidFallbackEnabled &&
+    item.ablation.backwardInitializationEnabled === variantConfigs[0].ablation.backwardInitializationEnabled &&
+    item.ablation.coarsePatchNormalizationEnabled === variantConfigs[0].ablation.coarsePatchNormalizationEnabled));
+  const sameA00 = await createStepTracker("m1", {...config, forwardBackwardEnabled: false, ambiguityRejectionEnabled: false});
+  assert.equal(sameA00.configHash, variants[0]);
+  const legacyM1 = await createStepTracker("m1", config);
+  const legacyM2 = await createStepTracker("m2", config);
+  assert.equal("experiment" in legacyM1.effectiveConfig, false);
+  assert.equal("experiment" in legacyM2.effectiveConfig, false);
+  assert.equal(legacyM1.algorithm, "lucas-kanade-pyramidal-v2");
+  assert.equal(legacyM2.algorithm, "lucas-kanade-pyramidal-fb-v2");
+  for (const [method, tracker] of [["m1", legacyM1], ["m2", legacyM2]]) {
+    const {algorithm, config: effectiveLk, ablation: effectiveAblation, pyramidReuseEnabled} = tracker.effectiveConfig;
+    const legacyHashInput = {
+      algorithm,
+      method,
+      config: effectiveLk,
+      ablation: {
+        pyramidFallbackEnabled: effectiveAblation.pyramidFallbackEnabled,
+        ambiguityRejectionEnabled: method === "m2",
+        backwardInitializationEnabled: effectiveAblation.backwardInitializationEnabled,
+        coarsePatchNormalizationEnabled: effectiveAblation.coarsePatchNormalizationEnabled,
+      },
+      pyramidReuseEnabled,
+    };
+    assert.equal(tracker.configHash, createHash("sha256").update(JSON.stringify(legacyHashInput)).digest("hex"));
+  }
 
   const translation = makePair({width: 512, height: 384, transform: {dx: 24, dy: 12}});
   const backwardInitialized = await trackPairWithDiagnostics(translation.input, signal(), "m2", {
@@ -295,6 +395,7 @@ test("low texture and aperture-problem patches become lost, not fabricated", asy
   assert.equal(flatResult.result.status, "available");
   assert.equal(validPoints(flatResult.result.frame).length, 0);
   assert.ok(flatResult.diagnostics.every(item => item.reason === "low-texture-or-singular-gradient"));
+  assert.ok(flatResult.diagnostics.every(item => item.failureMinEigenvalue === 0));
 
   const width = 256;
   const height = 192;
@@ -1028,6 +1129,44 @@ test("I5 StepTracker chains a draft without relabelling and retains root lineage
   assert.equal(draft2.frame.algorithm, tracker.algorithm);
   assert.ok(Object.keys(draft2.reasons).every(key => /^synthetic-driver:\d+$/.test(key)));
   assert.ok(draft2.frame.faces[0].points.every(point => point.visibility === "unknown"));
+});
+
+test("opt-in step diagnostics classify stages and preserve exact output", async () => {
+  const pair = makePair({width: 256, height: 192, transform: {dx: 2, dy: 1}});
+  const seed = structuredClone(pair.input.seed);
+  seed.key = {sequenceId: "diagnostic-sequence", frameIndex: 0, revision: "r1"};
+  seed.faces[0].points[0] = {...seed.faces[0].points[0], position: null, visibility: "outside"};
+  const input = {
+    previous: {...pair.input.previous, key: seed.key},
+    next: {...pair.input.next, key: {...seed.key, frameIndex: 1}},
+    reference: seed,
+    humanSeed: {sequenceId: seed.key.sequenceId, originalFrame: 3900, cvatFrame: 0, contentHash: "c".repeat(64)},
+  };
+  const plain = await createStepTracker("m2", config);
+  const traces = [], stages = [];
+  const observed = await createStepTracker("m2", {
+    ...config,
+    diagnosticSink: trace => traces.push(trace),
+    stageSink: stage => stages.push(stage),
+  });
+  const expected = await plain.track(input, signal());
+  const actual = await observed.track(input, signal());
+  assert.equal(expected.status, "available");
+  assert.deepEqual(actual, expected);
+  assert.equal(observed.configHash, plain.configHash);
+  assert.equal(traces.length, 1);
+  assert.equal(traces[0].length, 50);
+  assert.equal(traces[0][0].failureStage, "seed-outside");
+  assert.equal(traces[0][0].forwardAttempted, false);
+  assert.equal(traces[0][0].fbError, null);
+  assert.ok(traces[0].every(trace => trace.previousFrameIndex === 0 && trace.nextFrameIndex === 1));
+  assert.equal(stages.length, 1);
+  assert.ok(stages[0].trackerMs > 0);
+  for (const duration of Object.values(stages[0].stagesMs)) assert.ok(Number.isFinite(duration) && duration >= 0);
+  assert.ok(traces.flat().every(trace => "failureUpdateStepMagnitude" in trace));
+  assert.ok(traces.flat().every(trace => !("failureConvergenceResidual" in trace)));
+  const throwing = await createStepTracker("m2", {...config, diagnosticSink: () => {throw Error("observer");}});
+  assert.deepEqual(await throwing.track(input, signal()), expected);
 });
 
 test("lineage retains the human seed and normalizes Outside, edge, and absorbed draft loss", async () => {

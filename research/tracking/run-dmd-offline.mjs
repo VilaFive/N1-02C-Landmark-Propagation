@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Authorized local 04_tracking batch -> frozen M0/M1/M2 predictions. Never reads gold.
+// Authorized local 04_tracking batch -> frozen M0/M1/M2 or one P2 ablation variant. Never reads gold.
 import {createHash, randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFile, readdir, realpath, lstat, mkdir, rename, rm, writeFile} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {performance} from "node:perf_hooks";
+import {cpus, release, totalmem} from "node:os";
 import {inflateSync} from "node:zlib";
 import {runOpenLoopSequence} from "./multiframe-runner.mjs";
 
@@ -25,10 +26,12 @@ function parseArgs(argv) {
     if (!token.startsWith("--")) throw new Error(`Unexpected argument: ${token}`);
     const key = token.slice(2);
     if (key === "dry-run") { parsed.dryRun = true; continue; }
+    if (key === "diagnostics") { parsed.diagnostics = true; continue; }
+    if (key === "pyramid-reuse") { parsed.pyramidReuse = true; continue; }
     if (key === "help") { parsed.help = true; continue; }
     if (key === "abort-during-artifact-write") { parsed.abortDuringArtifactWrite = true; continue; }
     if (key === "abort-after-ms") { parsed.abortAfterMs = Number(argv[++i]); continue; }
-    if (!["batch-root", "sequence", "out", "methods"].includes(key)) throw new Error(`Unknown option: ${token}`);
+    if (!["batch-root", "sequence", "out", "methods", "ablation", "repeat-id", "run-order"].includes(key)) throw new Error(`Unknown option: ${token}`);
     if (!argv[i + 1] || argv[i + 1].startsWith("--")) throw new Error(`Missing value for ${token}`);
     parsed[key] = argv[++i];
   }
@@ -427,13 +430,27 @@ export async function validateBatch(batchRoot, sequence) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log("Usage: node research/tracking/run-dmd-offline.mjs --batch-root <04_tracking> --sequence S01|S02 --out <new-freeze-dir> [--methods M0,M1,M2] [--dry-run] [--abort-after-ms N]");
+    console.log("Usage: node research/tracking/run-dmd-offline.mjs --batch-root <04_tracking> --sequence S01|S02 --out <new-freeze-dir> [--methods M0,M1,M2] [--ablation A00|A10|A01|A11 --repeat-id r1 --run-order 1 --diagnostics] [--pyramid-reuse] [--dry-run] [--abort-after-ms N]");
     return;
   }
   if (!args["batch-root"] || !args.sequence || (!args.dryRun && !args.out)) throw new Error("--batch-root and --sequence are required; --out is required unless --dry-run is set");
   if (args.abortAfterMs !== undefined && (!Number.isFinite(args.abortAfterMs) || args.abortAfterMs < 0)) throw new Error("--abort-after-ms must be a non-negative number");
-  const methods = (args.methods ?? "M0,M1,M2").split(",");
+  const methods = (args.methods ?? (args.ablation ? "M1" : "M0,M1,M2")).split(",");
   if (!methods.length || methods.some(method => !METHODS.has(method)) || new Set(methods).size !== methods.length) throw new Error("--methods must be a unique subset of M0,M1,M2");
+  const ablationFlags = args.ablation === undefined ? null : ({
+    A00: {forwardBackwardEnabled: false, ambiguityRejectionEnabled: false},
+    A10: {forwardBackwardEnabled: true, ambiguityRejectionEnabled: false},
+    A01: {forwardBackwardEnabled: false, ambiguityRejectionEnabled: true},
+    A11: {forwardBackwardEnabled: true, ambiguityRejectionEnabled: true},
+  })[args.ablation];
+  if (args.ablation !== undefined && !ablationFlags) throw new Error("--ablation must be A00, A10, A01, or A11");
+  if (ablationFlags && (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(args["repeat-id"] ?? "") ||
+      !Number.isSafeInteger(Number(args["run-order"])) || Number(args["run-order"]) < 1 || !args.diagnostics)) {
+    throw new Error("P2 runs require --repeat-id, positive --run-order, and --diagnostics");
+  }
+  if (ablationFlags && (methods.length !== 1 || methods[0] !== "M1")) {
+    throw new Error("--ablation runs the shared M1 Lucas-Kanade backbone only; use --methods M1 or omit --methods");
+  }
   const batch = await validateBatch(args["batch-root"], args.sequence);
   const outPath = args.out ? resolve(args.out) : null;
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -452,6 +469,8 @@ async function main() {
     seedSha256: batch.seedMetadata.seedFileSha256,
     reviewer: batch.seedMetadata.reviewer,
     methods,
+    ...(args.ablation ? {ablation: args.ablation} : {}),
+    ...(args.ablation ? {repeatId: args["repeat-id"], runOrder: Number(args["run-order"])} : {}),
   };
   if (args.dryRun) { console.log(JSON.stringify(validationSummary)); return; }
 
@@ -478,6 +497,9 @@ async function main() {
   const signal = controller.signal;
   let lockedProvenance;
   const results = [];
+  const diagnosticsByMethod = new Map();
+  const stagesByMethod = new Map();
+  const cacheStatsByMethod = new Map();
   const runStarted = performance.now();
   let lockPath = null;
   let stagingPath = null;
@@ -509,6 +531,10 @@ async function main() {
     }
     for (const method of methods) {
       if (signal.aborted) throw new DOMException("Tracking cancelled", "AbortError");
+      const pointTraces = [];
+      const stageTraces = [];
+      const cacheStats = {cacheHits: 0, cacheMisses: 0, contentHashMs: 0};
+      const schedulerStats = {yieldCount: 0, waitMs: 0};
       const run = await runOpenLoopSequence({
         frameCount: 120,
         getFramePixels: async frameIndex => {
@@ -536,10 +562,26 @@ async function main() {
         humanSeed,
         reviewStatus: batch.seedMetadata.synthetic ? "synthetic_fixture" : "reviewed",
         method,
+        options: method === "M0" ? {} : {
+          ...(ablationFlags ?? {}),
+          ...(args.pyramidReuse ? {pyramidReuseEnabled: true, pyramidReuseStats: cacheStats} : {}),
+          ...(args.diagnostics ? {
+            diagnosticSink: trace => pointTraces.push(trace),
+            stageSink: trace => stageTraces.push(trace),
+            schedulerStats,
+          } : {}),
+        },
         signal,
       });
       if (run.predictions.length !== 119) throw new Error(`${method}: expected 119 target predictions; got ${run.predictions.length}`);
-      results.push({method, run});
+      if (args.diagnostics && method !== "M0" && (pointTraces.length !== 119 || stageTraces.length !== 119)) {
+        throw new Error(`${method}: incomplete point or stage diagnostics`);
+      }
+      const resultKey = args.ablation ? `P2_${args.ablation}` : method;
+      diagnosticsByMethod.set(resultKey, pointTraces);
+      stagesByMethod.set(resultKey, stageTraces);
+      cacheStatsByMethod.set(resultKey, cacheStats);
+      results.push({method, resultKey, run});
     }
   } catch (error) {
     await cleanupOwnedOutput();
@@ -560,7 +602,7 @@ async function main() {
       if (signal.aborted) throw new DOMException("Freeze cancelled", "AbortError");
     };
     const summary = {...validationSummary, status: "complete", elapsedMs: performance.now() - runStarted, algorithms: {}};
-    for (const {method, run} of results) {
+    for (const {method, resultKey, run} of results) {
       const predictions = run.predictions.map(prediction => ({
         sequence_id: batch.sequence,
         frame_index: prediction.frame.key.frameIndex,
@@ -595,11 +637,59 @@ async function main() {
         lineage: prediction.lineage,
         loss_reasons: prediction.diagnostics,
       }));
-      const predName = `pred_${batch.sequence}_${method}.json`;
-      const lineageName = `pred_${batch.sequence}_${method}.lineage.json`;
+      const predName = `pred_${batch.sequence}_${resultKey}.json`;
+      const lineageName = `pred_${batch.sequence}_${resultKey}.lineage.json`;
       await writeArtifact(predName, `${JSON.stringify(predictions)}\n`);
       await writeArtifact(lineageName, `${JSON.stringify(lineage)}\n`);
-      summary.algorithms[method] = {
+      if (args.diagnostics) {
+        const detailName = `diagnostics_${batch.sequence}_${resultKey}.json`;
+        const stageName = `stages_${batch.sequence}_${resultKey}.json`;
+        const diagnosticsApplicable = method !== "M0";
+        const detail = diagnosticsApplicable ? diagnosticsByMethod.get(resultKey).flatMap((frameTraces, frameIndex) => frameTraces.map(trace => {
+          const finalPoint = run.predictions[frameIndex].frame.faces
+            .find(face => face.faceId === trace.faceId)?.points
+            .find(point => point.semanticId === trace.semanticId);
+          if (!finalPoint) throw new Error(`${method}: diagnostic point missing from normalized frame`);
+          const currentState = finalPoint.state;
+          const lineageReason = run.predictions[frameIndex].diagnostics
+            .find(item => item.faceId === trace.faceId && item.semanticId === trace.semanticId)?.reason ?? null;
+          const carriedLoss = trace.previousState === "lost" && currentState === "lost";
+          if (!carriedLoss && trace.sharedReason !== lineageReason) {
+            throw new Error(`${method}: shared diagnostic reason disagrees with lineage for ${trace.faceId}:${trace.semanticId}`);
+          }
+          if (carriedLoss && (!lineageReason || trace.rawReason !== "source-point-lost" || trace.sharedReason !== "tracker-lost")) {
+            throw new Error(`${method}: carried-loss raw/shared/lineage reasons disagree for ${trace.faceId}:${trace.semanticId}`);
+          }
+          const newlyLost = trace.previousState !== "lost" && currentState === "lost" &&
+            trace.failureStage !== "seed-outside" && trace.failureStage !== "existing-lost";
+          return {
+            ...trace,
+            rawCurrentState: trace.currentState,
+            currentState,
+            lineageReason,
+            sequenceId: batch.sequence,
+            method: resultKey,
+            sourceOriginalFrame: Number(batch.sequenceRows[frameIndex].original_frame),
+            targetOriginalFrame: Number(batch.sequenceRows[frameIndex + 1].original_frame),
+            firstLossOriginalFrame: newlyLost ? Number(batch.sequenceRows[frameIndex + 1].original_frame) : null,
+            carriedLoss,
+          };
+        })) : [];
+        await writeArtifact(detailName, `${JSON.stringify({schema: "vf046-point-diagnostics-v1",
+          status: diagnosticsApplicable ? "complete" : "not_applicable",
+          reason: diagnosticsApplicable ? null : "M0 copy baseline does not run LK diagnostics",
+          rows: detail})}\n`);
+        const stageRows = diagnosticsApplicable ? stagesByMethod.get(resultKey).map(row => {
+          const attributedStageMs = Object.values(row.stagesMs).reduce((sum, value) => sum + value, 0);
+          return {...row, attributedStageMs, unattributedMs: row.trackerMs - attributedStageMs};
+        }) : [];
+        await writeArtifact(stageName, `${JSON.stringify({schema: "vf046-stage-profile-v1",
+          status: diagnosticsApplicable ? "complete" : "not_applicable",
+          reason: diagnosticsApplicable ? null : "M0 copy baseline has no LK stages to profile",
+          timingSemantics: "trackerMs is wall time; stage values are components; schedulerWaitMs is included in wall/stage time and must not be added again; unattributedMs = trackerMs - sum(stagesMs)",
+          rows: stageRows, cache: cacheStatsByMethod.get(resultKey)})}\n`);
+      }
+      summary.algorithms[resultKey] = {
         algorithm_version: run.algorithmVersion,
         config_hash: run.configHash,
         frames: run.predictions.length,
@@ -614,7 +704,7 @@ async function main() {
     await writeArtifact(`run_${batch.sequence}.json`, `${JSON.stringify(summary, null, 2)}\n`);
     const sourceHashes = lockedProvenance.sourceHashes;
     const runtimeHashes = lockedProvenance.runtimeHashes;
-    const methodConfig = Object.fromEntries(results.map(({method, run}) => [method, {
+    const methodConfig = Object.fromEntries(results.map(({resultKey, run}) => [resultKey, {
       algorithm: run.algorithmVersion,
       config_hash: run.configHash,
       effective_config: run.effectiveConfig,
@@ -627,9 +717,14 @@ async function main() {
       created_at: new Date().toISOString(),
       source_head: lockedProvenance.sourceHead,
       source_worktree_modified: lockedProvenance.changedSourcePaths,
-      build_provenance: {node: process.version, platform: process.platform, arch: process.arch, runner: "research/tracking/run-dmd-offline.mjs", compiled_runtime_sha256: runtimeHashes},
+      build_provenance: {node: process.version, platform: process.platform, arch: process.arch,
+        os_release: release(), cpu_model: cpus()[0]?.model ?? "unknown", logical_cpu_count: cpus().length,
+        total_memory_bytes: totalmem(), scheduler: {type: "cooperative-yield", budget_ms: 8, yield: "setTimeout(0)"},
+        warmup_policy: "no unrecorded warm-up; fresh Node process per freeze",
+        runner: "research/tracking/run-dmd-offline.mjs", compiled_runtime_sha256: runtimeHashes},
       source_sha256: sourceHashes,
       batch_sequence: batch.sequence,
+      ...(args.ablation ? {ablation_variant: args.ablation, repeat_id: args["repeat-id"], run_order: Number(args["run-order"])} : {}),
       original_frame_range: validationSummary.originalFrameRange,
       input_mapping_sha256: batch.mappingHash,
       input_status_sha256: batch.statusHash,
@@ -639,6 +734,8 @@ async function main() {
         review_status: batch.seedMetadata.synthetic ? "synthetic_fixture" : "reviewed", reviewer: batch.seedMetadata.reviewer},
       input_frames: batch.images.map(item => ({filename: item.row.filename, original_frame: Number(item.row.original_frame), png_sha256: item.fileHash})),
       methods: methodConfig,
+      experiment_options: {diagnostics: Boolean(args.diagnostics), pyramid_reuse: Boolean(args.pyramidReuse),
+        ...(args.ablation ? {ablation: args.ablation} : {})},
       output_checksums_file: "checksums.sha256",
     };
     await writeArtifact("freeze.json", `${JSON.stringify(freeze, null, 2)}\n`);

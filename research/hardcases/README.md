@@ -40,3 +40,13 @@ Cảnh báo kết hợp có tỷ lệ báo sai 6,7% và precision 85,7% trên fi
 | Texture lặp, lag hoặc patch thiếu bằng chứng | Dừng và đề nghị người gán xác nhận mốc nếu kéo dài | Tám tâm so sánh có thể bỏ qua vị trí cạnh tranh nằm ngoài lưới. |
 
 Kết quả chỉ dùng dữ liệu tổng hợp, cùng họ tín hiệu và bộ tạo ảnh. Frame hồi phục xác nhận phản ứng của chính sách khi fixture phục hồi; chưa đánh giá tracker tự khôi phục, ngưỡng trên DMD, hoặc pilot. TV4 và Lead có thể dùng các ca âm để so chính sách sau khi có tracker và dữ liệu được phép.
+
+## Module TypeScript
+
+`packages/qc-core/src/hardcases/patch-quality.ts` nhận ảnh xám 8-bit theo hàng, patch tham chiếu 13 × 13 và tâm proposal nguyên pixel. Dùng `captureReferencePatch` để lấy patch nguồn. `assessPatchQuality` trả các chỉ số, lý do và đề xuất `continue`, `warn`, `stop` hoặc `reseed`. Bên gọi giữ số frame dừng liên tiếp cho từng điểm và đặt lại sau khi tiếp tục, cảnh báo hoặc reseed. Module giữ nguyên ID, tọa độ và visibility.
+
+```text
+python -B research/hardcases/run_quality_experiment.py --parity-frames | node --experimental-strip-types research/hardcases/check_typescript_parity.mjs
+```
+
+Lần chạy Node 22.23.4 đối chiếu cả 756 frame với Python. Tất cả chỉ số khớp trong sai số tuyệt đối 10⁻⁹, lý do và hành động khớp từng frame. Chính sách tổng hợp có 216 phát hiện đúng, 0 bỏ sót, 36 báo nhầm và 504 đối chứng đúng. Cả 36 lần dừng nhầm thuộc ca tăng sáng 42 mức. Trung vị khoảng 11 µs/patch trên lần chạy local này, bao gồm đánh giá patch và quyết định, ngoài thời gian tạo dữ liệu và chuyển đổi ảnh. Ngưỡng tiếp tục cần đánh giá trên dữ liệu được cấp quyền. Các test biên ảnh, ảnh bão hòa và đầu vào sai chạy cùng bộ test repo.

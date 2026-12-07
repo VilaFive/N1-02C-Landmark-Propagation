@@ -4,6 +4,7 @@ import json
 from math import cos, sin, tau
 from random import Random
 from statistics import median
+from sys import argv
 from time import perf_counter_ns
 
 from patch_quality import patch, probe, recommend, signals
@@ -105,5 +106,26 @@ def evaluate():
             "median_probe_microseconds": round(median(latency_us), 1)}
 
 
+def parity_frames():
+    """Stream the same synthetic inputs and Python results to the TypeScript runner."""
+    for case in CASES:
+        for variant in range(12):
+            streak = 0
+            for frame, reference, image, proposal, bad in sequence(case, variant):
+                quality = probe(reference, image, proposal, RADIUS)
+                reasons = signals(quality)
+                action = recommend(reasons, streak)
+                yield dict(case=case, variant=variant, frame=frame, bad=bad,
+                           reference=[pixel for row in reference for pixel in row],
+                           pixels=[pixel for row in image for pixel in row],
+                           width=SIZE, height=SIZE, proposal=proposal,
+                           metrics=vars(quality), reasons=reasons, action=action)
+                streak = streak + 1 if action in {"stop", "reseed"} else 0
+
+
 if __name__ == "__main__":
-    print(json.dumps(evaluate(), indent=2))
+    if argv[1:] == ["--parity-frames"]:
+        for sample in parity_frames():
+            print(json.dumps(sample))
+    else:
+        print(json.dumps(evaluate(), indent=2))
