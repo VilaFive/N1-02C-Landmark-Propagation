@@ -1,14 +1,14 @@
 # P2 pre-DMD preflight
 
-**Checkpoint:** `BLOCKED_DATA_PROVENANCE`. Implementation and synthetic validation pass, but the authorized local batch package is incomplete. This report does not authorize or claim a DMD P2 run.
+**Checkpoint:** `PRE_DMD_READY_FOR_LEAD_REVIEW`. The authorized local staging revision passed input validation for all four variants on S01/S02. This is a preflight result only; it does not authorize or claim a DMD P2 tracking run.
 
 ## Identity and branch
 
 - GitHub identity verified with `gh api user --jq .login`: `ThanhQuangPK03714`.
-- Approved P2 base: `df4d952a97ef33788d64e31b9a0c726a6c5d33d1`.
+- P1 base: `df4d952a97ef33788d64e31b9a0c726a6c5d33d1`; P2 audit commit: `ea0ef33127cf88415f1c27749e47cf044d6bae15`.
 - P2 branch: `tracking/VF-046-p2-ablation`, created from that exact base in a separate worktree.
 - PR #57 was confirmed OPEN during the initial audit. A later status refresh could not reach the GitHub API; this task did not modify the P1 worktree or ref.
-- No P2 DMD prediction, output freeze, upload, push, PR, or merge was created.
+- No P2 DMD prediction, output freeze, upload, push, PR, or merge was created during this preflight.
 
 ## Implementation
 
@@ -43,20 +43,24 @@ P0 comparison was made against the permitted P0 r2 M1 freeze in local `04_tracki
 - The offline freeze records repeat ID, run order, diagnostics/cache state, OS release, CPU model/count, memory, Node/platform/architecture, scheduler budget/yield, and the no-unrecorded-warm-up policy. P2 invocations require repeat ID, run order, and diagnostics.
 - The analyzer synthetic test checks all eight sequence/variant cells, preserves all cross-repeat pairings when a fixture is nondeterministic, computes six paired comparisons per sequence, and refuses tampered checksums and gold/evaluation paths.
 - Robustness gates retain existing low-texture, bounds, NaN/Infinity prevention, loss/null propagation, cancellation, lineage, and shared contract behavior; no recovery, smoothing, or interpolation was added.
-- Validation completed: `npm test` passed 308/308; `python -m unittest discover -s scripts -p "test_*.py"` passed 14/14; offline runner tests passed 31/31; analyzer tests passed 2/2; `run-p2-effective-config.mjs` passed. Syntax and diff checks are rerun before commit.
+- Focused validation rerun on this audit: `node --test packages/qc-core/tests/tracking/tracker.test.mjs` passed 38/38; `node --test research/tracking/run-dmd-offline.test.mjs` passed 31/31; `node --test research/tracking/analyze-p2-freezes.test.mjs` passed 2/2; `node research/tracking/run-p2-effective-config.mjs` passed and reproduced the legacy/default and four-variant configuration matrix. The synthetic independence tests are in the `qc-core` tracking suite, the offline-runner integration test is in `research/tracking/run-dmd-offline.test.mjs`, and the analyzer validation tests are in `research/tracking/analyze-p2-freezes.test.mjs`; all three suites were actually executed separately. The old aggregate `npm test` result is not used as a substitute for these focused suites.
 
 ## P0/P1 and seed provenance checks
 
-Checks read only the authorized `04_tracking` area and freeze metadata/checksum-listed outputs; no gold/evaluation folder or labels were opened.
+Checks read only the authorized `04_tracking` area and freeze metadata/checksum-listed outputs; no gold/evaluation folder or labels were opened. The top-level `04_tracking` folder is the original package, while P0 r2 and P1 provenance identify the staged revision `VF046-M0-M2-20261205-r2` as their input batch.
 
-- P0 r2 checksums: 16/16 entries verified across the two sequence freezes. The two P0 r2 configs match the P0 M1 numerical config shown above.
-- P1 raw-repeat checksums: 168/168 entries verified across 12 freezes. All 12 freezes identify approved base `df4d952` and reviewed seeds. Seed revisions are consistent within each sequence; mapping and runner provenance are consistent across repeats. Private seed hashes/revisions are intentionally omitted from Git.
+- Historical runner/freeze provenance resolves the P0/P1 batch root to the staging revision, not the top-level package: the P0 r2 freezes are under the matching S01/S02 revision directories and their recorded input hashes match the staging files; the P1 provenance explicitly names `VF046-M0-M2-20261205-r2`, points at that revision's checksum manifest, and reports no manifest failures.
+- Staging input checksum manifest: 246/246 entries verified against bytes. P0 r2 freeze checksums: 16/16 entries verified across S01/S02. P1 raw-repeat checksums: 168/168 entries verified across 12 freezes. All P1 freezes use the same staged revision and reviewed seed provenance. Seed revisions are consistent within each sequence; mapping and runner provenance are consistent across repeats. Private seed hashes/revisions are intentionally omitted from Git.
 - P0 r2 predictions were byte-compared to P1 cache-off/cache-on r1 for S01/S02 M0/M1/M2: 12/12 matched. P1 prediction bytes were also compared across its cache-off/cache-on repeats for S01/S02 M1/M2: one unique byte hash per sequence/method group. These are integrity/parity checks only; P1 was not rerun.
-- Safe dry-run preflight of the approved local batch root stopped before any tracking or write with `Batch README does not identify VF50-BP1`. The `input/reviewed_seed` directory is present but empty. Therefore required BP1 package identity and reviewed seed provenance cannot be validated; no README, mapping, seed, or image was changed. This is the blocking condition for any DMD P2 run.
+- The prior P2 preflight targeted the top-level `04_tracking` package root. Its README describes the initial package and says reviewed seeds are absent; the runner stops first with `Batch README does not identify VF50-BP1`. That failure reproduces on the top-level root. This was a wrong-root selection: P0 r2/P1 had used the complete staging revision. No package README, mapping, seed, or image was changed.
+- The P0/P1 staging revision retains `README.vi.md`, `mapping.csv`, `taxonomy_vf50.json`, `annotation_status.csv`, `checksums.sha256`, `seed_provenance.json`, both reviewed seeds, and the 240 mapped input frames. Its README identifies VF50-BP1; freeze metadata and seed rows identify reviewed status and matching revisions. The two seed files retain the previously confirmed byte lengths and hashes, and their revisions/review metadata agree with the P0 r2 freeze provenance. No seed bytes or annotation status were changed.
+- ACL review of the private tracking root, staging revision, input directory, and reviewed-seed directory showed only the local owner, SYSTEM, and Administrators; no broad user/group access was present. Mapping contains 240 ordered rows (120 per sequence): S01 original frames 3900–4019 and S02 690–809, leaving 119 target frames per sequence after the seed. Runner validation confirmed the BP1 taxonomy's seven skeletons and 50 canonical semantic IDs, mapping-to-image identity, each selected sequence's 120 frame hashes, and the seed/checksum metadata.
+- Repeated the previous failing dry run against the initial root and reproduced the README identity error. Then ran the source-defined dry-run against the staging revision for S01/S02 × A00/A10/A01/A11: all eight invocations returned `validated-dry-run`, 120 frames and the expected original-frame range. The runner's dry-run branch returns immediately after `validateBatch`; it does not enter tracker execution, create diagnostics, or write a prediction freeze. The preflight used the actual staged revision and did not alter input data.
+- Effective configuration and fairness: the four variant hashes in the matrix above are distinct. The effective numerical LK config and all non-factorial options are the same as P0 M1 (window 21, level 3, 30 iterations, epsilon 0.01, minimum eigenvalue `1e-5`, FB threshold 2 px, coarse search radius 4/minimum margin `1e-5`, pyramid fallback on, backward initialization on, patch normalization off, pyramid reuse off). Only the two experimental flags and derived variant/algorithm/config identity differ. P0 M1's legacy config hash is preserved; M1/M2 defaults remain unchanged.
 
 ## DMD protocol and freeze plan
 
-After Lead accepts this preflight and restores/authorizes a complete BP1 input package (README identity and reviewed seed), run one new output freeze per sequence × variant × repeat, with `--diagnostics`; never reuse or overwrite P0/P1/P2 output. Use exactly A00/A10/A01/A11 on both S01 and S02, with three predeclared repeats per cell if Lead confirms that repeat count. Keep outputs under a new `04_tracking/output/P2_ABLATION_<revision>/` tree. Preserve atomic staging/publish, source/runtime provenance, effective config/hash, variant, seed/mapping provenance, predictions, lineage, point diagnostics, stage timings, and checksums. The runner still reads only the selected sequence and never reads gold.
+Lead may review this preflight and separately decide whether to authorize a full P2 run and its repeat count. If authorized, use new output destinations per sequence × variant × repeat with `--diagnostics`; never reuse or overwrite P0/P1/P2 output. Use exactly A00/A10/A01/A11 on both S01 and S02. Keep outputs under a new private `04_tracking/output/P2_ABLATION_<revision>/` tree. Preserve atomic staging/publish, source/runtime provenance, effective config/hash, variant, seed/mapping provenance, predictions, lineage, point diagnostics, stage timings, and checksums. The runner still reads only the selected sequence and never reads gold.
 
 Use pyramid reuse OFF for all variants unless Lead directs cache ON for all. Run one process at a time. Use a balanced cyclic order and record `--run-order` per sequence/repeat: S01 r1 `A00,A10,A11,A01`; S01 r2 `A10,A11,A01,A00`; S01 r3 `A11,A01,A00,A10`; S02 r1 `A11,A01,A00,A10`; S02 r2 `A01,A00,A10,A11`; S02 r3 `A00,A10,A11,A01`. Each run starts in a fresh Node process; there is no unrecorded warm-up. Preserve first-step latency and scheduler wait/yield evidence. Report stage percentiles by nearest rank `ceil(p × n) − 1`; scheduler wait is already included in wall/stage time and must not be added twice.
 
@@ -72,6 +76,6 @@ Repeat for all approved sequence/variant/repeat cells. No full DMD P2 batch has 
 
 ## Remaining review points
 
-- Lead should provide or authorize the complete BP1 package, including README identity and reviewed seed, then review/accept the pre-DMD report and confirm the repeat count/output revision before any P2 DMD batch.
+- Lead should review/accept this pre-DMD result and, if proceeding, separately confirm the repeat count and output revision before any P2 DMD batch.
 - Synthetic evidence establishes code-path independence and execution diagnostics; it says nothing about DMD accuracy or comparative NME.
-- No DMD P2 predictions, metrics, runtime, or accuracy claim exists yet.
+- Final stop: `PRE_DMD_READY_FOR_LEAD_REVIEW`. No DMD P2 predictions, metrics, runtime, or accuracy claim exists yet.
