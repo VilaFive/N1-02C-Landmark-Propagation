@@ -26,8 +26,7 @@ let job;
 try{
  assert.equal((await ctx.request.post(base+'/api/auth/login',{data:{username:accounts.tracker.username,password:accounts.tracker.password}})).status(),200);
  assert.equal((await (await ctx.request.get(base+'/api/server/about')).json()).version,'2.83.0');
- const server=async id=>{const r=await ctx.request.get(base+`/api/jobs/${id}/annotations`);assert.equal(r.status(),200);const body=await r.body();return {hash:createHash('sha256').update(body).digest('hex'),data:JSON.parse(body)};};
- const protectedBefore={};for(const key of ['synthetic','S01_sequence','S02_sequence'])protectedBefore[key]=(await server(oldJobs[key].job_id)).hash;
+ const server=async id=>{assert.equal(id,job?.job_id,'annotation reads are fixture-only');const r=await ctx.request.get(base+`/api/jobs/${id}/annotations`);assert.equal(r.status(),200);const body=await r.body();return {hash:createHash('sha256').update(body).digest('hex'),data:JSON.parse(body)};};
  try{job=JSON.parse(await readFile(path.join(out,'fixture-job.json'),'utf8'));}catch{
   assert(process.argv.includes('--prepare-synthetic'),'No known-pixel fixture: explicit --prepare-synthetic required');
   const headers={Authorization:'Token '+accounts.tracker.key},labels=JSON.parse(await readFile('scripts/vf50_bp1_labels.json','utf8'));
@@ -39,15 +38,18 @@ try{
   for(let i=0;i<60;i++){const list=await (await ctx.request.get(base+`/api/jobs?task_id=${task.id}`)).json();if(list.results.length){job={task_id:task.id,job_id:list.results[0].id};break;}await new Promise(r=>setTimeout(r,1000));}assert(job);
   await writeFile(path.join(out,'fixture-job.json'),JSON.stringify({...job,fixture:fixture.FIXTURE_ID}));
  }
+ assert(!Object.values(oldJobs).some(old=>old.job_id===job.job_id),'never use an existing DMD or protected job as the writable fixture');
  const numbers=Array.from({length:fixture.FIXTURE_FRAMES},(_,i)=>i),mapping=Object.fromEntries(numbers.map(n=>[n,n]));
  const grant={origin:base,version:'2.83.0',jobs:{[job.job_id]:{sequenceId:'synthetic-apply-noise',readPixels:true,ungroupedDriverId:'fixture-driver',originalFrames:mapping}}};
  const applyGrant={origin:base,version:'2.83.0',kind:'synthetic',jobs:{[job.job_id]:{taskId:job.task_id,sequenceId:'synthetic-apply-noise',frames:numbers.slice(1),fixture:fixture.FIXTURE_ID}}};
- await ctx.route('**/api/jobs/*/annotations*',async route=>{const r=route.request();if(r.method()==='GET')return route.continue();const allowed=saveAllowed&&new URL(r.url()).pathname===`/api/jobs/${job.job_id}/annotations`,item={method:r.method(),path:new URL(r.url()).pathname,nativeSave:allowed};if(allowed){writes.push(item);await route.continue();}else{blocked.push(item);await route.abort();}});
+ await ctx.route('**/api/jobs/*/annotations*',async route=>{const r=route.request(),fixtureOnly=new URL(r.url()).pathname===`/api/jobs/${job.job_id}/annotations`;if(r.method()==='GET'&&fixtureOnly)return route.continue();const allowed=saveAllowed&&fixtureOnly&&r.method()!=='GET',item={method:r.method(),path:new URL(r.url()).pathname,nativeSave:allowed};if(allowed){writes.push(item);await route.continue();}else{blocked.push(item);await route.abort();}});
  await ctx.route('**/api/jobs/*/data?*',async route=>{const u=new URL(route.request().url()),isOriginal=u.pathname===`/api/jobs/${job.job_id}/data`&&u.searchParams.get('quality')==='original';if(holdPixel&&isOriginal){const held=holdPixel;holdPixel=null;held.enter();await held.pending;await route.continue().catch(()=>{});}else if(failPixel&&isOriginal){failPixel=false;await route.fulfill({status:503,body:'declared synthetic network-fault probe'});}else await route.continue();});
  const page=await ctx.newPage();page.on('pageerror',e=>errors.push(e.message));
  const runtime=()=>page.evaluate(async()=>{const root=document.getElementById('vilafive-extension');if(!root)return null;window.__runtime=(await import(root.dataset.vfEntry)).getRuntime;const r=window.__runtime();return r?{state:r.adapter.getState(),meta:r.adapter.getMetadata(),session:window.__qa?.c.getState()??r.controls?.getState()??null}:null;});
  const ready=async n=>{for(let i=0;i<600;i++){const r=await runtime();if(r?.state.status==='ready'&&r.meta.currentCvatFrame===n&&r.state.viewport&&r.session)return r;await page.waitForTimeout(100);}throw Error('Native frame not ready');};
- const change=async n=>{const input=page.getByRole('spinbutton').first();await input.fill(String(n));await input.press('Enter');await input.blur();return ready(n);};
+ const chooseVisible=async()=>{if(!await page.evaluate(()=>!!window.__qa?.c.getDraft()))return;
+  const select=page.getByRole('listbox',{name:'ID hoặc nhóm visibility'});await select.selectOption(Array.from({length:50},(_,i)=>i).join(','));await page.getByRole('button',{name:'Visible',exact:true}).click();};
+ const change=async n=>{const input=page.getByRole('spinbutton').first();await input.fill(String(n));await input.press('Enter');await input.blur();await ready(n);await chooseVisible();return ready(n);};
  const saveNative=async()=>{saveAllowed=true;try{const response=page.waitForResponse(r=>r.request().method()!=='GET'&&new URL(r.url()).pathname===`/api/jobs/${job.job_id}/annotations`);await page.getByRole('button',{name:'Save',exact:true}).click();assert((await response).ok());await page.waitForTimeout(500);}finally{saveAllowed=false;}};
  await page.goto(base+`/tasks/${job.task_id}/jobs/${job.job_id}`);await page.locator('#vilafive-extension').waitFor({state:'attached'});
  const extId=new URL(await page.locator('#vilafive-extension').getAttribute('data-vf-entry')).host,options=await ctx.newPage();await options.goto(`chrome-extension://${extId}/extension/demo.html`);
@@ -68,18 +70,19 @@ try{
   const real=await createStepTracker('m2'),calls=[];let release;const hold=new Promise(resolve=>release=resolve);
   const tracker={...real,track:async(i,s)=>{calls.push(i.next.key.frameIndex);if(i.next.key.frameIndex===6)await hold;return real.track(i,s);}};
   // Explicit fault injection at the public refresh boundary only. put/collection/M2 remain real.
-  const publicApi={...window.__publicApply,dispatch:async action=>{const mode=window.__qa?.refreshMode;if(mode){window.__qa.refreshMode=null;if(mode==='throw')throw Error('DECLARED synthetic refresh fault');return;}return window.__publicApply.dispatch(action);}};
+  const publicApi={...window.__publicApply,dispatch:async action=>{const mode=window.__qa?.refreshMode;if(mode){window.__qa.refreshMode=null;if(mode==='throw')throw Error('DECLARED synthetic refresh fault');if(mode==='held')await new Promise(resolve=>window.__qa.releaseRefresh=resolve);return;}return window.__publicApply.dispatch(action);}};
   const writer=new SyntheticApplyWriter(r.adapter,grant,applyGrant,()=>publicApi,()=>({origin:location.origin,path:location.pathname}),text=>confirm(text),r.pixels);
   r.controls.dispose();el.style.display='none';const root=document.createElement('div');root.id='vf-declared-synthetic-session';document.body.append(root);
   const approvals={resolve:async(frame,meta)=>meta.currentCvatFrame===0&&await contentHash(frame)===seed.ref.contentHash?seed:null};
   const c=new StepControls(r.adapter,{pixels:r.pixels,approvals,tracker,method:'M2',originalFrames:Object.fromEntries(Object.entries(grant.jobs).map(([j,g])=>[j,g.originalFrames])),writer});Object.defineProperty(c,'simulated',{value:true});
-  const unmount=mountUi(root,r.adapter,{controls:c});window.__qa={c,writer,seed,calls,release,unmount,root,drafts:{},applied:{}};
+  const unmount=mountUi(root,r.adapter,{controls:c,human:c});window.__qa={c,writer,seed,calls,release,unmount,root,drafts:{},applied:{}};
  },{grant,applyGrant});
  await page.waitForFunction(()=>window.__qa.c.getState().canStart);await page.getByRole('button',{name:'Mở VilaFive',exact:true}).click();await page.getByRole('button',{name:'Bắt đầu tracking',exact:true}).click();
  await page.waitForFunction(()=>window.__qa.c.getState().progress.done===5,{},{timeout:90000});assert.equal((await runtime()).session.phase,'running');
  const applyCurrent=async()=>{page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).click();await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('Đã Apply')&&window.__runtime().adapter.getMetadata().skeletons.length===7);};
  for(let n=1;n<=5;n++){
   await change(n);assert.equal((await runtime()).session.canApply,true);const d=await page.evaluate(()=>{const q=window.__qa,d=q.c.getDraft();q.drafts[d.target.cvatFrame]=d;return d;});assert.equal(d.faces[0].points.filter(p=>p.state==='lost').length,0);
+  if(n===1){await page.getByRole('listbox',{name:'ID hoặc nhóm visibility'}).selectOption('6');await page.getByRole('button',{name:'Occluded',exact:true}).click();pass('per-ID/group visibility starts unconfirmed and records explicit Visible/Occluded');}
   if(n===3){failPixel=true;await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).click();await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('Lỗi Apply:'));const why=page.locator('#vf-declared-synthetic-session .why');await why.filter({hasText:'Lỗi Apply:'}).waitFor();assert.match(await why.innerText(),/Lỗi Apply:.*503/);assert.equal((await runtime()).meta.skeletons.length,0);assert.equal((await server(job.job_id)).hash,baseline.hash);pass('original-image HTTP fault is visible as Apply error, retry enabled and downstream retained');}
   if(n===2||n===4){
    const mode=n===2?'throw':'delayed';await page.evaluate(mode=>window.__qa.refreshMode=mode,mode);page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).click();
@@ -100,6 +103,7 @@ try{
    await change(n);await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('Đã Apply'));await change(n+1);assert.equal(await page.evaluate(()=>window.__qa.c.getDraft()===window.__qa.downstream),true);await change(n);
    assert.equal((await server(job.job_id)).hash,baseline.hash);pass(`committed put + ${mode} refresh preserves downstream, blocks duplicate and recovers on native revisit`);
   }else await applyCurrent();
+  if(n===1)assert.equal((await runtime()).state.frame.faces[0].points.find(p=>p.semanticId===6).visibility,'occluded');
   const state=await runtime();assert.equal(state.session.phase,'running');assert.equal(state.session.progress.done,5);assert.equal(state.session.canApply,false);
   await page.evaluate(n=>{window.__qa.applied[n]=structuredClone(window.__runtime().adapter.getState().frame.faces);},n);
   assert.equal((await server(job.job_id)).hash,baseline.hash);assert.equal(writes.length,setupWrites);
@@ -107,13 +111,19 @@ try{
   await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).waitFor({state:'hidden'});
  }
  assert.deepEqual(await page.evaluate(()=>window.__qa.calls),[1,2,3,4,5,6]);
- const undo=async n=>{await page.getByRole('spinbutton').first().blur();await page.keyboard.press('Control+z');await ready(n);await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===0);const r=await runtime();assert.equal(r.session.phase,'running');assert.equal(r.session.canApply,true);assert.match(r.session.reason,/Undo Apply/);assert.equal(await page.evaluate(n=>window.__qa.c.getDraft()===window.__qa.drafts[n],n),true);};
+ const undo=async n=>{await page.getByRole('spinbutton').first().blur();await page.keyboard.press('Control+z');await ready(n);await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===0);await chooseVisible();const r=await runtime();assert.equal(r.session.phase,'running');assert.equal(r.session.canApply,true);assert.match(r.session.reason,/Undo Apply/);assert.equal(await page.evaluate(n=>window.__qa.c.getDraft()===window.__qa.drafts[n],n),true);};
  for(let n=5;n>=1;n--)await undo(n);
  assert.equal((await server(job.job_id)).hash,baseline.hash);assert.equal(writes.length,setupWrites);
  pass('five consecutive native Undo preserve every immutable draft, downstream and generation');
  for(let n=1;n<=5;n++){await page.keyboard.press('Control+Shift+z');await ready(n);await page.waitForFunction(()=>window.__runtime().adapter.getMetadata().skeletons.length===7);assert.match((await runtime()).session.reason,/Đã Apply/);assert.equal((await runtime()).session.progress.done,5);}
  pass('five native Redo restore exact Apply identities without tracking replay');
- await undo(5);await undo(4);for(const n of [4,5]){await change(n);await applyCurrent();}
+ await undo(5);await undo(4);for(const n of [4,5]){await change(n);
+  if(n===4){await page.evaluate(()=>window.__qa.refreshMode='held');page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Áp dụng frame này',exact:true}).click();await page.waitForFunction(()=>!!window.__qa.releaseRefresh);
+   await page.locator('.cvat-canvas-container').hover();await page.mouse.wheel(0,-250);await page.waitForTimeout(300);
+   assert.equal(await page.evaluate(()=>window.__qa.writer.observeNative()),'pending');assert.equal((await runtime()).session.canApply,false);assert.equal((await server(job.job_id)).hash,baseline.hash);
+   await page.evaluate(()=>window.__qa.releaseRefresh());await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('chờ đồng bộ'));await change(6);await change(4);await page.waitForFunction(()=>window.__qa.c.getState().reason.includes('Đã Apply'));pass('re-Apply with stale UI history and zoom during held refresh stays pending until collection verification');
+  }else await applyCurrent();
+ }
  pass('Undo multiple frames then re-Apply retains downstream; duplicate stays blocked');
  // Real original-image requests are held; navigation/Stop must prevent a put.
  await change(5);await undo(5);const draftBefore=await page.evaluate(()=>window.__qa.c.getDraft());
@@ -155,8 +165,7 @@ try{
  await page.reload();await ready(0);for(let n=1;n<=5;n++){await change(n);const f=(await runtime()).state.frame.faces;assert.deepEqual(f.map(f=>f.points.map(p=>[p.semanticId,p.position,p.visibility])),applied[n].map(f=>f.points.map(p=>[p.semanticId,p.position,p.visibility])));}
  assert.equal((await server(job.job_id)).hash,saved.hash);assert.equal(writes.length-setupWrites,1);
  pass('five saved native frames survive reload exactly; one cycle PATCH, only from native Save');
- for(const key of Object.keys(protectedBefore))assert.equal((await server(oldJobs[key].job_id)).hash,protectedBefore[key]);for(const key of ['S01_gold','S02_gold'])assert.equal((await ctx.request.get(base+`/api/jobs/${oldJobs[key].job_id}/annotations`)).status(),403);
- assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);pass('DMD/old jobs unchanged, gold HTTP403, zero unexpected writes or browser errors');
+ assert.deepEqual(blocked,[]);assert.deepEqual(errors,[]);pass('fixture-only annotation access, zero DMD/gold requests, unexpected writes or browser errors');
  await options.locator('#apply-revoke').click();await page.locator('#vilafive-extension').waitFor({state:'detached'});pass('separate Apply grant revocation tears down shipped runtime');
  await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,fixture:fixture.FIXTURE_ID,consecutive_applied_frames:5,real_tracker:'M2',synthetic_confirmation_only:true,production_approval_injected:false,baseline_hash:baseline.hash,saved_hash:saved.hash,cycle_native_save_requests:writes.length-setupWrites,setup_native_save_requests:setupWrites,writes,blocked,errors},null,2));
 }catch(e){const p=ctx.pages().find(p=>p.url().includes('/jobs/'));if(p)await writeFile(path.join(out,'failure-state.json'),JSON.stringify(await p.evaluate(async()=>({session:window.__qa?.c.getState(),metadata:window.__runtime?.()?.adapter.getMetadata(),uiHistory:window.__publicApply?.store.getState().annotation.annotations.history,coreHistory:await window.__publicApply?.store.getState().annotation.job.instance.actions.get()}))));await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,blocked,errors},null,2));throw e;}finally{await ctx.close();}

@@ -132,6 +132,8 @@ export class StepControls implements TrackingControls{
     finally{if(this.pendingApply===pending)this.pendingApply=null;this.applying=false;}
     this.display();this.emit();
   }
+  getVisibilityState(){return this.deps.writer?.visibilityState(this.getDraft())??null;}
+  confirmVisibility(ids:readonly number[],value:"visible"|"occluded",token:string){const draft=this.getDraft();if(!draft||this.applying||this.deps.writer?.visibilityState(draft)?.token!==token)return;this.deps.writer?.confirmVisibility(draft,ids,value);this.emit();}
   getReviewState(){const s=this.adapter.getState(),ready=!this.disposed&&s.status==="ready"&&!this.access()&&!this.reviewing&&!this.applying;
     return {canReview:ready&&this.reviewAllowed&&!!this.deps.approvals.review,canReseed:ready&&!!this.candidate&&(this.explicitReseed||!this.seed||this.requiresRestart||this.seed.ref.cvatFrame!==this.candidate.ref.cvatFrame||this.seed.ref.contentHash!==this.candidate.ref.contentHash)};
   }

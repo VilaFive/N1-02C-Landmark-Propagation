@@ -25,4 +25,5 @@ export const CSS=`
 .act{display:block;width:100%;margin-top:8px;padding:7px 10px;border:0;border-radius:7px;font:inherit;font-weight:600;color:#fff;background:#2f6df6;cursor:pointer}
 .act:disabled{background:#333b4d;color:#8b93a5;cursor:not-allowed}
 .why,.note{margin-top:4px}
+select{display:block;box-sizing:border-box;width:100%;font:inherit}label{font-size:12px}
 `;
