@@ -295,6 +295,7 @@ test("low texture and aperture-problem patches become lost, not fabricated", asy
   assert.equal(flatResult.result.status, "available");
   assert.equal(validPoints(flatResult.result.frame).length, 0);
   assert.ok(flatResult.diagnostics.every(item => item.reason === "low-texture-or-singular-gradient"));
+  assert.ok(flatResult.diagnostics.every(item => item.failureMinEigenvalue === 0));
 
   const width = 256;
   const height = 192;
@@ -1028,6 +1029,44 @@ test("I5 StepTracker chains a draft without relabelling and retains root lineage
   assert.equal(draft2.frame.algorithm, tracker.algorithm);
   assert.ok(Object.keys(draft2.reasons).every(key => /^synthetic-driver:\d+$/.test(key)));
   assert.ok(draft2.frame.faces[0].points.every(point => point.visibility === "unknown"));
+});
+
+test("opt-in step diagnostics classify stages and preserve exact output", async () => {
+  const pair = makePair({width: 256, height: 192, transform: {dx: 2, dy: 1}});
+  const seed = structuredClone(pair.input.seed);
+  seed.key = {sequenceId: "diagnostic-sequence", frameIndex: 0, revision: "r1"};
+  seed.faces[0].points[0] = {...seed.faces[0].points[0], position: null, visibility: "outside"};
+  const input = {
+    previous: {...pair.input.previous, key: seed.key},
+    next: {...pair.input.next, key: {...seed.key, frameIndex: 1}},
+    reference: seed,
+    humanSeed: {sequenceId: seed.key.sequenceId, originalFrame: 3900, cvatFrame: 0, contentHash: "c".repeat(64)},
+  };
+  const plain = await createStepTracker("m2", config);
+  const traces = [], stages = [];
+  const observed = await createStepTracker("m2", {
+    ...config,
+    diagnosticSink: trace => traces.push(trace),
+    stageSink: stage => stages.push(stage),
+  });
+  const expected = await plain.track(input, signal());
+  const actual = await observed.track(input, signal());
+  assert.equal(expected.status, "available");
+  assert.deepEqual(actual, expected);
+  assert.equal(observed.configHash, plain.configHash);
+  assert.equal(traces.length, 1);
+  assert.equal(traces[0].length, 50);
+  assert.equal(traces[0][0].failureStage, "seed-outside");
+  assert.equal(traces[0][0].forwardAttempted, false);
+  assert.equal(traces[0][0].fbError, null);
+  assert.ok(traces[0].every(trace => trace.previousFrameIndex === 0 && trace.nextFrameIndex === 1));
+  assert.equal(stages.length, 1);
+  assert.ok(stages[0].trackerMs > 0);
+  for (const duration of Object.values(stages[0].stagesMs)) assert.ok(Number.isFinite(duration) && duration >= 0);
+  assert.ok(traces.flat().every(trace => "failureUpdateStepMagnitude" in trace));
+  assert.ok(traces.flat().every(trace => !("failureConvergenceResidual" in trace)));
+  const throwing = await createStepTracker("m2", {...config, diagnosticSink: () => {throw Error("observer");}});
+  assert.deepEqual(await throwing.track(input, signal()), expected);
 });
 
 test("lineage retains the human seed and normalizes Outside, edge, and absorbed draft loss", async () => {
