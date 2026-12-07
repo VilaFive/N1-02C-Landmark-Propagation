@@ -29,6 +29,24 @@ After `npm run build`, `node research/tracking/run-dmd-offline.mjs --batch-root 
 
 The handoff reader requires mapping columns `sequence_id,cvat_frame_index,original_frame,filename,width,height,png_sha256` (a `sha256` column is also accepted); exactly 120 consecutive frames per S01/S02 at the DATA_HANDOFF original frame ranges; a BP1 reviewed seed with schema `vf50`, sequence/frame/image ID, driver object ID, dimensions, 50 semantic points, guideline, review status and revision; and a matching seed row in `annotation_status.csv` with `reviewer,reviewed_at,revision,seed_sha256`. It rejects pending review, revision/hash mismatch, missing/duplicate IDs, invalid coordinates, unsupported or malformed PNG, mapping gaps, and paths that escape the batch root. PNG decoding accepts 8-bit non-interlaced grayscale, grayscale-alpha, RGB and RGBA; other encodings are rejected. Each freeze contains prediction JSON, per-frame lineage, effective runtime configuration, config hashes, source hashes and compiled-runtime hashes. It stages in an isolated sibling directory behind an exclusive invocation lock and publishes atomically after predictions, lineage, summary and checksums are complete. If relevant sources are locally modified, source_head is null and the modified paths are listed instead of being attributed to a commit. Taxonomy validation checks each VF50-BP1 skeleton name and its own semantic IDs. Copy the fixture directory outside the repository for a synthetic end-to-end run:
 
+#### P2 forward-backward and ambiguity ablation
+
+P2 uses the same M1 Lucas–Kanade backbone for four opt-in variants: `A00` (FB off, ambiguity off), `A10` (FB on, ambiguity off), `A01` (FB off, ambiguity on), and `A11` (both on). Without `--ablation`, M1/M2 defaults and their historical effective-config hashes remain unchanged. `--ablation` selects one variant per offline-runner invocation and runs only the shared M1 backbone; invalid or mixed method selections are rejected. Example synthetic-safe preflight:
+
+```powershell
+npm run build
+node research/tracking/run-p2-effective-config.mjs
+node research/tracking/run-dmd-offline.mjs --batch-root <synthetic-04_tracking> --sequence S01 --ablation A10 --repeat-id r1 --run-order 1 --diagnostics --dry-run
+```
+
+For an authorized real batch, run each sequence/variant to a new immutable output folder only after Lead accepts the pre-DMD report. Add `--diagnostics` for per-point execution evidence. The freeze records the variant, both flags, effective config, config hash, source/runtime provenance, and checksums. This checkpoint does not authorize a full DMD batch.
+
+The P2 report tool accepts only the `S01|S02/<A00|A10|A01|A11>/<repeat>/` freeze tree. It validates each freeze checksum, sequence/repeat identity, reviewed-seed and mapping consistency, runtime/source parity, diagnostic completeness, and the factorial truth table before writing a new report directory. It refuses gold/evaluation inputs, output inside the repository, and overwrite. It reads freeze artifacts only; it never opens images, seeds, or labels. Outputs include the ablation/effective-config matrix, run and stage latency, coverage/loss and landmark survival, six paired prediction comparisons, factorial effects, provenance, and checksums. Example after the batch is approved and frozen:
+
+```powershell
+node research/tracking/analyze-p2-freezes.mjs --input-root <04_tracking/output/P2_ABLATION_<revision>/raw> --out <04_tracking/output/P2_ABLATION_<revision>/analysis>
+```
+
 Opt-in `--diagnostics` writes point and stage artifacts for M1/M2. M0 reports `status: not_applicable` because copy has no LK stages; its empty `rows` are not a profile. For M1/M2, `trackerMs` is per-step wall time, `stagesMs` are component times, and `unattributedMs = trackerMs - sum(stagesMs)`. Scheduler yield/wait values are observations inside this wall/stage time and must not be added to either total. Point diagnostics distinguish the current-step `rawReason` and normalized `sharedReason` from `lineageReason`, which retains the root cause across carried loss; the runner validates both first-loss and carried-loss reason relationships before publishing. `firstLossOriginalFrame` is set only for a new tracker loss, not seed-outside or an already-lost point. LK `failureUpdateStepMagnitude` is the Euclidean magnitude of the final `(stepX, stepY)` position update in pixels; it is the LK stopping-step quantity, not a photometric residual.
 
 ```powershell

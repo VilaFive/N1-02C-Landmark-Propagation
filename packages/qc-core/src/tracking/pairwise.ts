@@ -84,6 +84,12 @@ export type EffectiveStepTrackerConfig = Readonly<{
   algorithm: string;
   method: TrackingMethod;
   config: LKConfig;
+  /** Present only for an explicitly selected P2 factorial variant. */
+  experiment?: Readonly<{
+    variant: "A00" | "A10" | "A01" | "A11";
+    forwardBackwardEnabled: boolean;
+    ambiguityRejectionEnabled: boolean;
+  }>;
   ablation: Readonly<{
     pyramidFallbackEnabled: boolean;
     ambiguityRejectionEnabled: boolean;
@@ -98,6 +104,7 @@ export type ConfiguredStepTracker = StepTrackerContract & Readonly<{
 }>;
 
 export type TrackingExperimentOptions = LKConfigOptions & Readonly<{
+  forwardBackwardEnabled?: boolean;
   pyramidFallbackEnabled?: boolean;
   ambiguityRejectionEnabled?: boolean;
   backwardInitializationEnabled?: boolean;
@@ -124,6 +131,7 @@ export type SchedulerStats = {
 };
 
 type AblationOptions = Readonly<{
+  forwardBackwardEnabled: boolean;
   pyramidFallbackEnabled: boolean;
   ambiguityRejectionEnabled: boolean;
   backwardInitializationEnabled: boolean;
@@ -274,6 +282,7 @@ async function runLK(
   pyramidReuseStats?: PyramidReuseStats,
   schedulerStats?: SchedulerStats,
   stageTimes?: StageTimes,
+  algorithmOverride?: string,
 ): Promise<TrackingRun> {
   if (!input) return {result: unavailable("Invalid tracking input"), diagnostics: []};
   if (!signal || typeof signal.aborted !== "boolean") {
@@ -368,7 +377,7 @@ async function runLK(
         : null;
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
       if (coarse && !coarse.ok && coarse.reason === "ambiguous-coarse-match" &&
-          method === "m2" && ablation.ambiguityRejectionEnabled) {
+          ablation.ambiguityRejectionEnabled) {
         points.push(proposedPoint(point, null));
         diagnostics.push({
           faceId: face.faceId, semanticId: point.semanticId,
@@ -424,7 +433,7 @@ async function runLK(
         continue;
       }
 
-      if (method === "m1") {
+      if (!ablation.forwardBackwardEnabled) {
         points.push(proposedPointInBounds(point, forward.position, next.width, next.height));
         diagnostics.push({
           faceId: face.faceId, semanticId: point.semanticId,
@@ -507,9 +516,9 @@ async function runLK(
 
   if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
   const suffix = config.coarseSearchEnabled ? "v2" : "v1";
-  const algorithm = method === "m1"
+  const algorithm = algorithmOverride ?? (method === "m1"
     ? `lucas-kanade-pyramidal-${suffix}`
-    : `lucas-kanade-pyramidal-fb-${suffix}`;
+    : `lucas-kanade-pyramidal-fb-${suffix}`);
   return {
     result: {status: "available", frame: frameFromSeed(seed, next, algorithm, faces)},
     diagnostics,
@@ -526,6 +535,7 @@ export async function trackPairWithDiagnostics(
     return {result: unavailable("Unsupported tracking method"), diagnostics: []};
   }
   const {
+    forwardBackwardEnabled,
     pyramidFallbackEnabled,
     ambiguityRejectionEnabled,
     backwardInitializationEnabled,
@@ -534,6 +544,7 @@ export async function trackPairWithDiagnostics(
   } = options;
   const config = createLKConfig(configOptions);
   return runLK(input, signal, method, config, {
+    forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
     pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
     ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
     backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
@@ -562,7 +573,7 @@ function pointTraces(
   frame: LandmarkFrame,
   diagnostics: readonly PointTrackingDiagnostic[],
   reasons: Readonly<Record<string, LossReason>>,
-  method: TrackingMethod,
+  ablation: AblationOptions,
   config: LKConfig,
 ): readonly StepPointTrace[] {
   const previousPoints = new Map<string, Landmark>(input.reference.faces.flatMap(face =>
@@ -575,7 +586,7 @@ function pointTraces(
     const current = currentPoints.get(key)!;
     const rawReason = item.reason;
     const forwardAttempted = previous.position !== null && rawReason !== "ambiguous-coarse-match";
-    const backwardAttempted = method === "m2" && item.forwardStatus && rawReason !== "outside-frame-bounds";
+    const backwardAttempted = item.backwardStatus !== null;
     const failureStage: StepPointTrace["failureStage"] = rawReason === "seed-outside" ? "seed-outside"
       : rawReason === "source-point-lost" || rawReason === "seed-point-missing" ? "existing-lost"
       : rawReason === "ambiguous-coarse-match" ? "coarse-search"
@@ -625,6 +636,7 @@ export async function createStepTracker(
     throw new RangeError("StepTracker supports only M1 or M2");
   }
   const {
+    forwardBackwardEnabled,
     pyramidFallbackEnabled,
     ambiguityRejectionEnabled,
     backwardInitializationEnabled,
@@ -649,16 +661,34 @@ export async function createStepTracker(
   }
   const config = createLKConfig(configOptions);
   const ablation = {
+    forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
     pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
     ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
     backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
     coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
   };
   const suffix = config.coarseSearchEnabled ? "v2" : "v1";
-  const algorithm = method === "m1"
-    ? `lucas-kanade-pyramidal-${suffix}`
-    : `lucas-kanade-pyramidal-fb-${suffix}`;
-  const effectiveConfig = Object.freeze({algorithm, method, config, ablation: Object.freeze(ablation), pyramidReuseEnabled: Boolean(pyramidReuseEnabled)});
+  const experiment = forwardBackwardEnabled === undefined ? undefined : Object.freeze({
+    variant: `${ablation.forwardBackwardEnabled ? "A1" : "A0"}${ablation.ambiguityRejectionEnabled ? "1" : "0"}` as "A00" | "A10" | "A01" | "A11",
+    forwardBackwardEnabled: ablation.forwardBackwardEnabled,
+    ambiguityRejectionEnabled: ablation.ambiguityRejectionEnabled,
+  });
+  const algorithm = experiment
+    ? `lucas-kanade-pyramidal-p2-${experiment.variant}`
+    : method === "m1" ? `lucas-kanade-pyramidal-${suffix}` : `lucas-kanade-pyramidal-fb-${suffix}`;
+  const effectiveConfig = Object.freeze({
+    algorithm,
+    method,
+    config,
+    ...(experiment ? {experiment} : {}),
+    ablation: Object.freeze({
+      pyramidFallbackEnabled: ablation.pyramidFallbackEnabled,
+      ambiguityRejectionEnabled: ablation.ambiguityRejectionEnabled,
+      backwardInitializationEnabled: ablation.backwardInitializationEnabled,
+      coarsePatchNormalizationEnabled: ablation.coarsePatchNormalizationEnabled,
+    }),
+    pyramidReuseEnabled: Boolean(pyramidReuseEnabled),
+  });
   const configHash = await hashConfig(effectiveConfig);
   const pyramidCache = pyramidReuseEnabled
     ? new WeakMap<Uint8ClampedArray, CachedFramePyramid>()
@@ -695,6 +725,7 @@ export async function createStepTracker(
         pyramidReuseStats,
         schedulerStats,
         stageTimes,
+        algorithm,
       );
       if (tracked.result.status !== "available") {
         return {status: "unavailable", reason: tracked.result.reason};
@@ -713,7 +744,7 @@ export async function createStepTracker(
       if (stageTimes) stageTimes.output_validation = performance.now() - outputStartedAt;
       if (outputError) return {status: "unavailable", reason: outputError};
       if (diagnosticSink) {
-        const traces = pointTraces(input, tracked.result.frame, tracked.diagnostics, reasons, method, config);
+        const traces = pointTraces(input, tracked.result.frame, tracked.diagnostics, reasons, ablation, config);
         try { diagnosticSink(traces); } catch { /* Observer errors cannot alter predictions. */ }
       }
       if (stageSink) {
@@ -739,6 +770,7 @@ export function createLucasKanadeTracker(options: LKConfigOptions = {}): Pairwis
     algorithm: config.coarseSearchEnabled ? "lucas-kanade-pyramidal-v2" : "lucas-kanade-pyramidal-v1",
     async track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult> {
       return (await runLK(input, signal, "m1", config, {
+        forwardBackwardEnabled: false,
         pyramidFallbackEnabled: config.coarseSearchEnabled,
         ambiguityRejectionEnabled: false,
         backwardInitializationEnabled: config.coarseSearchEnabled,
@@ -754,6 +786,7 @@ export function createForwardBackwardTracker(options: LKConfigOptions = {}): Pai
     algorithm: config.coarseSearchEnabled ? "lucas-kanade-pyramidal-fb-v2" : "lucas-kanade-pyramidal-fb-v1",
     async track(input: TrackPairInput, signal: AbortSignal): Promise<PropagationResult> {
       return (await runLK(input, signal, "m2", config, {
+        forwardBackwardEnabled: true,
         pyramidFallbackEnabled: config.coarseSearchEnabled,
         ambiguityRejectionEnabled: true,
         backwardInitializationEnabled: config.coarseSearchEnabled,
