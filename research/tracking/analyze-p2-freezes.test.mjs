@@ -63,7 +63,9 @@ before(async () => {
         [`pred_${sequence}_P2_${variant}.lineage.json`]: json(predictions.map(() => ({}))),
         [`diagnostics_${sequence}_P2_${variant}.json`]: json({status: "complete", rows: diagnostics}),
         [`stages_${sequence}_P2_${variant}.json`]: json({status: "complete", rows: stages}),
-        [`run_${sequence}.json`]: json({elapsedMs: 2, algorithms: {[`P2_${variant}`]: {elapsed_ms: 2, config_hash: configHash}}}),
+        [`run_${sequence}.json`]: json({elapsedMs: 2, algorithms: {[`P2_${variant}`]: {elapsed_ms: 2, config_hash: configHash,
+          prediction_file: `pred_${sequence}_P2_${variant}.json`,
+          lineage_file: `pred_${sequence}_P2_${variant}.lineage.json`}}}),
       };
       for (const [name, contents] of Object.entries(files)) await writeFile(join(directory, name), contents);
       const freeze = {
@@ -77,8 +79,7 @@ before(async () => {
           warmup_policy: "no unrecorded warm-up", compiled_runtime_sha256: {tracker: "same-runtime"}},
         experiment_options: {diagnostics: true, pyramid_reuse: false},
         methods: {[`P2_${variant}`]: {algorithm: effectiveConfig.algorithm, config_hash: configHash,
-          effective_config: effectiveConfig, prediction_file: `pred_${sequence}_P2_${variant}.json`,
-          lineage_file: `pred_${sequence}_P2_${variant}.lineage.json`}},
+          effective_config: effectiveConfig}},
       };
       await writeFile(join(directory, "freeze.json"), json(freeze));
       const names = Object.keys(files).concat("freeze.json").sort();

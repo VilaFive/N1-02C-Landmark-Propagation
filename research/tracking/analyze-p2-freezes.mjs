@@ -129,21 +129,26 @@ async function readRun(directory, sequence, variant, repeat) {
   if (configured.effective_config.pyramidReuseEnabled !== Boolean(freeze.experiment_options.pyramid_reuse)) {
     throw new Error(`${sequence}/${variant}/${repeat}: cache setting differs from effective config`);
   }
-  for (const name of ["freeze.json", configured.prediction_file, configured.lineage_file,
+  const summary = JSON.parse(await readFile(join(directory, `run_${sequence}.json`), "utf8"));
+  const summaryRun = summary.algorithms?.[key];
+  const predictionFile = summaryRun?.prediction_file;
+  const lineageFile = summaryRun?.lineage_file;
+  if (typeof predictionFile !== "string" || typeof lineageFile !== "string") {
+    throw new Error(`${sequence}/${variant}/${repeat}: summary omits prediction/lineage file identity`);
+  }
+  for (const name of ["freeze.json", predictionFile, lineageFile,
     `diagnostics_${sequence}_${key}.json`, `stages_${sequence}_${key}.json`, `run_${sequence}.json`]) {
     if (!checksumEntries.has(name)) throw new Error(`${sequence}/${variant}/${repeat}: checksum manifest omits ${name}`);
   }
-  const predictionBytes = await readFile(join(directory, configured.prediction_file));
+  const predictionBytes = await readFile(join(directory, predictionFile));
   const predictions = JSON.parse(predictionBytes.toString("utf8"));
   validatePredictions(predictions, freeze, synthetic);
-  const lineage = JSON.parse(await readFile(join(directory, configured.lineage_file), "utf8"));
+  const lineage = JSON.parse(await readFile(join(directory, lineageFile), "utf8"));
   const diagnostics = JSON.parse(await readFile(join(directory, `diagnostics_${sequence}_${key}.json`), "utf8"));
   const stages = JSON.parse(await readFile(join(directory, `stages_${sequence}_${key}.json`), "utf8"));
-  const summary = JSON.parse(await readFile(join(directory, `run_${sequence}.json`), "utf8"));
   if (lineage.length !== predictions.length || diagnostics.status !== "complete" ||
       diagnostics.rows.length !== predictions.length * 50 || stages.status !== "complete" ||
       stages.rows.length !== predictions.length) throw new Error(`${sequence}/${variant}/${repeat}: incomplete lineage/diagnostic/stage artifacts`);
-  const summaryRun = summary.algorithms?.[key];
   if (!summaryRun || summaryRun.config_hash !== configured.config_hash) throw new Error(`${sequence}/${variant}/${repeat}: summary config hash mismatch`);
   for (const trace of diagnostics.rows) {
     if (Boolean(trace.backwardAttempted) !== (trace.backwardStatus !== null)) {
