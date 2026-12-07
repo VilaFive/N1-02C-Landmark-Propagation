@@ -21,9 +21,10 @@ import sys
 from pathlib import Path
 
 from synthetic_vf50 import Expression, Pose, jitter, project, random_pose, template, to_landmarks
-from vf50_geometry import ANCHORS, CORNERS, GROUPS, Config, eye_distance, to_frame, validate, validate_sequence
+from vf50_geometry import CORNERS, GROUPS, Config, eye_distance, to_frame, validate, validate_sequence
 
 HERE = Path(__file__).resolve().parent
+RATIO_ANCHORS = (10, 11, 14, 18, 22, 26)   # baseline kept identical to v0.1
 NOISE_PX = 1.0
 MIRROR = {0: 9, 1: 8, 2: 7, 3: 6, 4: 5, 14: 26, 15: 25, 16: 24, 17: 23, 18: 22, 19: 29, 20: 28, 21: 27,
           30: 36, 31: 35, 32: 34, 37: 41, 38: 40, 42: 46, 43: 45, 47: 49}
@@ -41,7 +42,7 @@ def ratio_method(ref, cand, tol=0.08):
         if not (R[i].usable and C[i].usable):
             continue
         diffs = [abs(abs(C[i].z - C[j].z) / dc - abs(R[i].z - R[j].z) / dr)
-                 for j in ANCHORS if j != i and R[j].usable and C[j].usable]
+                 for j in RATIO_ANCHORS if j != i and R[j].usable and C[j].usable]
         if diffs and statistics.median(diffs) > tol:
             flagged.add(i)
     return flagged
