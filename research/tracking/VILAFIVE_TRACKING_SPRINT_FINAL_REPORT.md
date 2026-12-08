@@ -20,7 +20,7 @@ Phần nghiên cứu synthetic và audit được phép đã tạo evidence có 
 - Repository: `VilaFive/N1-02C-Landmark-Propagation`; GitHub login xác minh là `ThanhQuangPK03714`.
 - Main baseline khi bắt đầu: `d1ae3fffe7f7f5592d0e15edcef247927ec91375`.
 - Audit branch: `tracking/VF-046-p2-audit`, HEAD `697f80b06b86dfc1464b2470ef4cf7395bc7167c`, PR [#67](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/67). PR chưa merge; scope, backend, extension-core, Windows setup and extension package SUCCESS; publish SKIPPED per workflow.
-- Research branch: `tracking/VF-046-p3-dev-accuracy`; PR [#68](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/68). Kiểm tra CI sau push để ghi HEAD mới nhất.
+- Research branch: `tracking/VF-046-p3-dev-accuracy`; PR [#68](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/68), head `ec61767cf2790f1c802bda41f21d064c803c02ac` at this report checkpoint. PR remains open; review decision pending.
 - P2 historical source được giữ nguyên; P0/P1/P2 không chạy lại. P3 dev, held-out và Q5 debug evidence đều ghi rõ synthetic class.
 - File `docs/METHODOLOGY.md` có thay đổi người dùng từ trước ở worktree gốc; được giữ nguyên và không thuộc nhánh P3.
 
@@ -75,8 +75,8 @@ Available timers split input validation, grayscale conversion, Gaussian pyramid,
 - `npm test`: build và extension suite PASS, 324/324.
 - Combined selected research suites: analyzer 2/2, manifest preflight 5/5, P3 metric 5/5, Q7 frontier 1/1, and offline runner 31/31; 44/44 total.
 - Python scope unittest: 12/12 PASS.
-- `git diff --check` and `python scripts/check_scope.py --layout`: final results recorded after all artifacts are staged; base/head check runs after commit.
-- PR #67 CI is green at its recorded HEAD. PR #68 checks must be re-read on pushed HEAD before reporting.
+- `git diff --check`, `python scripts/check_scope.py --layout`, and branch base/head scope check: PASS.
+- PR #68 CI on `ec61767cf2790f1c802bda41f21d064c803c02ac`: scope, backend, extension-core, windows-setup and extension-package SUCCESS; extension-publish SKIPPED by workflow. PR #67 CI remains green at `697f80b06b86dfc1464b2470ef4cf7395bc7167c`.
 
 ## Artifact index
 
