@@ -20,14 +20,18 @@
 
 **What did the separate 120-frame run show?** M1/M2 reached 82% coverage and about 0.822% micro NME on one synthetic gradual-motion sequence; both lost points on the first transition. It is a baseline drift check, not candidate verification or DMD evidence.
 
-**What do the new Q7 runtime values mean?** They come from six synthetic one-step cases with six measured repeats per method and one Windows Node machine. Repeated texture was slow, low texture yielded no proposals, and several internal stages are not separately instrumented. Do not interpret these timings as browser or production latency.
+**What do the new Q7 runtime values mean?** They come from six synthetic one-step cases with six measured repeats per method and one Windows Node machine. Repeated texture was slow, low texture yielded no proposals, and gradient calculation, bilinear sampling, patch allocation and reference selection lack separate timers. Backward LK, FB validation and output validation are already timed; do not interpret these measurements as browser or production latency.
 
 **Did the tracker reduce annotator work?** Not measured. NME/PCK do not directly count edits or time. A permitted pilot and confirmed evaluator would be needed.
 
 **Can an adaptive reference be used as a human seed?** No. A reference image is internal research state; a machine proposal remains a draft. Only an authorized human review can create or revise the seed.
 
-**Why is R02 not run?** The local tracking folder contains historical R01 S01/S02 images and reviewed seeds, but no new R02 handoff or locked config. We did not repeat historical P0/P1/P2 runs. The runner still executes only the historical S01/S02 layout; generalized manifest execution, S01–S05 compatibility and atomic manifest publication remain incomplete. A new authorized handoff must include source permission, ACL/license, mapping/checksums, reviewed seed, taxonomy, locked config and a new output revision.
+**Why is R02 not run?** No authorized R02 handoff or locked config is available. We did not repeat historical P0/P1/P2 runs. The generalized manifest runner has synthetic S01–S05 and legacy parity evidence, but no real-data handoff. A new authorized handoff must include source permission, ACL/license, mapping/checksums, reviewed seed, taxonomy, locked config and a new output revision.
 
 **What changed in Q6?** A separate manifest-driven CLI now performs actual M0/M1/M2 tracking and atomically publishes checksummed synthetic freezes. Five 120-frame sequences produced 15 freezes and 89,250 nominal slots. This is synthetic execution evidence, not DMD accuracy. R02 still needs an authorized reviewed-seed batch and independently approved config.
+
+**How was Q6.3 fault handling checked?** Synthetic injection changed source/runtime identities, frame bytes, seed, manifest and approved config after preflight; forced a staging-write error; cancelled immediately before publish; created an output after preflight; and launched concurrent invocations. Invalid runs failed closed, removed their own staging/lock, and preserved another process's output. The shared lock only coordinates cooperating processes.
+
+**Was the five-sequence acceptance repeated?** No. Its original report hash and 60 freeze checksum entries were verified, then copied to ignored private local storage. The benchmark remains tied to source checkpoint `0b4cd2052a75207377585d3afe89d39d62c4b59d`; it is not evidence from the later report HEAD.
 
 **What is the next useful action?** Lead supplies the reviewed R02 package and evaluator confirms the permitted aggregate handoff; then run only the authorized locked methods and keep gold access with the evaluator.

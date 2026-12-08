@@ -91,13 +91,14 @@ async function verifyInputs(snapshot) {
   for (const item of snapshot) if (hash(await readFile(item.path)) !== item.sha256) throw new Error("An input changed during execution");
 }
 
-async function execute({manifestPath,batchRoot,approvalPath,outputPath,method,signal,preflightOnly=false}) {
+async function execute({manifestPath,batchRoot,approvalPath,outputPath,method,signal,preflightOnly=false,hooks={}}) {
   if (!manifestPath || !batchRoot || !approvalPath || !method || !outputPath) throw new Error("--manifest, --batch-root, --approved-config, --method and --out are required");
   if (!["M0","M1","M2"].includes(method)) throw new Error("--method must be M0, M1, or M2");
   const root = await realpath(batchRoot), approvalData = await approvedInputs(approvalPath,method), approval=approvalData.approval;
   const repo = await realpath(ROOT);
   const output = await validateOutputPath(root,repo,outputPath);
-  const initialProvenance = await captureProvenance(repo);
+  const capture = hooks.captureProvenance ?? captureProvenance;
+  const initialProvenance = await capture(repo);
   const sourceHead = execFileSync("git",["rev-parse","HEAD"],{cwd:repo,encoding:"utf8"}).trim();
   const runtimeSha256 = initialProvenance.runtimeHashes;
   const validated = await validateTrackingManifest({manifestPath,batchRoot:root,outputPath:output.canonicalOut,
@@ -113,6 +114,7 @@ async function execute({manifestPath,batchRoot,approvalPath,outputPath,method,si
   if (json(manifest.algorithm.source_sha256)!==json(approval.source_sha256)) throw new Error("Manifest source hashes differ from independent approval");
   const inputSnapshot = await checkInputSnapshot(root,manifest,manifestPath,validated.manifestSha256,approvalPath,approvalData.sha256);
   if (preflightOnly) return {status:"validated",sequenceId:validated.sequenceId,frameCount:validated.frameCount,method,configSha256:validated.configSha256,evidenceClass:validated.evidenceClass};
+  await hooks.afterPreflight?.({root,manifest,output:output.canonicalOut});
 
   const seedBytes = await readFile(resolve(root,manifest.reviewed_seed.path));
   const humanSeed = normalizeSeed(JSON.parse(seedBytes.toString("utf8")),manifest);
@@ -162,7 +164,8 @@ async function execute({manifestPath,batchRoot,approvalPath,outputPath,method,si
     const summary = {schema:"vf046-manifest-run-summary-v1",status:"complete",evidence_class:manifest.evidence_class,sequence_id:manifest.sequence_id,
       frame_count:manifest.frame_count,target_steps:predictions.length,nominal_slots:slots.length,proposed:slots.filter(point=>point.state==="proposed").length,
       lost:slots.filter(point=>point.state==="lost").length,method,algorithm_id:run.algorithmVersion,config_sha256:run.configHash,output_revision:manifest.output_revision};
-    const provenance = await captureProvenance(repo);
+    const provenance = initialProvenance;
+    const writeArtifact = hooks.writeArtifact ?? writeFile;
     for (const [name,value] of [[`pred_${manifest.sequence_id}_${method}.json`,predictions],[`pred_${manifest.sequence_id}_${method}.lineage.json`,lineage],
       [`run_${manifest.sequence_id}.json`,summary],["freeze.json",{schema:"vf046-manifest-freeze-v1",manifest_sha256:hash(manifestBytes),round_id:manifest.round_id,
         sequence_id:manifest.sequence_id,evidence_class:manifest.evidence_class,original_frame_range:validated.originalFrameRange,seed:{revision:humanSeed.frame.key.revision,
@@ -171,14 +174,17 @@ async function execute({manifestPath,batchRoot,approvalPath,outputPath,method,si
         source_head:sourceHead,source_provenance:provenance.sourceHashes,runtime_provenance:provenance.runtimeHashes,approved_config_sha256:approvalData.sha256,input_frames:manifest.frames.map(frame=>({frame_id:frame.frame_id,
           frame_index:frame.frame_index,original_frame:frame.original_frame,sha256:frame.sha256})),summary_file:`run_${manifest.sequence_id}.json`,checksums_file:"checksums.sha256"}]]) {
       if (signalController.aborted) throw new DOMException("Manifest run cancelled","AbortError");
-      await writeFile(join(staging,name),`${JSON.stringify(value,null,2)}\n`,{flag:"wx"});
+      await writeArtifact(join(staging,name),`${JSON.stringify(value,null,2)}\n`,{flag:"wx"});
     }
     await verifyInputs(inputSnapshot);
-    if (json(provenance) !== json(await captureProvenance(repo))) throw new Error("Tracking source/runtime changed during execution");
+    const finalProvenance = await capture(repo);
+    if (json(initialProvenance.sourceHashes) !== json(finalProvenance.sourceHashes)) throw new Error("Tracking source changed during execution");
+    if (json(initialProvenance.runtimeHashes) !== json(finalProvenance.runtimeHashes)) throw new Error("Tracking runtime changed during execution");
     const files = (await readdir(staging)).sort(), checksums=[];
     for (const name of files) checksums.push(`${hash(await readFile(join(staging,name)))}  ${name}`);
-    await writeFile(join(staging,"checksums.sha256"),`${checksums.join("\n")}\n`,{flag:"wx"});
+    await writeArtifact(join(staging,"checksums.sha256"),`${checksums.join("\n")}\n`,{flag:"wx"});
     for (const name of files) if (hash(await readFile(join(staging,name))) !== checksums.find(line=>line.endsWith(`  ${name}`)).slice(0,64)) throw new Error(`Staged artifact checksum mismatch: ${name}`);
+    await hooks.beforePublish?.({staging,output:output.canonicalOut});
     if (signalController.aborted) throw new DOMException("Manifest run cancelled","AbortError");
     const latestOutput = await validateOutputPath(root,repo,output.canonicalOut);
     if (latestOutput.canonicalOut!==output.canonicalOut || latestOutput.parent!==output.parent) throw new Error("Output destination changed during execution");

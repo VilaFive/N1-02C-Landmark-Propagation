@@ -357,6 +357,7 @@ export async function trackPointLK(
   initialLevel?: number,
   allowLevelFallback = false,
   onSchedulerYield?: SchedulerYieldObserver,
+  onStageTime?: (stage: string, durationMs: number) => void,
 ): Promise<FlowResult> {
   const levels = Math.min(source.length, target.length);
   const radius = Math.floor(windowSize / 2);
@@ -386,9 +387,29 @@ export async function trackPointLK(
   const iterationsByLevel = Array<number>(levels).fill(0);
   const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
   const area = windowSize * windowSize;
+  const allocationStarted = onStageTime ? performance.now() : 0;
   const sourceValues = new Float32Array(area);
   const gradientX = new Float32Array(area);
   const gradientY = new Float32Array(area);
+  if (onStageTime) onStageTime("lk_patch_allocation_ms", performance.now() - allocationStarted);
+
+  let bilinearCalls = 0, sampledBilinearCalls = 0, sampledBilinearMs = 0;
+  const sample = (image: GrayImage, x: number, y: number): number => {
+    if (!onStageTime) return sampleBilinearUnchecked(image, x, y);
+    const sampleIndex = bilinearCalls++;
+    if (sampleIndex % 32 !== 0) return sampleBilinearUnchecked(image, x, y);
+    const started = performance.now();
+    const value = sampleBilinearUnchecked(image, x, y);
+    sampledBilinearMs += performance.now() - started;
+    sampledBilinearCalls++;
+    return value;
+  };
+  const emitBilinearEstimate = (fromCalls: number, fromSamples: number, fromMs: number) => {
+    const samples = sampledBilinearCalls - fromSamples;
+    const calls = bilinearCalls - fromCalls;
+    const measuredMs = sampledBilinearMs - fromMs;
+    if (samples > 0 && calls > 0) onStageTime?.("lk_bilinear_interpolation_estimated_ms", measuredMs * calls / samples);
+  };
 
   for (let level = startLevel; level >= 0; level--) {
     if (signal.aborted) {
@@ -411,6 +432,8 @@ export async function trackPointLK(
     let gxy = 0;
     let gyy = 0;
     let patchIndex = 0;
+    const gradientCalls = bilinearCalls, gradientSamples = sampledBilinearCalls, gradientSampleMs = sampledBilinearMs;
+    const gradientStarted = onStageTime ? performance.now() : 0;
     for (let oy = -radius; oy <= radius; oy++) {
       for (let ox = -radius; ox <= radius; ox++) {
         if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) {
@@ -418,11 +441,9 @@ export async function trackPointLK(
         }
         const x = centerX + ox;
         const y = centerY + oy;
-        const value = sampleBilinearUnchecked(sourceImage, x, y);
-        const gx = (sampleBilinearUnchecked(sourceImage, x + 1, y) -
-          sampleBilinearUnchecked(sourceImage, x - 1, y)) / 2;
-        const gy = (sampleBilinearUnchecked(sourceImage, x, y + 1) -
-          sampleBilinearUnchecked(sourceImage, x, y - 1)) / 2;
+        const value = sample(sourceImage, x, y);
+        const gx = (sample(sourceImage, x + 1, y) - sample(sourceImage, x - 1, y)) / 2;
+        const gy = (sample(sourceImage, x, y + 1) - sample(sourceImage, x, y - 1)) / 2;
         sourceValues[patchIndex] = value;
         gradientX[patchIndex] = gx;
         gradientY[patchIndex] = gy;
@@ -431,6 +452,14 @@ export async function trackPointLK(
         gyy += gy * gy;
         patchIndex++;
       }
+    }
+    if (onStageTime) {
+      const elapsed = performance.now() - gradientStarted;
+      const beforeEstimate = sampledBilinearMs - gradientSampleMs;
+      emitBilinearEstimate(gradientCalls, gradientSamples, gradientSampleMs);
+      const estimate = sampledBilinearCalls > gradientSamples
+        ? beforeEstimate * (bilinearCalls - gradientCalls) / (sampledBilinearCalls - gradientSamples) : 0;
+      onStageTime("lk_gradient_calculation_exclusive_ms", Math.max(0, elapsed - estimate));
     }
 
     const trace = gxx + gyy;
@@ -456,12 +485,14 @@ export async function trackPointLK(
       let bx = 0;
       let by = 0;
       patchIndex = 0;
+      const residualCalls = bilinearCalls, residualSamples = sampledBilinearCalls, residualSampleMs = sampledBilinearMs;
+      const residualStarted = onStageTime ? performance.now() : 0;
       for (let oy = -radius; oy <= radius; oy++) {
         for (let ox = -radius; ox <= radius; ox++) {
           if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) {
             return {ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
           }
-          const targetValue = sampleBilinearUnchecked(targetImage, centerX + dx + ox, centerY + dy + oy);
+          const targetValue = sample(targetImage, centerX + dx + ox, centerY + dy + oy);
           const gx = gradientX[patchIndex];
           const gy = gradientY[patchIndex];
           const residual = targetValue - sourceValues[patchIndex];
@@ -469,6 +500,14 @@ export async function trackPointLK(
           by -= gy * residual;
           patchIndex++;
         }
+      }
+      if (onStageTime) {
+        const elapsed = performance.now() - residualStarted;
+        const sampleCount = sampledBilinearCalls - residualSamples;
+        const estimate = sampleCount > 0
+          ? (sampledBilinearMs - residualSampleMs) * (bilinearCalls - residualCalls) / sampleCount : 0;
+        emitBilinearEstimate(residualCalls, residualSamples, residualSampleMs);
+        onStageTime("lk_residual_calculation_exclusive_ms", Math.max(0, elapsed - estimate));
       }
 
       const stepX = (gyy * bx - gxy * by) / determinant;

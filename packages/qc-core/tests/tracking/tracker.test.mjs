@@ -1185,7 +1185,17 @@ test("opt-in step diagnostics classify stages and preserve exact output", async 
   assert.ok(traces[0].every(trace => trace.previousFrameIndex === 0 && trace.nextFrameIndex === 1));
   assert.equal(stages.length, 1);
   assert.ok(stages[0].trackerMs > 0);
+  assert.ok("lk_patch_allocation_ms" in stages[0].stagesMs);
+  assert.ok("lk_gradient_calculation_exclusive_ms" in stages[0].stagesMs);
+  assert.ok("lk_bilinear_interpolation_estimated_ms" in stages[0].stagesMs);
+  assert.ok("lk_residual_calculation_exclusive_ms" in stages[0].stagesMs);
+  assert.ok("lk_forward_exclusive_ms" in stages[0].stagesMs);
+  assert.ok("lk_backward_exclusive_ms" in stages[0].stagesMs);
+  assert.ok("fb_check" in stages[0].stagesMs);
+  assert.ok("output_validation" in stages[0].stagesMs);
   for (const duration of Object.values(stages[0].stagesMs)) assert.ok(Number.isFinite(duration) && duration >= 0);
+  const stageTotal = Object.values(stages[0].stagesMs).reduce((sum, duration) => sum + duration, 0);
+  assert.ok(stageTotal <= stages[0].trackerMs * 1.2 + 5, `stage counters appear nested or over-counted: ${stageTotal}ms / ${stages[0].trackerMs}ms`);
   assert.ok(traces.flat().every(trace => "failureUpdateStepMagnitude" in trace));
   assert.ok(traces.flat().every(trace => !("failureConvergenceResidual" in trace)));
   const throwing = await createStepTracker("m2", {...config, diagnosticSink: () => {throw Error("observer");}});

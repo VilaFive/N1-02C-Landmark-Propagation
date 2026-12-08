@@ -3,10 +3,11 @@ import {createHash} from "node:crypto";
 import {spawn,spawnSync,execFileSync} from "node:child_process";
 import {mkdtemp,readFile,readdir,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname,join} from "node:path";
 import test from "node:test";
 import {createStepTracker} from "../../dist/packages/qc-core/src/tracking/index.js";
 import {captureProvenance} from "./run-dmd-offline.mjs";
+import {executeManifestRun} from "./run-manifest-tracking.mjs";
 import {createSyntheticManifestFixture} from "./make-synthetic-manifest-fixture.mjs";
 import {createSyntheticBatch} from "./make-dmd-synthetic-batch.mjs";
 
@@ -27,6 +28,17 @@ async function makeApprovedRun(temp,batch,method="M0"){
   const manifestPath=join(batch,"manifest.json"),approvalPath=join(temp,`approved-${method}.json`);
   await writeFile(manifestPath,`${JSON.stringify(manifest,null,2)}\n`);await writeFile(approvalPath,`${JSON.stringify(config,null,2)}\n`);
   return {manifestPath,approvalPath,args:["--manifest",manifestPath,"--batch-root",batch,"--approved-config",approvalPath,"--method",method]};
+}
+
+async function executePrepared(prepared,output,hooks={},signal=new AbortController().signal){
+  return executeManifestRun({manifestPath:prepared.manifestPath,batchRoot:dirname(prepared.manifestPath),approvalPath:prepared.approvalPath,
+    outputPath:output,method:"M0",signal,hooks});
+}
+
+async function assertNoOutputOrStaging(temp,output){
+  await assert.rejects(readdir(output),{code:"ENOENT"});
+  const prefix=`.${output.split(/[\\/]/).at(-1)}.vf046-`;
+  assert.ok((await readdir(temp)).every(name=>!name.startsWith(prefix)),`owned output artifacts remain: ${await readdir(temp)}`);
 }
 
 test("manifest CLI executes M0/M1/M2 and publishes a checksummed synthetic freeze",{timeout:120_000},async t=>{
@@ -88,9 +100,56 @@ test("concurrent invocation is exclusive and cancellation leaves no freeze or st
   assert.equal(concurrent.filter(result=>result.status===0).length,1,concurrent.map(result=>result.stderr).join("\n"));
   assert.equal(concurrent.filter(result=>result.status!==0).length,1);
   const freeze=JSON.parse(await readFile(join(output,"freeze.json"),"utf8"));assert.equal(freeze.evidence_class,"synthetic-fixture");
+  assert.ok(!(await readdir(temp)).includes(".concurrent-freeze.vf046-lock"));
   const cancelledOut=join(temp,"cancelled-freeze"),cancelled=run([...approved.args,"--out",cancelledOut,"--abort-after-ms","100"]);
   assert.equal(cancelled.status,130,cancelled.stderr);await assert.rejects(readFile(join(cancelledOut,"freeze.json")),{code:"ENOENT"});
   assert.ok((await readdir(temp)).every(name=>!name.includes("cancelled-freeze.vf046-")));
+});
+
+test("manifest executor rejects source, runtime, frame, seed, manifest and approval mutation after preflight",{timeout:120_000},async t=>{
+  const modes=["source","runtime","frame","seed","manifest","approval"];
+  for(const mode of modes) await t.test(mode,async st=>{
+    const temp=await mkdtemp(join(tmpdir(),`vf046-mutation-${mode}-`));st.after(()=>rm(temp,{recursive:true,force:true}));
+    const batch=join(temp,"batch"),prepared=await makeApprovedRun(temp,batch,"M0"),output=join(temp,"must-not-publish");let captureCalls=0;
+    const hooks={};
+    if(mode==="source"||mode==="runtime")hooks.captureProvenance=async repo=>{
+      const actual=await captureProvenance(repo);captureCalls++;
+      if(captureCalls!==2)return actual;
+      const key=Object.keys(mode==="source"?actual.sourceHashes:actual.runtimeHashes)[0];
+      return mode==="source"?{...actual,sourceHashes:{...actual.sourceHashes,[key]:"f".repeat(64)}}:{...actual,runtimeHashes:{...actual.runtimeHashes,[key]:"f".repeat(64)}};
+    };
+    else hooks.afterPreflight=async({manifest})=>{
+      const target=mode==="frame"?join(batch,manifest.frames[1].path):mode==="seed"?join(batch,manifest.reviewed_seed.path):
+        mode==="manifest"?prepared.manifestPath:prepared.approvalPath;
+      await writeFile(target,Buffer.concat([await readFile(target),Buffer.from(" ")]));
+    };
+    await assert.rejects(executePrepared(prepared,output,hooks),new RegExp(mode==="source"?"Tracking source changed":mode==="runtime"?"Tracking runtime changed":
+      mode==="frame"?"Input changed after preflight":"An input changed during execution"));
+    await assertNoOutputOrStaging(temp,output);
+  });
+});
+
+test("manifest executor cleans owned staging and lock on staging-write failure and publication cancellation",{timeout:60_000},async t=>{
+  const temp=await mkdtemp(join(tmpdir(),"vf046-stage-fault-"));t.after(()=>rm(temp,{recursive:true,force:true}));
+  const batch=join(temp,"batch"),prepared=await makeApprovedRun(temp,batch,"M0");
+  const failedOutput=join(temp,"write-failed");
+  await assert.rejects(executePrepared(prepared,failedOutput,{writeArtifact:async(path,...args)=>{
+    if(path.includes(".vf046-stage-")){const error=new Error("injected staging write failure");error.code="EIO";throw error;}
+    return writeFile(path,...args);
+  }}),/injected staging write failure/);
+  await assertNoOutputOrStaging(temp,failedOutput);
+
+  const controller=new AbortController(),cancelledOutput=join(temp,"cancelled-before-publish");
+  await assert.rejects(executePrepared(prepared,cancelledOutput,{beforePublish:async()=>controller.abort()},controller.signal),{name:"AbortError"});
+  await assertNoOutputOrStaging(temp,cancelledOutput);
+});
+
+test("manifest executor preserves output created by another process after preflight",{timeout:30_000},async t=>{
+  const temp=await mkdtemp(join(tmpdir(),"vf046-output-race-"));t.after(()=>rm(temp,{recursive:true,force:true}));
+  const batch=join(temp,"batch"),prepared=await makeApprovedRun(temp,batch,"M0"),output=join(temp,"other-process-output"),marker=join(output,"owner.txt");
+  await assert.rejects(executePrepared(prepared,output,{afterPreflight:async()=>{await import("node:fs/promises").then(({mkdir})=>mkdir(output));await writeFile(marker,"owned elsewhere");}}),/Refusing to overwrite existing output/);
+  assert.equal(await readFile(marker,"utf8"),"owned elsewhere");
+  assert.ok(!(await readdir(temp)).includes(".other-process-output.vf046-lock"));
 });
 
 test("manifest S01 predictions match the legacy runner for the same synthetic PNGs and seed",{timeout:240_000},async t=>{

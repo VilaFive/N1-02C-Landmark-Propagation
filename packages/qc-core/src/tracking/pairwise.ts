@@ -161,6 +161,21 @@ async function measured<T>(times: StageTimes | undefined, stage: string, action:
   finally { times[stage] = (times[stage] ?? 0) + performance.now() - started; }
 }
 
+const LK_DETAIL_STAGES = ["lk_patch_allocation_ms", "lk_gradient_calculation_exclusive_ms", "lk_bilinear_interpolation_estimated_ms", "lk_residual_calculation_exclusive_ms"] as const;
+
+async function measuredLkExclusive<T>(times: StageTimes | undefined, stage: string, action: () => Promise<T>): Promise<T> {
+  if (!times) return action();
+  const detailBefore = LK_DETAIL_STAGES.reduce((sum, key) => sum + (times[key] ?? 0), 0);
+  const started = performance.now();
+  try { return await action(); }
+  finally {
+    const elapsed = performance.now() - started;
+    const detailAfter = LK_DETAIL_STAGES.reduce((sum, key) => sum + (times[key] ?? 0), 0);
+    const key = `${stage}_exclusive_ms`;
+    times[key] = (times[key] ?? 0) + Math.max(0, elapsed - (detailAfter - detailBefore));
+  }
+}
+
 function unavailable(reason: string): PropagationResult {
   return {status: "unavailable", reason};
 }
@@ -402,11 +417,12 @@ async function runLK(
       const initialLevel = coarse?.ok ? coarse.level : topLevel;
       const coarseLevel = coarse?.ok ? coarse.level : coarse?.failedLevel ?? null;
 
-      const forward = await measured(stageTimes, "lk_forward", () => trackPointLK(
+      const forward = await measuredLkExclusive(stageTimes, "lk_forward", () => trackPointLK(
         previousPyramid, nextPyramid, point.position!,
         config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal,
         initialDisplacement, initialLevel, ablation.pyramidFallbackEnabled,
         onYield,
+        stageTimes ? (stage, duration) => { stageTimes[stage] = (stageTimes[stage] ?? 0) + duration; } : undefined,
       ));
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
       if (!forward.ok) {
@@ -461,13 +477,14 @@ async function runLK(
           y: -(forward.position.y - point.position.y) / (2 ** initialLevel),
         }
         : {x: 0, y: 0};
-      const backward = await measured(stageTimes, "lk_backward", () => trackPointLK(
+      const backward = await measuredLkExclusive(stageTimes, "lk_backward", () => trackPointLK(
         nextPyramid, previousPyramid, forward.position,
         config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal,
         backwardInitialDisplacement,
         ablation.backwardInitializationEnabled && config.coarseSearchEnabled ? initialLevel : topLevel,
         ablation.pyramidFallbackEnabled,
         onYield,
+        stageTimes ? (stage, duration) => { stageTimes[stage] = (stageTimes[stage] ?? 0) + duration; } : undefined,
       ));
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
       if (!backward.ok) {
