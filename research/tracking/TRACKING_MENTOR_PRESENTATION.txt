@@ -1,0 +1,21 @@
+VILAFIVE — tracking research update
+
+1-minute summary
+We preserved the M1/M2 defaults and audited the P2 freeze analyzer. The P3 synthetic dev matrix tested 17 one-factor experiments; no candidate passed all preregistered quality, coverage, PCK, tail-error, and runtime gates. We froze and ran the M0/M1/M2 baseline once on a separate synthetic pairwise test split. M2 had the lowest error among its proposals, with lower hard-case coverage. These are synthetic results only. We did not re-run DMD P0/P1/P2, read gold, or claim reduced annotator effort. R02 still needs an authorized reviewed-seed handoff.
+
+3–5 minute version
+M0 copies seed coordinates, M1 uses pyramidal Lucas–Kanade, and M2 adds forward-backward consistency and ambiguity rejection. These methods are geometric trackers, not neural networks. M2 can reject an inconsistent proposal, but rejection does not tell us whether the point was occluded or whether a different semantic point was found.
+
+We preregistered synthetic fixtures and metrics before the P3 parameter search. The independent scorer uses generated target coordinates only after tracking. Lost points remain in coverage and PCK denominators. In the corrected dev run, no factor met every gate, so we kept the existing baseline and did not invent a combined candidate. The held-out baseline run covered seven pairwise cases and three seeds. On those fixtures, M0 had 100% proposal coverage but much higher error; M1 and M2 reduced error on tracked points while losing more hard-case points. M2's low error among proposals is not interchangeable with overall correctness.
+
+The held-out 120-frame schedule, reference-strategy experiment and R02 batch run remain incomplete. Synthetic appearance is not a full 3D face. No result here measures edits per frame, task time, or real DMD accuracy. Next steps are the approved R02 handoff, the held-out long sequence, and an offline reference prototype with its own frozen test.
+
+8–10 minute technical version
+Start with the optical-flow constraint Ix*u + Iy*v + It = 0. One equation cannot determine two motion components, so Lucas–Kanade combines gradients from a local window and solves a least-squares system G*d=b. A small gradient eigenvalue signals poor conditioning. A Gaussian pyramid estimates coarse motion first and refines it at higher resolution. Coarse patch search supplies an initialization; repetitive patterns can make the best and runner-up matches indistinguishable. M2 tracks forward and backward and rejects when ||p-p_back|| exceeds its threshold, with ambiguity rejection as an additional guard.
+
+This improves consistency checks but introduces a coverage trade-off. A lost point remains lost until a human-reviewed reseed; tracking confidence does not authorize a new seed. Consecutive tracking can accumulate drift. Fixed-seed or adaptive keyframes could change long-term drift, but their non-adjacent reference semantics need a separate offline prototype and a new verification split.
+
+Our synthetic test result is: M0/M1/M2 coverage 100.0/71.05/65.14%, micro NME 18.42/1.46/0.43%, and PCK@5 66.57/70.29/65.14%. Hard coverage was 100/32.44/18.89%. This shows why coverage and conditional error must be read together. It does not establish DMD generalization, a human correction count, or a deployment latency.
+
+Question to mentor
+Please confirm the R02 reviewed-seed package, source permissions and mapping, and the evaluator handoff needed before any real-data run.

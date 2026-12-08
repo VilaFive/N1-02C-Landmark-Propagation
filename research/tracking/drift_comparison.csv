@@ -1,0 +1,9 @@
+evidence_class,strategy,offset_frames,nme,pixel_mean_px,pixel_p95_px,coverage,status
+synthetic debug,consecutive,1,,,,,Available in private seed-46046 report only
+synthetic debug,consecutive,10,,,,,Available in private seed-46046 report only
+synthetic debug,consecutive,30,,,,,Available in private seed-46046 report only
+synthetic debug,consecutive,60,,,,,Available in private seed-46046 report only
+synthetic debug,consecutive,90,,,,,Available in private seed-46046 report only
+synthetic debug,consecutive,119,,,,,Available in private seed-46046 report only
+synthetic research,fixed_seed,,,,,,not run
+synthetic research,adaptive_keyframe,,,,,,not run

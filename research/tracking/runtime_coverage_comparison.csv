@@ -1,0 +1,4 @@
+strategy,status,runtime_median_ms,runtime_p95_ms,coverage,notes
+consecutive,baseline synthetic debug,,,,See private seed-46046 output; not a reference strategy comparison
+fixed_seed,not_run,,,,Needs isolated non-adjacent prototype
+adaptive_keyframe,not_run,,,,Needs isolated policy and frozen sequence test

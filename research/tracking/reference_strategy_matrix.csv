@@ -1,0 +1,4 @@
+strategy,reference_image,reference_points,tracker_visible_switch_inputs,expected_benefit,risk,status
+consecutive,previous frame,previous valid draft points,none,local appearance fit,cumulative drift and loss,existing baseline
+fixed_seed,seed frame,reviewed seed coordinates,none,avoid chained coordinate updates,large appearance/motion mismatch,not run; non-adjacent API required
+adaptive_keyframe,selected earlier frame,valid draft at selected frame,anchor age; motion; FB; gradient; coverage; runtime,balance appearance and drift,policy and interface unvalidated,not run

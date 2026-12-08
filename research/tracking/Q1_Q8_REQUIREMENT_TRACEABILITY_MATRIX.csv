@@ -1,0 +1,40 @@
+﻿requirement_id,requirement,evidence,status,remaining_issue
+Q1.1,P2 findings review,24 historical freezes read-only audit,DONE,none
+Q1.2,Config flag and hash checks,mutation suite passed,DONE,none
+Q1.3,Source provenance checks,source-head mutation test passed,DONE,none
+Q1.4,Diagnostics lineage timing integrity,identity and timing mutation tests passed,DONE,none
+Q1.5,Algorithm identity and defaults,legacy config verification passed,DONE,none
+Q1.6,Negative mutation coverage,8 focused analyzer tests passed,DONE,none
+Q1.7,Audit historical freezes,24 runs and 15 artifacts verified,DONE,raw report remains private
+Q1.8,Separate audit handoff,PR 67 opened,IN_PROGRESS,Lead review and CI pending
+Q2.1,Full sequence failure analysis,first and carried loss tables generated,DONE,DMD derived tables remain private
+Q2.2,Observation versus visual cause,Q2 report limits causal claim,DONE,no image cause inferred
+Q2.3,Synthetic sequence reproduction,seed 46046 with 120 frames and 119 steps,DONE,debug only
+Q2.4,Region timing drift outputs,private CSV and SVG pack generated,DONE,raw DMD artifacts remain private
+Q3.1,One-factor experiments,17 factors and 318 runs,DONE,no exhaustive combinations
+Q3.2,Protocol and split freeze,protocol and manifest hashes recorded,DONE,test not used for selection
+Q3.3,Candidate selection,no factor met all gates,DONE,no candidate selected
+Q3.4,Controlled combinations,no evidence justified a combination,DONE,empty result retained
+Q4.1,Synthetic renderer and scorer,independent truth scorer implemented,DONE,synthetic proxy only
+Q4.2,Disjoint dev and test splits,manifest hashes recorded,DONE,texture and schedules differ
+Q4.3,Metric denominators,5 metric tests passed,DONE,official evaluator untouched
+Q4.4,Held-out baseline run,21 fixture-seed pairs times 3 methods,DONE,120-frame test schedule pending
+Q4.5,Pareto and charts,6 SVG charts generated,DONE,no held-out candidate exists
+Q5.1,Reference strategy review,three strategies documented,IN_PROGRESS,fixed and adaptive results pending
+Q5.2,Adaptive policy proposal,tracker-visible signals specified,IN_PROGRESS,thresholds unvalidated
+Q5.3,Long sequence strategy comparison,only adjacent debug baseline exists,IN_PROGRESS,non-adjacent reference interface needed
+Q5.4,Reference deliverables,matrix and blocker report created,IN_PROGRESS,switch and comparison metrics pending
+Q6.1,R02 data inventory,reviewed seed handoff absent,BLOCKED_DATA_HANDOFF,complete authorized package needed
+Q6.2,Manifest architecture,requirements documented,IN_PROGRESS,general manifest runner not implemented
+Q6.3,Fail-closed validation,legacy runner checks exist,IN_PROGRESS,new manifest validation pending
+Q6.4,Compatibility tests,legacy offline runner tests exist,IN_PROGRESS,S03 and broad malformed manifest tests pending
+Q6.5,R02 execution,not run,BLOCKED_DATA_HANDOFF,reviewed seed mapping ACL and checksums needed
+Q7.1,Profiling,prior synthetic profile and P3 timing recorded,IN_PROGRESS,P1 profile not remeasured on P3 source
+Q7.2,Accuracy runtime Pareto,dev comparisons reviewed,DONE,no candidate passed gates
+Q7.3,Stress testing,existing regression tests and debug long sequence,IN_PROGRESS,held-out long and memory stress pending
+Q7.4,Profiling deliverables,report and SVG charts created,IN_PROGRESS,stage CSV and stress rows pending
+Q8.1,Algorithm guide,guide created,DONE,none
+Q8.2,Required equations,formula and implementation notes included,DONE,examples explanatory only
+Q8.3,Annotator trade-offs,no unsupported effort claims,DONE,human time not measured
+Q8.4,Future research boundaries,model limits documented,DONE,no models installed
+Q8.5,Presentation and Q&A,3 handoff files created,DONE,none

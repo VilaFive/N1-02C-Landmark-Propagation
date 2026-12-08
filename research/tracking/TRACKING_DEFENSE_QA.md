@@ -1,0 +1,23 @@
+# Tracking defense Q&A
+
+**Why does M0 have 100% coverage but poor accuracy?** M0 always copies the seed point, so it proposes a coordinate for every slot. Coverage only asks whether a proposal exists; it does not score correspondence correctness.
+
+**Does low FB error prove the semantic landmark is correct?** No. It measures round-trip consistency. A repeated pattern can send a point to the wrong location and back consistently.
+
+**Does a lost point mean the feature was occluded?** No. It means the tracker did not emit a valid proposal under its checks. Low texture, conditioning, motion, blur, borders and other causes are possible; image review is needed to distinguish them.
+
+**Why is M2 NME lower but PCK/coverage lower on the held-out synthetic set?** M2 rejects more proposals. Its error distribution on the surviving points is small, but the lost points remain in unconditional PCK and coverage denominators. Conditional quality cannot replace coverage.
+
+**Why not simply increase the FB threshold?** A looser threshold can admit inconsistent tracks and does not establish correctness. The preregistered P3 thresholds did not yield a candidate passing the complete gate.
+
+**Why did no candidate win?** No single factor met the required common-support NME improvement while preserving coverage, PCK, tail error and runtime. We retained the baseline and all negative results.
+
+**Is the held-out result proof of real-face accuracy?** No. It is a generated 2D facial proxy with known transforms. It is useful for controlled checks but omits full 3D appearance, real camera effects and annotation ambiguity.
+
+**Did the tracker reduce annotator work?** Not measured. NME/PCK do not directly count edits or time. A permitted pilot and confirmed evaluator would be needed.
+
+**Can an adaptive reference be used as a human seed?** No. A reference image is internal research state; a machine proposal remains a draft. Only an authorized human review can create or revise the seed.
+
+**Why is R02 not run?** The authorized tracking folder still has no reviewed-seed handoff. The existing local runner is limited to the historical S01/S02 layout. The real-data gate requires complete source, mapping, checksums, ACL/license, reviewed seed, locked config and new output revision.
+
+**What is the next useful action?** Lead supplies the reviewed R02 package and evaluator confirms the permitted aggregate handoff; then run only the authorized locked methods and keep gold access with the evaluator.
