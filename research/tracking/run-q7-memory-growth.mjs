@@ -59,7 +59,7 @@ async function runSequence(seed, warmup) {
   const runtimeMs = performance.now() - started;
   const beforeRelease = sampleMemory();
   return {seed, warmup, algorithm: tracker.algorithm, config_hash: tracker.configHash,
-    frames: FRAME_COUNT, runtime_ms: runtimeMs, before_release: beforeRelease, sampled_peak: peak, frame_samples};
+    frames: FRAME_COUNT, runtime_ms: runtimeMs, before_release: beforeRelease, sampled_peak: peak, frame_samples: frameSamples};
 }
 
 collectGarbage();
