@@ -11,6 +11,7 @@ export {
   createLucasKanadeTracker,
   createStepTracker,
   trackPairWithDiagnostics,
+  trackReferencePairForResearch,
   type PointTrackingDiagnostic,
   type StepTracker,
   type TrackingExperimentOptions,

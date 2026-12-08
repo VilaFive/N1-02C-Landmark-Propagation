@@ -10,6 +10,7 @@ import {
   estimateMotionPrior,
   passesForwardBackwardCheck,
   trackPairWithDiagnostics,
+  trackReferencePairForResearch,
 } from "../../../../dist/packages/qc-core/src/tracking/index.js";
 import {validateStepInput, validateStepOutput} from "../../../../dist/packages/qc-core/src/tracking/validation.js";
 import {buildPyramid, centralGradient, estimateCoarseDisplacement, rgbaToGray, sampleBilinear} from "../../../../dist/packages/qc-core/src/tracking/image.js";
@@ -1460,4 +1461,25 @@ test("motion prior is opt-in and has a distinct algorithm/config identity", asyn
   assert.equal(experimental.effectiveConfig.motionPriorEnabled, true);
   assert.notEqual(experimental.algorithm, baseline.algorithm);
   assert.notEqual(experimental.configHash, baseline.configHash);
+});
+
+test("research reference-to-target entry point accepts honest non-adjacent frame identities", async () => {
+  const pair = makePair({transform: {dx: 2, dy: -1}});
+  pair.input.next.key.frameIndex = 5;
+  const regular = await trackPairWithDiagnostics(pair.input, signal(), "m1", config);
+  assert.equal(regular.result.status, "unavailable", "production pair API must keep adjacent-frame validation");
+  const research = await trackReferencePairForResearch(pair.input, signal(), "m1", config);
+  assert.equal(research.result.status, "available");
+  assert.equal(research.result.frame.key.frameIndex, 5);
+  assert.equal(research.result.frame.algorithm, "lucas-kanade-reference-research-v1");
+  const badOrder = {...pair.input, next: {...pair.input.next, key: {...pair.input.next.key, frameIndex: 0}}};
+  assert.equal((await trackReferencePairForResearch(badOrder, signal(), "m1", config)).result.status, "unavailable");
+  const withLost = structuredClone(pair.input);
+  const lostPoint = pointById(withLost.seed, 0);
+  lostPoint.position = null;
+  lostPoint.visibility = "unknown";
+  lostPoint.state = "lost";
+  const preserved = await trackReferencePairForResearch(withLost, signal(), "m1", config);
+  assert.equal(preserved.result.status, "available");
+  assert.equal(pointById(preserved.result.frame, 0).position, null, "research reference tracking must not revive lost points");
 });

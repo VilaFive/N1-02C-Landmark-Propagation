@@ -13,7 +13,7 @@ import {
   trackPointLK,
   type GrayImage,
 } from "./image.js";
-import {validateStepInput, validateStepOutput, validateStepPair, validateTrackPair} from "./validation.js";
+import {validateResearchReferencePair, validateStepInput, validateStepOutput, validateStepPair, validateTrackPair} from "./validation.js";
 
 export type {StepTracker} from "../contracts/lineage.js";
 
@@ -287,13 +287,15 @@ async function runLK(
   stageTimes?: StageTimes,
   algorithmOverride?: string,
   motionPriors?: ReadonlyMap<string, XY>,
+  allowNonAdjacentReference = false,
 ): Promise<TrackingRun> {
   if (!input) return {result: unavailable("Invalid tracking input"), diagnostics: []};
   if (!signal || typeof signal.aborted !== "boolean") {
     return {result: unavailable("Invalid AbortSignal"), diagnostics: []};
   }
   const validationStartedAt = stageTimes ? performance.now() : 0;
-  const invalid = allowDraftReference ? validateStepPair(input, signal) : validateTrackPair(input, signal);
+  const invalid = allowNonAdjacentReference ? validateResearchReferencePair(input, signal)
+    : allowDraftReference ? validateStepPair(input, signal) : validateTrackPair(input, signal);
   if (stageTimes) stageTimes.input_validation = (stageTimes.input_validation ?? 0) + performance.now() - validationStartedAt;
   if (invalid) return {result: unavailable(invalid), diagnostics: []};
   if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
@@ -560,6 +562,31 @@ export async function trackPairWithDiagnostics(
     coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
   }, false, false, undefined, undefined, undefined, undefined,
   experiment ? `lucas-kanade-pyramidal-${experiment}` : undefined);
+}
+
+/**
+ * Offline-only reference-to-target experiment entry point. It does not change the
+ * adjacent-frame PairwiseTracker or StepTracker contracts and is not product-integrated.
+ */
+export async function trackReferencePairForResearch(
+  input: TrackPairInput,
+  signal: AbortSignal,
+  method: TrackingMethod,
+  options: TrackingExperimentOptions = {},
+): Promise<TrackingRun> {
+  if (method !== "m1" && method !== "m2") return {result: unavailable("Unsupported tracking method"), diagnostics: []};
+  const {forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled,
+    backwardInitializationEnabled, coarsePatchNormalizationEnabled, ...configOptions} = options;
+  const config = createLKConfig(configOptions);
+  const ablation = {
+    forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
+    pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
+    ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
+    backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
+    coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
+  };
+  return runLK(input, signal, method, config, ablation, true, true, undefined, undefined, undefined, undefined,
+    "lucas-kanade-reference-research-v1", undefined, true);
 }
 
 async function hashConfig(value: unknown): Promise<string> {
