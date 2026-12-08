@@ -32,7 +32,7 @@ The held-out synthetic pairwise report has M1/M2 coverage `71.05%/65.14%`, versu
 
 **Evidence:** The large-motion synthetic diagnostic demonstrates that LK initialized near zero can lose or converge to a wrong local match. Coarse matching fixes the tested large translation, while historical radius changes alone did not improve candidate metrics. Wrong coarse matches can still be accepted when forward and backward tracks close on the same wrong feature.
 
-**Hypothesis:** A motion prior from recent accepted per-landmark displacements may place coarse search near the correct basin and reduce search work. It could also reinforce a wrong track or become stale after acceleration. The new implementation is opt-in and has not yet passed a sequence-level comparative experiment; no quality gain is claimed.
+**Hypothesis:** A motion prior from recent accepted per-landmark displacements may place coarse search near the correct basin and reduce search work. It could also reinforce a wrong track or become stale after acceleration. The preregistered motion-prior V1 sequence comparison on seeds 46201/46207 matched M1 quality exactly and showed inconsistent runtime, so it was not selected. This does not establish a benefit on acceleration or direction reversal.
 
 ### B. LK numerical conditioning
 
@@ -42,9 +42,9 @@ The held-out synthetic pairwise report has M1/M2 coverage `71.05%/65.14%`, versu
 
 ### C. Reference aging
 
-**Evidence:** The 120-frame adjacent-reference synthetic sequence loses about 18% of eligible slots and reaches `1.98%` final-frame NME for M1/M2. The tracked reference-strategy table has no fixed-seed or adaptive-reference run.
+**Evidence:** The 120-frame adjacent-reference synthetic sequence loses about 18% of eligible slots and reaches `1.98%` final-frame NME for M1/M2. The earlier V1 60-frame study and the later V2 120-frame acceleration/reversal study are both tracked in `REFERENCE_STRATEGY_REPORT.md`. V1 reduced surviving-point error but failed the coverage gate; V2 passed the preregistered synthetic development gates on two new dev seeds, with its reserved test seeds still unopened.
 
-**Hypothesis:** A fixed or adaptive image reference might reduce accumulated coordinate drift, but may worsen appearance mismatch or violate current adjacent-frame input identity. No comparative reference result exists; an isolated offline interface and new frozen split are needed.
+**Hypothesis:** Adaptive V2 indicates that an 8-frame bound and same-step consecutive fallback can reduce synthetic drift without coverage loss on two development fixtures. Generalization remains untested; the experiment is offline-only and does not change adjacent-frame product contracts.
 
 ### D. Illumination mismatch
 
@@ -94,3 +94,7 @@ The offline reference experiment ran two new 60-frame synthetic translation sequ
 The preregistered `Q7-MEMORY-SYNTH-01` ran one warmup plus four 12-frame, 128×96 synthetic M1 sequences in a single Node `v22.17.1` process with cache off. There were 11 tracking steps per measured sequence. Explicit GC was available. Source commit: `2c17da48ec169cc5922286aa29204d79d982690a`.
 
 After each sequence was released and GC requested, RSS ranged from 49.10 to 50.17 MB, heap used from 5.85 to 5.92 MB, external memory from 4.32 to 4.40 MB, and array-buffer memory from 1.34 to 1.75 MB. Per-sequence runtime ranged from 2.09 to 2.27 seconds. Sampled peak RSS was 50.43 MB. Post-GC heap was nearly flat across the four measured sequences; RSS and array-buffer retention varied without monotonic growth. This small sample does not establish absence of a leak; allocator/runtime retention and retained external buffers remain limitations. Full frame-level samples and source/config provenance are in `q7-memory-growth-results.json` (SHA-256 `0c3b4aaa6df7e4292b1f8e875c4a14da0b4c124685037c5ddde6788123a26339`); protocol: `P3_Q7_MEMORY_PROTOCOL.json`.
+
+## Adaptive Reference V2 update
+
+The preregistered `Q5-REFERENCE-DEV-02` study corrected the frame-generation fixture so image pixels follow the same acceleration/reversal schedule as scored ground truth. A regression test checks non-identical frame pixels. On seeds 46501/46507, bounded-age V2 with same-step fallback matched consecutive M2 at 100% coverage/PCK, produced zero >5 px gross errors, and improved common-support NME by 44.52%/35.88%; median runtime ratios were 0.971×/1.003×. This passes the development gate only. Test seeds 46513/46519 remain unopened, and no product choice or default change follows from this synthetic result. Full checksummed evidence is in `reference-strategy-v2-dev-results-20261208.json`.
