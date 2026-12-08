@@ -30,8 +30,8 @@ export function createLKConfig(options: LKConfigOptions = {}): LKConfig {
   if (!Number.isInteger(config.windowSize) || config.windowSize < 3 || config.windowSize > 31 || config.windowSize % 2 === 0) {
     throw new RangeError("windowSize must be an odd integer between 3 and 31");
   }
-  if (!Number.isInteger(config.maxLevel) || config.maxLevel < 0 || config.maxLevel > 3) {
-    throw new RangeError("maxLevel must be an integer between 0 and 3");
+  if (!Number.isInteger(config.maxLevel) || config.maxLevel < 0 || config.maxLevel > 4) {
+    throw new RangeError("maxLevel must be an integer between 0 and 4");
   }
   if (!Number.isInteger(config.maxIterations) || config.maxIterations < 1 || config.maxIterations > 100) {
     throw new RangeError("maxIterations must be an integer between 1 and 100");
