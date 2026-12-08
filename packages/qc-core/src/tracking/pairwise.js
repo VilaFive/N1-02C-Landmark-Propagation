@@ -350,13 +350,16 @@ export async function trackPairWithDiagnostics(input, signal, method, options = 
     }
     const { forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, ...configOptions } = options;
     const config = createLKConfig(configOptions);
+    const experiment = forwardBackwardEnabled === undefined && ambiguityRejectionEnabled === undefined
+        ? undefined
+        : `p2-A${(forwardBackwardEnabled ?? method === "m2") ? 1 : 0}${(ambiguityRejectionEnabled ?? method === "m2") ? 1 : 0}`;
     return runLK(input, signal, method, config, {
         forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
         pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
         ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
         backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
         coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
-    });
+    }, false, false, undefined, undefined, undefined, undefined, experiment ? `lucas-kanade-pyramidal-${experiment}` : undefined);
 }
 async function hashConfig(value) {
     const cryptoApi = globalThis.crypto;
@@ -452,7 +455,7 @@ export async function createStepTracker(method, options = {}) {
         coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
     };
     const suffix = config.coarseSearchEnabled ? "v2" : "v1";
-    const experiment = forwardBackwardEnabled === undefined ? undefined : Object.freeze({
+    const experiment = forwardBackwardEnabled === undefined && ambiguityRejectionEnabled === undefined ? undefined : Object.freeze({
         variant: `${ablation.forwardBackwardEnabled ? "A1" : "A0"}${ablation.ambiguityRejectionEnabled ? "1" : "0"}`,
         forwardBackwardEnabled: ablation.forwardBackwardEnabled,
         ambiguityRejectionEnabled: ablation.ambiguityRejectionEnabled,

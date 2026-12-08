@@ -36,6 +36,12 @@ export class StepControls {
     total = 0;
     frames = [];
     config = "";
+    /** Unverified authority notice; blocks nothing by itself and never clears the session. */
+    authority = "";
+    /** Read-only snapshots of proposals from the current reviewed seed, per CVAT frame. Separate
+     * from the draft store: survive native correction/downstream invalidation for reference only,
+     * never become a seed, never pass the Apply gate. Cleared with the seed/job/lineage. */
+    references = new Map();
     constructor(adapter, deps) {
         this.adapter = adapter;
         this.deps = deps;
@@ -57,7 +63,7 @@ export class StepControls {
         }
         catch { /* isolated consumer */ } }
     cancel() { this.epoch++; this.controller?.abort(); this.controller = null; }
-    clear() { this.cancel(); this.pendingApply?.controller.abort(); this.pin?.dispose(); this.pin = null; this.seed = null; this.store.onSeedFrameObserved(""); this.candidate = null; this.reviewAllowed = false; this.reviewHint = ""; this.nativeKeys.clear(); this.applyFeedback.clear(); this.deps.writer?.reset(); this.total = 0; this.paused = false; this.restartReady = false; this.requiresRestart = false; }
+    clear() { this.authority = ""; this.cancel(); this.pendingApply?.controller.abort(); this.pin?.dispose(); this.pin = null; this.seed = null; this.store.onSeedFrameObserved(""); this.candidate = null; this.reviewAllowed = false; this.reviewHint = ""; this.nativeKeys.clear(); this.applyFeedback.clear(); this.references.clear(); this.authority = ""; this.deps.writer?.reset(); this.total = 0; this.paused = false; this.restartReady = false; this.requiresRestart = false; }
     adopt(seed) {
         const m = this.adapter.getMetadata();
         this.seed = seed;
@@ -70,8 +76,12 @@ export class StepControls {
                 this.barriers.delete(n);
     }
     access() { return this.pin ? this.pin.reason() : this.deps.pixels.accessReason(); }
-    nativeEdited(frame, hasNative) {
-        this.deps.approvals.invalidate?.(frame);
+    /** edited: a revision change was observed (or the writer proved a correction). Labels that
+     * already existed when first viewed still bar the lineage but are not evidence of an edit,
+     * so they never revoke a review proof for that frame. */
+    nativeEdited(frame, hasNative, edited = true) {
+        if (edited)
+            this.deps.approvals.invalidate?.(frame);
         this.deps.writer?.invalidateFrom(frame);
         for (const n of this.applyFeedback.keys())
             if (n >= frame)
@@ -120,12 +130,18 @@ export class StepControls {
                 this.message = "Seed đã đổi; cần bằng chứng review khớp revision";
             }
             const previous = this.nativeKeys.get(m.currentCvatFrame);
-            if (this.seed && m.currentCvatFrame !== this.seed.ref.cvatFrame && (s.frame.faces.length || previous !== undefined && previous !== s.frame.key.revision)) {
+            // Frames before the seed are outside this lineage: viewing their saved labels is not a
+            // correction. An observed edit there still invalidates proofs accepted for that frame.
+            if (this.seed && m.currentCvatFrame < this.seed.ref.cvatFrame) {
+                if (previous !== undefined && previous !== s.frame.key.revision)
+                    this.deps.approvals.invalidate?.(m.currentCvatFrame);
+            }
+            else if (this.seed && m.currentCvatFrame !== this.seed.ref.cvatFrame && (s.frame.faces.length || previous !== undefined && previous !== s.frame.key.revision)) {
                 const effect = nativeEffect;
                 if (effect === "applied" || effect === "undo" || effect === "pending")
                     this.barriers.delete(m.currentCvatFrame);
                 else {
-                    this.nativeEdited(m.currentCvatFrame, s.frame.faces.length > 0);
+                    this.nativeEdited(m.currentCvatFrame, s.frame.faces.length > 0, previous !== undefined && previous !== s.frame.key.revision);
                 }
             }
             this.nativeKeys.set(m.currentCvatFrame, s.frame.key.revision);
@@ -202,7 +218,7 @@ export class StepControls {
         const draft = this.getDraft(), applyReason = this.deps.writer?.reason(draft) ?? "Apply chưa được cấp quyền";
         const canApply = !!this.deps.writer && !!draft && this.deps.writer.reason(draft) === null && !this.requiresRestart && !configChanged && !this.applying;
         const feedback = this.applyFeedback.get(m.currentCvatFrame) || this.deps.writer?.status();
-        const reason = [describeLoss(draft), feedback, this.requiresRestart ? message : draft && !canApply ? applyReason : !draft && !feedback ? message : ""].filter(Boolean).join(" · ");
+        const reason = [describeLoss(draft), feedback, this.authority, this.requiresRestart ? message : draft && !canApply ? applyReason : !draft && !feedback && !this.authority ? message : ""].filter(Boolean).join(" · ");
         return { phase: this.controller ? "running" : phase, reason, ...context, ...disabled, canStart: ready, canResume: resume, canApply };
     }
     subscribe(fn) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
@@ -238,8 +254,16 @@ export class StepControls {
         this.applying = true;
         this.applyFeedback.set(draft.target.cvatFrame, "Đang kiểm tra và Apply…");
         this.emit();
+        // Pre-put authority: unverified throws a retryable error before any put; invalid/revoked
+        // has already cleared the session. A late answer after Stop is stale and refuses the put.
+        const revalidate = async () => {
+            const check = await this.checkApproval(seed, () => !this.disposed && this.epoch === epoch && this.seed === seed && !pending.controller.signal.aborted);
+            if (check?.status === "unverified")
+                throw Error(`Chưa xác minh được bằng chứng review (${check.reason}); chưa ghi annotation. Bấm Apply lại để kiểm mới`);
+            return check?.status === "valid";
+        };
         try {
-            const result = await writer.apply({ seed, draft, signal: pending.controller.signal, onWriting: () => { pending.writing = true; }, revalidate: () => this.checkApproval(seed, () => !this.disposed && this.epoch === epoch && this.seed === seed && !pending.controller.signal.aborted), isCurrent: () => !this.disposed && this.epoch === epoch && this.seed === seed && this.store.generation === generation && this.getDraft() === draft && this.config === config && this.config === this.deps.tracker?.algorithm + ":" + this.deps.tracker?.configHash });
+            const result = await writer.apply({ seed, draft, signal: pending.controller.signal, onWriting: () => { pending.writing = true; }, revalidate, isCurrent: () => !this.disposed && this.epoch === epoch && this.seed === seed && this.store.generation === generation && this.getDraft() === draft && this.config === config && this.config === this.deps.tracker?.algorithm + ":" + this.deps.tracker?.configHash });
             if (result === "cancelled")
                 this.applyFeedback.set(draft.target.cvatFrame, "Đã hủy Apply");
             else
@@ -259,10 +283,24 @@ export class StepControls {
     }
     getVisibilityState() { return this.deps.writer?.visibilityState(this.getDraft()) ?? null; }
     confirmVisibility(ids, value, token) { const draft = this.getDraft(); if (!draft || this.applying || this.deps.writer?.visibilityState(draft)?.token !== token)
-        return; this.deps.writer?.confirmVisibility(draft, ids, value); this.emit(); }
+        return []; const skipped = this.deps.writer?.confirmVisibility(draft, ids, value) ?? []; this.emit(); return skipped; }
+    /** Read-only proposal reference for the viewed frame when no active draft is shown there
+     * (native correction started, or downstream of one). Lost stays null; nothing is written. */
+    getReferenceState() {
+        const s = this.adapter.getState(), m = this.adapter.getMetadata();
+        if (this.disposed || !this.seed || s.status !== "ready" || !m || m.jobId !== this.job || this.access() || this.getDraft())
+            return null;
+        const ref = this.references.get(m.currentCvatFrame);
+        if (!ref || ref.target.sequenceId !== s.frame.key.sequenceId || ref.humanSeed.contentHash !== this.seed.ref.contentHash || ref.humanSeed.cvatFrame !== this.seed.ref.cvatFrame)
+            return null;
+        return { key: { sequenceId: s.frame.key.sequenceId, frameIndex: s.frame.key.frameIndex }, frame: m.currentCvatFrame, generation: ref.generation, seedFrame: ref.humanSeed.cvatFrame,
+            groups: m.taxonomy.map(g => ({ name: String(g.labelId), ids: g.points.map(p => p.semanticId) })),
+            points: ref.faces.flatMap(f => f.points.map(p => ({ id: p.semanticId, position: p.position ? { x: p.position.x, y: p.position.y } : null,
+                status: p.state === "proposed" ? "proposed" : p.reason === "seed-outside" ? "seed-outside" : "lost", seed: p.seedVisibility }))).sort((a, b) => a.id - b.id) };
+    }
     getReviewState() {
         const s = this.adapter.getState(), ready = !this.disposed && s.status === "ready" && !this.access() && !this.reviewing && !this.applying;
-        return { canReview: ready && this.reviewAllowed && !!this.deps.approvals.review, canReseed: ready && !!this.candidate && (this.explicitReseed || !this.seed || this.requiresRestart || this.seed.ref.cvatFrame !== this.candidate.ref.cvatFrame || this.seed.ref.contentHash !== this.candidate.ref.contentHash) };
+        return { authority: this.authority, canReview: ready && this.reviewAllowed && !!this.deps.approvals.review, canReseed: ready && !!this.candidate && (this.explicitReseed || !this.seed || this.requiresRestart || this.seed.ref.cvatFrame !== this.candidate.ref.cvatFrame || this.seed.ref.contentHash !== this.candidate.ref.contentHash) };
     }
     async reviewCurrent() {
         const s = this.adapter.getState(), m = this.adapter.getMetadata();
@@ -326,31 +364,47 @@ export class StepControls {
         this.display();
         this.emit();
     }
+    /** Fresh authority check; null when the caller became stale (Stop/navigation/reseed). Only
+     * invalid/revoked clears the session. Unverified keeps seed, drafts and references so a later
+     * explicit retry re-reads everything; it is never converted into a revocation here. */
     async checkApproval(seed, current) {
         const meta = this.adapter.getMetadata();
         if (!meta || !current())
-            return false;
-        let valid = false;
+            return null;
+        const approvals = this.deps.approvals;
+        let result;
         try {
-            if (this.deps.approvals.validate)
-                valid = await this.deps.approvals.validate(seed, meta);
+            if (approvals.check)
+                result = await approvals.check(seed, meta);
             else {
-                const fresh = await this.deps.approvals.resolve(seed.frame, { ...meta, currentCvatFrame: seed.ref.cvatFrame, originalFrame: seed.ref.originalFrame });
-                valid = !!fresh && fresh.ref.contentHash === seed.ref.contentHash && fresh.approvedBy === seed.approvedBy && fresh.approvedAtMs === seed.approvedAtMs;
+                let valid;
+                if (approvals.validate)
+                    valid = await approvals.validate(seed, meta);
+                else {
+                    const fresh = await approvals.resolve(seed.frame, { ...meta, currentCvatFrame: seed.ref.cvatFrame, originalFrame: seed.ref.originalFrame });
+                    valid = !!fresh && fresh.ref.contentHash === seed.ref.contentHash && fresh.approvedBy === seed.approvedBy && fresh.approvedAtMs === seed.approvedAtMs;
+                }
+                result = valid ? { status: "valid", reason: "" } : { status: "invalid", reason: "bằng chứng không còn khớp" };
+                // Legacy boolean providers answer only after a completed read: false is a positive answer.
+                if (!valid)
+                    approvals.invalidate?.(seed.ref.cvatFrame);
             }
         }
-        catch { /* Unknown evidence cannot authorize tracking or Apply. */ }
+        catch (error) {
+            result = { status: "unverified", reason: error instanceof Error ? error.message : "lỗi đọc" };
+        }
         if (!current())
-            return false;
-        if (!valid) {
-            this.deps.approvals.invalidate?.(seed.ref.cvatFrame);
+            return null;
+        if (result.status === "valid")
+            this.authority = "";
+        else if (result.status !== "unverified") {
             this.clear();
             this.explicitReseed = true;
-            this.message = "Bằng chứng review đã thu hồi hoặc revision đổi; cần review độc lập và reseed";
+            this.message = result.status === "revoked" ? "Bằng chứng review đã thu hồi; cần review độc lập và reseed" : `Bằng chứng review đã thu hồi hoặc không còn khớp (${result.reason}); cần review độc lập và reseed`;
             this.display();
             this.emit();
         }
-        return valid;
+        return result;
     }
     async run(resume) {
         if (!this.seed || !this.deps.tracker)
@@ -364,7 +418,13 @@ export class StepControls {
         this.authorizing = controller;
         const live = () => !this.disposed && !controller.signal.aborted && epoch === this.epoch && this.seed === seed && !this.access();
         try {
-            if (!await this.checkApproval(seed, live) || !live())
+            const check = await this.checkApproval(seed, live);
+            if (check?.status === "unverified" && live()) {
+                // Keep Start/Resume available: the next click performs a complete fresh check.
+                this.message = "";
+                this.authority = `Chưa xác minh được bằng chứng review (${check.reason}); chưa chạy tracking. Bấm ${resume ? "Tiếp tục" : "Bắt đầu"} lại để kiểm mới`;
+            }
+            if (check?.status !== "valid" || !live())
                 return;
             if (this.authorizing === controller)
                 this.authorizing = null;
@@ -372,6 +432,7 @@ export class StepControls {
                 this.pin?.dispose();
                 this.pin = this.deps.pixels.openSequence();
                 this.store.begin(seed);
+                this.references.clear();
                 this.config = tracker.algorithm + ":" + tracker.configHash;
             }
             const pin = this.pin;
@@ -389,6 +450,7 @@ export class StepControls {
                     if (!current())
                         return;
                     this.store.put(draft);
+                    this.references.set(draft.target.cvatFrame, draft);
                     this.display();
                     this.emit();
                 }

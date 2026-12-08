@@ -37,22 +37,36 @@ export class SyntheticApplyWriter {
             return "ngoài biên";
         return p.visibility !== "unknown" ? "prediction visibility không hợp lệ" : null;
     }
+    /** IDs a bulk Visible must not touch: Occluded in the reviewed seed, or currently decided
+     * Occluded on this frame/proposal. Seed visibility is shown, never copied into the target. */
+    guarded(draft, values) {
+        return new Set(draft.faces.flatMap(f => f.points.filter(p => p.seedVisibility === "occluded" || values.get(p.semanticId) === "occluded").map(p => p.semanticId)));
+    }
     visibilityState(draft) {
         if (!draft || !this.grant?.jobs[this.adapter.getMetadata()?.jobId ?? -1])
             return null;
         const values = this.choices(draft), m = this.adapter.getMetadata(), s = this.adapter.getState();
         if (s.status !== "ready")
             return null;
+        const guarded = this.guarded(draft, values);
         return { token: this.decisionKey(draft), groups: m.taxonomy.map(g => ({ name: String(g.labelId), ids: g.points.map(p => p.semanticId) })), points: draft.faces.flatMap(f => f.points.map(p => ({ id: p.semanticId, value: values.get(p.semanticId) ?? null,
-                blocked: this.pointBlock(p, s.frame.width, s.frame.height) }))) };
+                blocked: this.pointBlock(p, s.frame.width, s.frame.height), seed: p.seedVisibility, guarded: guarded.has(p.semanticId) }))) };
     }
+    /** Returns IDs skipped by a multi-ID Visible. A guarded ID changes to Visible only when it is
+     * the single selected ID, i.e. checked and confirmed separately on this frame/proposal. */
     confirmVisibility(draft, ids, value) {
         if (!["visible", "occluded"].includes(value) || !ids.length || ids.some(id => !Number.isInteger(id) || id < 0 || id > 49))
             throw Error("Visibility selection invalid");
-        const values = this.choices(draft);
-        for (const id of ids)
+        const values = this.choices(draft), guarded = this.guarded(draft, values), bulk = new Set(ids).size > 1, skipped = [];
+        for (const id of new Set(ids)) {
+            if (value === "visible" && bulk && guarded.has(id)) {
+                skipped.push(id);
+                continue;
+            }
             values.set(id, value);
+        }
         this.visibility.set(draft.target.cvatFrame, { key: this.decisionKey(draft), values });
+        return skipped.sort((a, b) => a - b);
     }
     listeners = new Set();
     subscribe(listener) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
@@ -315,7 +329,10 @@ export class SyntheticApplyWriter {
             const target = await job.annotations.get(m.currentCvatFrame, true, []);
             guard();
             requireValue(!target.length, "Target đã có annotation; không ghi đè");
-            if (!this.confirm(`Apply SYNTHETIC đã kiểm pixel, job ${m.jobId}, frame ${m.currentCvatFrame}, 50 điểm, generation ${generation}?\nSeed frame ${seed.ref.cvatFrame}, hash ${seed.ref.contentHash.slice(0, 12)}; ${draft.algorithm}.\n${[...visibility.values()].filter(v => v === "visible").length} Visible, ${[...visibility.values()].filter(v => v === "occluded").length} Occluded do người gán xác nhận; lost/Outside bị chặn. Proposal vẫn chưa duyệt; Undo/Save native, không tự Save.`))
+            const chosen = (v) => [...visibility].filter(e => e[1] === v).map(e => e[0]).sort((a, b) => a - b);
+            const seedOccluded = draft.faces.flatMap(f => f.points.filter(p => p.seedVisibility === "occluded").map(p => p.semanticId)).sort((a, b) => a - b);
+            const madeVisible = seedOccluded.filter(id => visibility.get(id) === "visible");
+            if (!this.confirm(`Apply SYNTHETIC đã kiểm pixel, job ${m.jobId}, frame ${m.currentCvatFrame}, 50 điểm, generation ${generation}?\nSeed frame ${seed.ref.cvatFrame}, hash ${seed.ref.contentHash.slice(0, 12)}; ${draft.algorithm}.\n${chosen("visible").length} Visible, ${chosen("occluded").length} Occluded${chosen("occluded").length ? ` (ID ${chosen("occluded").join(", ")})` : ""} do người gán xác nhận${madeVisible.length ? `; seed Occluded được xác nhận riêng là Visible: ID ${madeVisible.join(", ")}` : ""}; lost/Outside bị chặn. Proposal vẫn chưa duyệt; Undo/Save native, không tự Save.`))
                 return "cancelled";
             const make = (value) => new api.core.classes.ObjectState({ objectType: "shape", frame: m.currentCvatFrame, attributes: {}, zOrder: 0, occluded: false, outside: false, source: "auto", ...value });
             const objects = m.taxonomy.map(binding => {
