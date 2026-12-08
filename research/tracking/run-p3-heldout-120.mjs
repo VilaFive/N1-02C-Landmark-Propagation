@@ -39,7 +39,9 @@ async function main() {
   if (!outputArg) throw new Error("Usage: node run-p3-heldout-120.mjs <private-output-directory>");
   const output = resolve(outputArg);
   const relativeOutput = relative(root, output);
-  if (!isAbsolute(output) || !relativeOutput.startsWith(`..${sep}`)) throw new Error("Output must be outside repository");
+  const outputInsideRepo = relativeOutput === "" || (!isAbsolute(relativeOutput) &&
+    relativeOutput !== ".." && !relativeOutput.startsWith(`..${sep}`));
+  if (!isAbsolute(output) || outputInsideRepo) throw new Error("Output must be outside repository");
   const protocolBytes = await readFile(new URL("./P3_HELDOUT120_PROTOCOL.json", import.meta.url));
   const protocol = JSON.parse(protocolBytes);
   if (protocol.status !== "locked_not_run" || protocol.selection_prohibited !== true || protocol.frame_count !== 120 ||
