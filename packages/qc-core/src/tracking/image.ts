@@ -5,6 +5,12 @@ export type GrayImage = Readonly<{
 }>;
 
 export type Point = Readonly<{x: number; y: number}>;
+export type LKResearchOptions = Readonly<{
+  /** Multiplicative bound applied to each LK update; 1 preserves the default solver. */
+  dampingFactor?: number;
+  /** Estimate and remove a bounded local gain/bias mismatch in the target patch. */
+  photometricMode?: "none" | "affine-gain-bias";
+}>;
 
 export type FlowResult =
   | Readonly<{ok: true; position: Point; levelsUsed: number; iterations: number; iterationsByLevel: readonly number[];
@@ -358,7 +364,13 @@ export async function trackPointLK(
   allowLevelFallback = false,
   onSchedulerYield?: SchedulerYieldObserver,
   onStageTime?: (stage: string, durationMs: number) => void,
+  researchOptions: LKResearchOptions = {},
 ): Promise<FlowResult> {
+  const dampingFactor = researchOptions.dampingFactor ?? 1;
+  const photometricMode = researchOptions.photometricMode ?? "none";
+  if (!Number.isFinite(dampingFactor) || dampingFactor <= 0 || dampingFactor > 1) {
+    throw new RangeError("LK damping factor must be in (0, 1]");
+  }
   const levels = Math.min(source.length, target.length);
   const radius = Math.floor(windowSize / 2);
   let startLevel = Math.min(initialLevel ?? levels - 1, levels - 1);
@@ -389,6 +401,7 @@ export async function trackPointLK(
   const area = windowSize * windowSize;
   const allocationStarted = onStageTime ? performance.now() : 0;
   const sourceValues = new Float32Array(area);
+  const targetValues = photometricMode === "affine-gain-bias" ? new Float32Array(area) : null;
   const gradientX = new Float32Array(area);
   const gradientY = new Float32Array(area);
   if (onStageTime) onStageTime("lk_patch_allocation_ms", performance.now() - allocationStarted);
@@ -483,6 +496,8 @@ export async function trackPointLK(
       let bx = 0;
       let by = 0;
       patchIndex = 0;
+      let sourceMean = 0;
+      let targetMean = 0;
       const residualCalls = bilinearCalls, residualSamples = sampledBilinearCalls, residualSampleMs = sampledBilinearMs;
       const residualStarted = onStageTime ? performance.now() : 0;
       for (let oy = -radius; oy <= radius; oy++) {
@@ -491,12 +506,43 @@ export async function trackPointLK(
             return {ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
           }
           const targetValue = sample(targetImage, centerX + dx + ox, centerY + dy + oy);
-          const gx = gradientX[patchIndex];
-          const gy = gradientY[patchIndex];
-          const residual = targetValue - sourceValues[patchIndex];
+          if (targetValues) {
+            targetValues[patchIndex] = targetValue;
+            sourceMean += sourceValues[patchIndex];
+            targetMean += targetValue;
+          } else {
+            const gx = gradientX[patchIndex];
+            const gy = gradientY[patchIndex];
+            const residual = targetValue - sourceValues[patchIndex];
+            bx -= gx * residual;
+            by -= gy * residual;
+          }
+          patchIndex++;
+        }
+      }
+      if (targetValues) {
+        sourceMean /= area;
+        targetMean /= area;
+        let sourceVariance = 0;
+        let sourceTargetCovariance = 0;
+        for (let index = 0; index < area; index++) {
+          const sourceDelta = sourceValues[index] - sourceMean;
+          sourceVariance += sourceDelta * sourceDelta;
+          sourceTargetCovariance += sourceDelta * (targetValues[index] - targetMean);
+        }
+        if (!Number.isFinite(sourceVariance) || sourceVariance <= 1e-8 || !Number.isFinite(sourceTargetCovariance)) {
+          return {ok: false, reason: "photometric-patch-low-variance", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
+        }
+        const estimatedGain = sourceTargetCovariance / sourceVariance;
+        const gain = Math.max(0.5, Math.min(2, estimatedGain));
+        const bias = targetMean - gain * sourceMean;
+        for (let index = 0; index < area; index++) {
+          const gx = gradientX[index];
+          const gy = gradientY[index];
+          const normalizedTarget = (targetValues[index] - bias) / gain;
+          const residual = normalizedTarget - sourceValues[index];
           bx -= gx * residual;
           by -= gy * residual;
-          patchIndex++;
         }
       }
       if (onStageTime) {
@@ -506,8 +552,8 @@ export async function trackPointLK(
         onStageTime("lk_residual_calculation_exclusive_ms", Math.max(0, elapsed - estimate));
       }
 
-      const stepX = (gyy * bx - gxy * by) / determinant;
-      const stepY = (gxx * by - gxy * bx) / determinant;
+      const stepX = ((gyy * bx - gxy * by) / determinant) * dampingFactor;
+      const stepY = ((gxx * by - gxy * bx) / determinant) * dampingFactor;
       if (!Number.isFinite(stepX) || !Number.isFinite(stepY)) {
         return {ok: false, reason: "non-finite-flow", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
       }

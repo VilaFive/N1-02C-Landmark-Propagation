@@ -1,0 +1,20 @@
+{
+  "experiment_id": "Q5-LK-REFINEMENT-DEV-01",
+  "evidence_class": "synthetic-development",
+  "hypothesis": "Bounded LK update damping may reduce non-linear overshoot; local affine gain/bias compensation may reduce photometric error during LK refinement without harming clean or noisy controls.",
+  "dev_seeds": [46601, 46607],
+  "untouched_test_seeds": [46613, 46619],
+  "width": 256,
+  "height": 192,
+  "motion": {"dx": 1, "dy": 0.35},
+  "cases": {
+    "clean": {},
+    "brightness": {"brightness": 30},
+    "gain_bias": {"exposure": 1.25, "contrast": 1.1, "brightness": 18},
+    "noise": {"noiseSigma": 5}
+  },
+  "methods": ["baseline", "damped-0.75", "affine-gain-bias", "affine-gain-bias-damped-0.75"],
+  "controlled_factors": ["same generated source per seed", "same motion", "same VF50 points", "same LK window/levels/iterations/eigenvalue", "cache disabled", "runtime ground truth never enters initialization"],
+  "selection_gates": {"illumination_case_mean_error_relative_improvement_minimum": 0.1, "coverage_drop_max_absolute": 0.01, "clean_mean_error_increase_max_px": 0.01, "noise_mean_error_increase_max_px": 0.01, "runtime_ratio_maximum": 1.25, "gross_errors_must_not_increase": true},
+  "limits": ["Direct single-step LK development study; no held-out run unless the development gate passes.", "Results do not change M1/M2 defaults or establish real-face accuracy."]
+}
