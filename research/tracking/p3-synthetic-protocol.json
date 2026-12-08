@@ -1,0 +1,79 @@
+{
+  "schema": "vf046-p3-synthetic-protocol-v1",
+  "fixture_version": "vf50-bp1-synthetic-v2",
+  "generator": "research/tracking/validation-fixtures.mjs",
+  "tracker_source": "packages/qc-core/src/tracking/pairwise.ts",
+  "protocol_locked_before_execution": true,
+  "evidence_class": "synthetic-only",
+  "normalizer": {
+    "id": "eye-corner-midpoints-v1",
+    "definition": "Euclidean distance between the midpoint of ground-truth eye corner IDs 14/18 and the midpoint of IDs 22/26 in the target frame.",
+    "source": "synthetic ground truth only; never passed to tracker",
+    "invalid_policy": "NME is null and invalid-normalizer count increments; no fallback normalizer"
+  },
+  "metric_protocol": {
+    "eligible": "Known, in-frame, observable synthetic target IDs fixed by the generator before tracking.",
+    "coverage": "valid eligible proposals / all eligible slots; lost remains in the denominator",
+    "micro_nme": "mean Euclidean pixel error divided by frame normalizer across valid eligible slots",
+    "macro_nme": "mean of per-frame micro NME over frames with valid support",
+    "common_support_nme": "same eligible IDs proposed by every compared method within each frame",
+    "pck": "eligible proposals with pixel error <= 5 px / all eligible slots",
+    "conditional_pck": "eligible proposals with pixel error <= 5 px / valid eligible proposals",
+    "pixel_percentiles": "median is midpoint for even sample count; p95 nearest rank ceil(0.95*n)-1",
+    "empty_support": "N/A (null), never zero"
+  },
+  "selection_criteria": {
+    "status": "proposed_research_criteria_not_mentor_gate",
+    "correctness": "No non-finite/out-of-bounds proposal on eligible targets; no synthetic lost/null contract violation.",
+    "minimum_quality_gain": "At least 5% relative micro-NME improvement on common support across dev cases with valid normalizer.",
+    "coverage_budget": "No more than 1 percentage point absolute coverage reduction overall or on any severity group.",
+    "pck_budget": "PCK@5px must not decline overall or in hard cases.",
+    "tail_budget": "P95 pixel error may not worsen by more than 0.5 px and gross errors >5 px may not increase.",
+    "runtime_budget": "Median and p95 tracker time may not exceed baseline by more than 20% overall.",
+    "stop_rule": "If no candidate meets all gates, retain current M1/M2 baseline and report Pareto tradeoffs; no weighted score."
+  },
+  "dev": {
+    "seeds": [50011, 50023, 50047],
+    "split": "dev",
+    "texture_and_schedule": "dev-only templates and schedules below",
+    "cases": [
+      {"id":"dev-clean-translation","difficulty":"easy","group":"translation","scenario":{"name":"dev-clean-translation","group":"motion","transform":{"dx":12,"dy":0}}},
+      {"id":"dev-subpixel","difficulty":"easy","group":"subpixel","scenario":{"name":"dev-subpixel","group":"motion","transform":{"dx":0.45,"dy":-0.7}}},
+      {"id":"dev-rotation-scale","difficulty":"medium","group":"rotation_scale","scenario":{"name":"dev-rotation-scale","group":"motion","transform":{"dx":1,"dy":-1,"angle":0.08,"scale":1.06}}},
+      {"id":"dev-affine","difficulty":"medium","group":"affine","scenario":{"name":"dev-affine","group":"motion","transform":{"dx":-3,"dy":2,"angle":-0.04,"scale":1.03,"shear":0.035}}},
+      {"id":"dev-low-texture","difficulty":"hard","group":"low_texture","scenario":{"name":"dev-low-texture","group":"quality","texture":"low","observable":false}},
+      {"id":"dev-aperture","difficulty":"hard","group":"aperture","scenario":{"name":"dev-aperture","group":"quality","texture":"stripes","observable":false}},
+      {"id":"dev-noise-contrast","difficulty":"medium","group":"noise_contrast","scenario":{"name":"dev-noise-contrast","group":"quality","effects":{"noiseSigma":18,"contrast":0.72}}},
+      {"id":"dev-brightness","difficulty":"medium","group":"illumination","scenario":{"name":"dev-brightness","group":"quality","effects":{"brightness":24,"exposure":1.15}}},
+      {"id":"dev-gaussian-blur","difficulty":"hard","group":"blur","scenario":{"name":"dev-gaussian-blur","group":"quality","effects":{"gaussianBlurRadius":2}}},
+      {"id":"dev-motion-blur","difficulty":"hard","group":"blur","scenario":{"name":"dev-motion-blur","group":"quality","effects":{"motionBlurRadius":3}}},
+      {"id":"dev-partial-occlusion","difficulty":"hard","group":"occlusion","scenario":{"name":"dev-partial-occlusion","group":"quality","effects":{"occlusion":{"center":[0.5,0.5],"size":[0.15,0.18]}}}},
+      {"id":"dev-face-brow-motion","difficulty":"hard","group":"nonrigid","scenario":{"name":"dev-face-brow-motion","group":"synthetic-face-proxy","texture":"face-proxy","points":"face-proxy","deformation":{"center":[0.35,0.36],"amplitude":[4,-2],"sigma":30}}}
+    ],
+    "long_sequence": {"frames":120,"steps":119,"motion":"gradual per-frame translation dx=0.20, dy=0.10; diagnostic/dev only seed 46046 excluded from candidate selection"}
+  },
+  "held_out_test": {
+    "seeds": [91003, 91009, 91019],
+    "split": "test",
+    "status": "locked_not_run",
+    "must_not_be_used_for_selection": true,
+    "cases": [
+      {"id":"test-unseen-translation","difficulty":"easy","group":"translation","scenario":{"name":"test-unseen-translation","group":"motion","transform":{"dx":-14,"dy":5}}},
+      {"id":"test-unseen-subpixel","difficulty":"easy","group":"subpixel","scenario":{"name":"test-unseen-subpixel","group":"motion","transform":{"dx":0.31,"dy":-0.26}}},
+      {"id":"test-unseen-rotation","difficulty":"medium","group":"rotation","scenario":{"name":"test-unseen-rotation","group":"motion","transform":{"dx":-2,"dy":2,"angle":-0.06}}},
+      {"id":"test-unseen-scale-affine","difficulty":"medium","group":"scale_affine","scenario":{"name":"test-unseen-scale-affine","group":"motion","transform":{"dx":4,"dy":-3,"angle":0.025,"scale":0.94,"shear":-0.02}}},
+      {"id":"test-repeated-texture","difficulty":"hard","group":"repeated_texture","scenario":{"name":"test-repeated-texture","group":"quality","texture":"checker"}},
+      {"id":"test-low-contrast","difficulty":"hard","group":"contrast","scenario":{"name":"test-low-contrast","group":"quality","effects":{"contrast":0.58,"brightness":-8}}},
+      {"id":"test-face-eye-mouth","difficulty":"hard","group":"nonrigid","scenario":{"name":"test-face-eye-mouth","group":"synthetic-face-proxy","texture":"face-proxy","points":"open-mouth","deformation":{"center":[0.58,0.68],"amplitude":[1,6],"sigma":22}}}
+    ],
+    "long_sequence": {"frames":120,"steps":119,"motion":"held-out schedule: dx/frame=0.11, dy/frame=-0.17 with slow rotation 0.0008 rad/frame; do not run before candidate config freeze"}
+  },
+  "methods": [
+    {"id":"M0","method":null,"options":{}},
+    {"id":"M1","method":"m1","options":{"forwardBackwardEnabled":false}},
+    {"id":"M2","method":"m2","options":{"forwardBackwardEnabled":true}}
+  ],
+  "gross_error_threshold_px": 5,
+  "cache": "off for all accuracy experiments",
+  "tracker_visibility": "ground-truth visibility and eligibility are scorer-only; never runtime inputs"
+}

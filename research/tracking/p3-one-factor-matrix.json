@@ -1,0 +1,47 @@
+{
+  "schema": "vf046-p3-one-factor-matrix-v1",
+  "selection_split": "dev only",
+  "baseline_config": {
+    "windowSize": 21,
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchEnabled": true,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001,
+    "pyramidFallbackEnabled": true,
+    "ambiguityRejectionEnabled": true,
+    "backwardInitializationEnabled": true,
+    "coarsePatchNormalizationEnabled": false,
+    "pyramidReuseEnabled": false
+  },
+  "fixed_controls": ["all non-selected factors", "same fixture pixels per seed", "same scorer/eligibility", "cache OFF", "same Node runtime and hardware"],
+  "planned_experiments": [
+    {"id":"Q3-W15","hypothesis":"A smaller LK patch may preserve local feature detail but can lose gradient support.","method":"m1","factor":"windowSize","values":[15,21],"dev_cases":["dev-clean-translation","dev-subpixel","dev-face-brow-motion","dev-low-texture"]},
+    {"id":"Q3-W31","hypothesis":"A larger LK patch may improve texture support but can mix local motion and blur facial-region boundaries.","method":"m1","factor":"windowSize","values":[21,31],"dev_cases":["dev-clean-translation","dev-subpixel","dev-face-brow-motion","dev-low-texture"]},
+    {"id":"Q3-L2","hypothesis":"A shallower pyramid may reduce coarse-level interpolation error while narrowing capture range.","method":"m1","factor":"maxLevel","values":[2,3],"dev_cases":["dev-clean-translation","dev-affine","dev-face-brow-motion"]},
+    {"id":"Q3-L4","hypothesis":"A deeper pyramid may help large motion but can weaken fine facial structure.","method":"m1","factor":"maxLevel","values":[3,4],"dev_cases":["dev-clean-translation","dev-affine","dev-face-brow-motion"]},
+    {"id":"Q3-R2","hypothesis":"A smaller coarse-search radius may avoid repeated-texture matches but lose fast movement.","method":"m1","factor":"coarseSearchRadius","values":[2,4],"dev_cases":["dev-clean-translation","dev-subpixel","dev-affine"]},
+    {"id":"Q3-R6","hypothesis":"A larger coarse-search radius may recover larger movement but raise ambiguity risk.","method":"m1","factor":"coarseSearchRadius","values":[4,6],"dev_cases":["dev-clean-translation","dev-subpixel","dev-affine"]},
+    {"id":"Q3-NORM-ON","hypothesis":"Patch normalization may reduce brightness/contrast mismatch while changing patch discriminability.","method":"m1","factor":"coarsePatchNormalizationEnabled","values":[false,true],"dev_cases":["dev-clean-translation","dev-brightness","dev-noise-contrast"]},
+    {"id":"Q3-INIT-ZERO","hypothesis":"Disabling coarse match uses zero displacement initialization and may be safer for ambiguous matches but weaker for larger motion.","method":"m1","factor":"coarseSearchEnabled","values":[true,false],"dev_cases":["dev-clean-translation","dev-affine","dev-face-brow-motion"]},
+    {"id":"Q3-FALLBACK-OFF","hypothesis":"Disabling pyramid fallback may reduce false fallback recovery but increase loss on difficult texture.","method":"m1","factor":"pyramidFallbackEnabled","values":[true,false],"dev_cases":["dev-clean-translation","dev-low-texture","dev-face-brow-motion"]},
+    {"id":"Q3-EIGEN-LOW","hypothesis":"A modestly lower minimum eigenvalue may retain valid weak-gradient points but can admit unstable flow.","method":"m1","factor":"minEigenvalue","values":[0.00001,0.000005],"dev_cases":["dev-clean-translation","dev-low-texture","dev-face-brow-motion"]},
+    {"id":"Q3-EIGEN-HIGH","hypothesis":"A modestly higher minimum eigenvalue may reject unstable weak-gradient tracks earlier.","method":"m1","factor":"minEigenvalue","values":[0.00001,0.00002],"dev_cases":["dev-clean-translation","dev-low-texture","dev-face-brow-motion"]},
+    {"id":"Q3-ITER-20","hypothesis":"Fewer LK iterations may reduce latency with possible convergence loss.","method":"m1","factor":"maxIterations","values":[30,20],"dev_cases":["dev-clean-translation","dev-affine","dev-face-brow-motion"]},
+    {"id":"Q3-ITER-40","hypothesis":"A modest iteration increase may improve convergence but raise runtime without restoring unobservable texture.","method":"m1","factor":"maxIterations","values":[30,40],"dev_cases":["dev-clean-translation","dev-affine","dev-face-brow-motion"]},
+    {"id":"Q3-EPS-005","hypothesis":"Tighter convergence may lower residual displacement at additional runtime cost.","method":"m1","factor":"epsilon","values":[0.01,0.005],"dev_cases":["dev-clean-translation","dev-subpixel","dev-face-brow-motion"]},
+    {"id":"Q3-EPS-020","hypothesis":"Looser convergence may reduce runtime with possible localization loss.","method":"m1","factor":"epsilon","values":[0.01,0.02],"dev_cases":["dev-clean-translation","dev-subpixel","dev-face-brow-motion"]},
+    {"id":"Q3-FB-15","hypothesis":"A stricter FB threshold may remove inconsistent tracks at coverage cost.","method":"m2","factor":"fbThreshold","values":[2,1.5],"dev_cases":["dev-clean-translation","dev-affine","dev-face-brow-motion"]},
+    {"id":"Q3-FB-25","hypothesis":"A looser FB threshold may preserve coverage while admitting inconsistent proposals.","method":"m2","factor":"fbThreshold","values":[2,2.5],"dev_cases":["dev-clean-translation","dev-affine","dev-face-brow-motion"]}
+  ],
+  "deferred": [
+    {"factor":"motion_prior_initialization","reason":"No production or research interface currently accepts a validated motion prior; using synthetic ground-truth motion would leak target truth."},
+    {"factor":"adaptive_reference/keyframe","reason":"Handled as separate Q5 offline prototype; it changes reference-frame semantics and must not enter the consecutive pair contract."}
+  ],
+  "repeats": 1,
+  "runtime_order": "Rotate candidate order by scenario/seed; no warm-up is hidden, and runtime is descriptive for this one-machine synthetic research run.",
+  "selection_rule": "Apply the pre-registered criteria in p3-synthetic-protocol.json; retain all negative results and do not run the test split until candidate freeze."
+}
