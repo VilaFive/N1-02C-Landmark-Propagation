@@ -109,7 +109,7 @@ async function main() {
         state: point.position ? "proposed" : "lost", x: point.position?.x ?? null, y: point.position?.y ?? null})));
       const score = scoreSyntheticFrame({sequenceId, frameIndex, eligibleIds: target.eligible,
         groundTruth: target.expected, predictions: predicted, normalizer, thresholdPx: 5});
-      frameRows.push({method, frame_index: frameIndex, original_frame: prediction.sourceFrameIndex,
+      frameRows.push({method, frame_index: frameIndex, original_frame: protocol.source_frame_start + frameIndex,
         eligible: score.eligible, proposed: score.proposed, lost: score.lost, coverage: score.coverage,
         nme_micro: score.nmeMicro, pck_at_5px: score.pck, pixel_mean: score.pixelMean,
         runtime_ms: prediction.runtimeMs, lineage_hops: prediction.lineage.hops});
