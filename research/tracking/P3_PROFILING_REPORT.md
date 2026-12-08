@@ -41,6 +41,19 @@ Remaining Q7 limits are per-stage instrumentation for the unmeasured internals, 
 
 Q6 now has a manifest execution CLI and five-sequence synthetic freeze acceptance plus post-preflight fault-injection coverage; this does not add Q7 stage measurements. Backward-LK, forward-backward validation and output validation were already separately timed by the stage sink; gradient calculation, bilinear interpolation, patch allocation, output normalization as a distinct stage, and reference selection still lack separate timings. The long-memory artifact above remains unchanged and was not rerun. Do not infer missing stage costs from the unattributed remainder.
 
-### Detailed timing implementation checkpoint
+### Detailed stage timing study
 
-Opt-in stage collection now separates LK patch allocation, exclusive gradient work, sampled bilinear interpolation estimate, exclusive residual calculation, and the remaining forward/backward LK work. The bilinear timer samples every 32nd interpolation call; because timer quantization can overestimate a very short call, its estimate is capped to the enclosing gradient/residual region. The exclusive counters subtract the capped estimate so nested timings are not summed twice. Existing backward LK, FB validation and output validation counters remain. Prediction parity is asserted with the stage sink on and off in the tracking regression. The first profile run exposed estimate overflow and was discarded before reporting; the corrected protocol now records the cap and will be rerun from a committed checkpoint. Pairwise StepTracker has no reference-selection or output-normalization operation, so those are not assigned fabricated timing values; reference-strategy timing remains outstanding.
+The preregistered `Q7_DETAILED_STAGE_PROTOCOL.json` ran from source `c4b6d1ff9ae7035fe52ade86a28a45e094e7e6f8` on Node v22.17.1. It compared opt-in stage timing on/off across three synthetic cases and M1/M2, with two warmups and nine measured repeats per mode. All six case/method pairs had exact prediction hash parity.
+
+| Synthetic case | Method | Off median ms | On median ms | Observed median overhead | Stage attribution / tracker |
+|---|---|---:|---:|---:|---:|
+| Medium textured | M1 | 208.69 | 199.10 | −4.60% | 63.4% |
+| Medium textured | M2 | 264.87 | 282.60 | +6.69% | 65.3% |
+| Low texture | M1 | 1487.53 | 1488.38 | +0.06% | 64.0% |
+| Low texture | M2 | 1490.91 | 1532.95 | +2.82% | 63.9% |
+| Repeated pattern | M1 | 4550.85 | 4612.16 | +1.35% | 89.8% |
+| Repeated pattern | M2 | 4639.43 | 4546.36 | −2.01% | 88.8% |
+
+Negative overhead values reflect shared-machine timing variation. These measurements show no consistent overhead direction; observed medians ranged from −4.60% to +6.69%. The remaining 10–37% is intentionally unattributed. In the medium-textured case, M1/M2 median sampled bilinear estimates were 21.83/49.15 ms; the corresponding exclusive gradient stages were 0.38/0.43 ms and residual calculation 6.70/13.42 ms. Those bilinear estimates sample every 32nd call and are capped to the enclosing region to prevent timer quantization from double-counting. They are approximate, not a standalone exact primitive cost.
+
+Result JSON: `q7-detailed-stage-results-20261208.json`; SHA-256 `84D378FC806691AA21C2E84F2904BAE7A26DA796EDB8100B4ECF321FBA79F041`. A first exploratory profile exposed over-counting and was discarded; only the corrected, capped run is included. Pairwise StepTracker has no reference-selection or output-normalization operation, so those stages remain not applicable here. Reference-strategy cost remains unmeasured. No defaults changed, and no accuracy candidate was evaluated or selected.

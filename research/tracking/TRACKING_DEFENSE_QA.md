@@ -30,6 +30,8 @@
 
 **What changed in Q6?** A separate manifest-driven CLI now performs actual M0/M1/M2 tracking and atomically publishes checksummed synthetic freezes. Five 120-frame sequences produced 15 freezes and 89,250 nominal slots. This is synthetic execution evidence, not DMD accuracy. R02 still needs an authorized reviewed-seed batch and independently approved config.
 
+**What does the new detailed Q7 profile establish?** It compares stage timing off/on on three synthetic cases for M1/M2, with exact prediction hash parity in all six pairs. Measured median overhead was noisy (−4.60% to +6.69%); stage attribution covered 63–90% and the balance remains unattributed. Bilinear duration is a sampled estimate with a cap; reference selection does not occur in the pairwise tracker and remains unmeasured separately.
+
 **How was Q6.3 fault handling checked?** Synthetic injection changed source/runtime identities, frame bytes, seed, manifest and approved config after preflight; forced a staging-write error; cancelled immediately before publish; created an output after preflight; and launched concurrent invocations. Invalid runs failed closed, removed their own staging/lock, and preserved another process's output. The shared lock only coordinates cooperating processes.
 
 **Was the five-sequence acceptance repeated?** No. Its original report hash and 60 freeze checksum entries were verified, then copied to ignored private local storage. The benchmark remains tied to source checkpoint `0b4cd2052a75207377585d3afe89d39d62c4b59d`; it is not evidence from the later report HEAD.
