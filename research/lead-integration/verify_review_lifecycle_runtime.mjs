@@ -11,7 +11,7 @@ await mkdir(out,{recursive:true});
 const accounts=JSON.parse(await readFile(path.join(configArg,'.local/vf043/accounts.json'),'utf8')),job=JSON.parse(await readFile(jobFile,'utf8'));
 const fixture=await import(pathToFileURL(path.join(pack,'extension/src/integration/synthetic-fixture.js')).href);
 assert.equal(job.fixture,fixture.FIXTURE_ID,'review lifecycle requires the known numeric fixture');
-const rootFrame=Number(rootArg),targetFrame=Number(targetArg),base='http://localhost:8080',checks=[],writes=[],audits=[],contexts=[];
+const rootFrame=Number(rootArg),targetFrame=Number(targetArg),base='http://localhost:8080',checks=[],writes=[],audits=[],foreign=[],contexts=[];
 assert(Number.isInteger(rootFrame)&&rootFrame>=0&&Number.isInteger(targetFrame)&&targetFrame>rootFrame&&targetFrame<8);
 let saving=false;const state={};const pass=s=>{checks.push(s);console.log('PASS',s);};
 const permission={origin:base,version:'2.83.0',jobs:{[job.job_id]:{sequenceId:'synthetic-review-noise',readPixels:true,ungroupedDriverId:'fixture-driver',originalFrames:Object.fromEntries(Array.from({length:8},(_,i)=>[i,i]))}}};
@@ -20,7 +20,13 @@ const canonical=shapes=>[...shapes].sort((a,b)=>a.id-b.id).map(s=>({...s,element
 async function launch(role,account){const ctx=await chromium.launchPersistentContext(path.join(out,role+'-'+Date.now()),{executablePath:chrome,headless:true,ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${pack}`,`--load-extension=${pack}`],viewport:{width:1440,height:1000}});contexts.push(ctx);
  assert.equal((await ctx.request.post(base+'/api/auth/login',{data:{username:account.username,password:account.password}})).status(),200);
  await ctx.route('**/api/jobs/*/annotations*',async route=>{assert.equal(new URL(route.request().url()).pathname,`/api/jobs/${job.job_id}/annotations`,'annotation reads and writes are fixture-only');if(route.request().method()==='GET')return route.continue();assert(saving&&role==='owner','only explicit native Save on fixture');writes.push(route.request().method());return route.continue();});
- await ctx.route('**/api/issues*',async route=>{if(route.request().method()!=='GET')audits.push({role,method:route.request().method()});return route.continue();});return ctx;}
+ await ctx.route('**/api/issues*',async route=>{if(route.request().method()!=='GET')audits.push({role,method:route.request().method()});return route.continue();});
+ // Registered last, so it runs first: other jobs/tasks are aborted and recorded.
+ await ctx.route('**/api/**',async route=>{const r=route.request(),u=new URL(r.url()),m=/^\/api\/(jobs|tasks)\/(\d+)(\/|$)/.exec(u.pathname);
+  const other=(m&&Number(m[2])!==(m[1]==='jobs'?job.job_id:job.task_id))||[['job_id',job.job_id],['task_id',job.task_id]].some(([k,id])=>u.searchParams.has(k)&&Number(u.searchParams.get(k))!==id);
+  if(other){foreign.push({role,method:r.method(),path:u.pathname,search:u.search});return route.abort();}
+  return route.fallback();});
+ return ctx;}
 // Synchronous predicate: an async one returns a (truthy) pending promise and can settle early.
 async function ready(page,n){await page.waitForFunction(n=>{const el=document.getElementById('vilafive-extension');if(!el)return false;
  if(window.__rEntry!==el.dataset.vfEntry){window.__rEntry=el.dataset.vfEntry;window.__r=null;import(el.dataset.vfEntry).then(m=>{window.__r=m.getRuntime;});}
@@ -88,7 +94,7 @@ try{
  // bound to this grant pair/root. The provider names every decision it saw for the corrected binding,
  // so a barrier may repeat a receipt that a barrier from an EARLIER run already revoked (same frame
  // reused as root). It must name receipt1, never receipt2, and nothing that was still active.
- assert.equal(writes.length,1);const fresh=(await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).filter(i=>!issuesBefore.has(i.id));const barriers=[];state.barriers=barriers;
+ assert.deepEqual(foreign,[]);assert.equal(writes.length,1);const fresh=(await all(`/api/issues?job_id=${job.job_id}&page_size=100`)).filter(i=>!issuesBefore.has(i.id));const barriers=[];state.barriers=barriers;
  const revokedBefore=new Set();for(const id of issuesBefore)for(const c of await all(`/api/comments?issue_id=${id}&page_size=100`)){let value;try{value=JSON.parse(c.message);}catch{continue;}if(value?.schema==='vf50-review-revoke-v1')for(const p of value.proofs??[])revokedBefore.add(p);}
  for(const issue of fresh)for(const c of await all(`/api/comments?issue_id=${issue.id}&page_size=100`)){let value;try{value=JSON.parse(c.message);}catch{continue;}if(value?.schema==='vf50-review-revoke-v1')barriers.push({issue:issue.id,actor:c.owner.id,issueOwner:issue.owner.id,frame:issue.frame,value});}
  assert(barriers.length>=1,'the observed correction persisted a new barrier in this run');
@@ -99,5 +105,5 @@ try{
  assert(!barriers.some(b=>b.value.proofs.some(p=>p.startsWith(`issue:${receipt2}:`))),'renewed receipt is never revoked');
  assert(audits.every(a=>a.method==='POST'));assert.equal(audits.length,4+barriers.length,'audit POSTs = two grants + two decisions + new barriers');
  pass('one explicit native Save only; new server barriers verified by actor/proof, ACL and existing labels preserved');
- await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,root_frame:rootFrame,target_frame:targetFrame,native_save_requests:writes.length,audit_requests:audits,receipts:[receipt1,receipt2],new_revocation_barriers:barriers,proofs_revoked_before_run:[...revokedBefore],root_hash:rootHash,saved_hash:digest(saved),scripted_synthetic_review_only:true},null,2));
-}catch(e){await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,audits,receipts:[state.receipt1,state.receipt2],new_revocation_barriers:state.barriers},null,2));throw e;}finally{await Promise.all(contexts.map(c=>c.close()));}
+ await writeFile(path.join(out,'checks.json'),JSON.stringify({checks,job,root_frame:rootFrame,target_frame:targetFrame,native_save_requests:writes.length,audit_requests:audits,foreign_job_requests:foreign,request_guard_scope:'both browser contexts /api/**; other job/task path or job_id/task_id filter aborted and recorded',receipts:[receipt1,receipt2],new_revocation_barriers:barriers,proofs_revoked_before_run:[...revokedBefore],root_hash:rootHash,saved_hash:digest(saved),scripted_synthetic_review_only:true},null,2));
+}catch(e){await writeFile(path.join(out,'failure.json'),JSON.stringify({checks,job,error:String(e),writes,audits,foreign,receipts:[state.receipt1,state.receipt2],new_revocation_barriers:state.barriers},null,2));throw e;}finally{await Promise.all(contexts.map(c=>c.close()));}

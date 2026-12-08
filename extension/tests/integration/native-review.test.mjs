@@ -20,7 +20,7 @@ function setup(){
  const api={store:{getState:()=>({annotation:{job:{instance:job}}})},core:{classes:{Issue:class{constructor(v){Object.assign(this,v);}}}}};
  // Declared fault/paging hooks: fault(url) may return a Response or throw (network/timeout).
  let fault=null,perPage=0,pageShape=b=>b;
- const page=(list,u)=>{if(!perPage)return {results:list,next:null};const n=Number(u.searchParams.get('page')??1),next=new URL(u.href);next.searchParams.set('page',String(n+1));
+ const page=(list,u)=>{if(!perPage)return pageShape({count:list.length,results:list,next:null},1);const n=Number(u.searchParams.get('page')??1),next=new URL(u.href);next.searchParams.set('page',String(n+1));
    return pageShape({count:list.length,results:list.slice((n-1)*perPage,n*perPage),next:n*perPage<list.length?next.href:null},n);};
  const fetcher=async(url,opts)=>{requests.push([url,opts.method]);if(fault){const injected=await fault(new URL(url));if(injected)return injected;}if(deny)return new Response('{}',{status:403});const u=new URL(url),p=u.pathname;
    const data=p==='/api/users/self'?{id:actor,username:'fixture-'+actor}:p==='/api/tasks/3'?{owner:{id:1}}:p==='/api/jobs/7'?{updated_date:revision,assignee:{id:assignee,username:'fixture-reviewer'}}:p==='/api/jobs/7/annotations'?{shapes,tags:[],tracks:[]}:p==='/api/issues'?page(issues,u):p==='/api/comments'?page(comments.filter(c=>c.issue===Number(u.searchParams.get('issue_id'))),u):null;
@@ -165,6 +165,26 @@ for(const [name,shape] of [['missing page',(b,n)=>n===2?{...b,next:null}:b],['fo
   const partial=await p.check(seed,f.meta());assert.equal(partial.status,'unverified',name);assert.equal(f.revocations().length,1);
   f.paging(0);assert.equal((await p.check(seed,f.meta())).status,'revoked','complete read sees the barrier that the partial page hid');
  });
+// Review finding on #65: an HTTP200 page without the pagination envelope is not a complete read.
+const envelopes={'no count, no next':b=>({results:b.results}),'no count':b=>({results:b.results,next:null}),'null count':b=>({...b,count:null}),
+ 'no next':b=>({count:b.count,results:b.results}),'negative count':b=>({...b,count:-1})};
+async function unverifiedThenSame(f,p,seed,label){
+ const partial=await p.check(seed,f.meta());assert.equal(partial.status,'unverified',label);assert.equal(f.revocations().length,0);
+ f.fault(null);f.paging(0);assert.deepEqual(await p.check(seed,f.meta()),{status:'valid',reason:''});
+ assert(await f.provider().resolve(f.frame(),f.meta()),'other browsers still resolve the unchanged review');
+}
+for(const [name,shape] of Object.entries(envelopes))for(const path of ['/api/issues','/api/comments'])
+ test(`incomplete envelope (${name}) on ${path} is unverified: no barrier; the same proof validates afterwards`,async()=>{
+  const {f,p,seed}=await reviewed();
+  // The partial page also hides rows: grant issue only, or no comments.
+  const list=path==='/api/issues'?f.issues.slice(0,1):[];
+  f.fault(once(u=>u.pathname===path,()=>Response.json(shape({count:list.length,results:list,next:null}))));
+  await unverifiedThenSame(f,p,seed,name);
+ });
+test('total count that shifts between audit pages is unverified and writes no barrier',async()=>{
+ const {f,p,seed}=await reviewed();f.paging(1,(b,n)=>n===2?{...b,count:b.count+1}:b);
+ await unverifiedThenSame(f,p,seed,'shifting count');
+});
 
 // ---- Combined in-memory composition: real provider + real StepControls + actual M1 tracker ----
 const until=async(fn,label='condition')=>{for(let i=0;i<2000;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('timed out: '+label);};

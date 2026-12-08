@@ -50,13 +50,14 @@ Claude triển khai theo phân công của Lead; Codex hoặc Lead review, Claud
    - Dấu `+` vàng chỉ để tham chiếu, không phải đề xuất.
 7. Lost/Outside: người gán quyết định theo guideline.
    - Lost không có tọa độ. Không đặt điểm giả.
-   - Outside chỉ khi ảnh cho thấy điểm ra ngoài.
+   - Outside theo [VF50-BP1](VF50_GUIDELINE.md): điểm ngoài ảnh **hoặc không đủ căn cứ để ước lượng**, kể cả khi vị trí vẫn nằm trong khung hình. Bị che nhưng đủ căn cứ thì là Occluded.
+   - Áp đúng quy tắc theo cụm của guideline (ví dụ kính râm: Outside cả hai mắt; cụm hoặc skeleton không đạt điều kiện: Outside cả cụm/skeleton, không xóa ID).
 8. Bấm **Save** native trong CVAT. Extension không tự Save.
 9. Muốn tracking tiếp từ frame đã sửa thì cần review độc lập frame đó (bước 3), rồi reseed (bước 4).
 
-Log pilot là CSV, ghi tay hoặc xuất, dùng thời gian thật. Không cần dashboard hay timer.
-- Cột: `date,annotator,job,frame,step,start_iso,end_iso,seconds,ids_corrected,lost_ids,outside_ids,notes`.
-- Không ghi tọa độ, ảnh hay đường dẫn private vào log trên Git.
+Log pilot theo [PILOT_PROTOCOL](../benchmark/evaluation/PILOT_PROTOCOL.md), không dùng mẫu khác:
+- Hai file riêng: [pilot_time_log.csv](../benchmark/evaluation/pilot_time_log.csv) và [pilot_correction_log.csv](../benchmark/evaluation/pilot_correction_log.csv), ghi tay đúng header trên bản copy local bị Git ignore.
+- Thời gian dùng đồng hồ đơn điệu theo protocol; correction là event thực tế, không suy từ nhãn cuối. Lost tự nó không phải một correction.
 
 ### Còn chặn pilot DMD
 

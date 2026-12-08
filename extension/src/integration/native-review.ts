@@ -80,16 +80,17 @@ export class NativeReviewProvider implements ApprovalProvider{
     fail(response.ok,`Không xác minh được review (HTTP ${response.status})`,"unverified");
     try{return await response.json();}catch{throw new AuthorityError("Phản hồi review không đọc được","unverified");}
   }
-  /** Follow every page of one filtered list; a missing, foreign or shifting page is unverified. */
+  /** Follow every page of one filtered list; a missing, foreign or shifting page is unverified.
+   * CVAT always sends count and next: a body without them is not proof that the list is complete. */
   private async list(path:string,pages:number):Promise<Json[]>{
-    const first=new URL(path,this.permission.origin),rows:Json[]=[],filters:[string,string][]=[];let next:string|null=path,count:number|null=null;
+    const first=new URL(path,this.permission.origin),rows:Json[]=[],filters:[string,string][]=[];let next:string|null=path,count=-1;
     first.searchParams.forEach((v,k)=>{if(k!=="page"&&k!=="page_size")filters.push([k,v]);});
     for(let page=0;next!==null;page++){
       fail(page<pages,"Audit review quá nhiều trang; chưa xác minh đủ","unverified");
       const body=await this.read(next);
       // A page larger than the requested page_size means the server ignored paging: unverified.
-      fail(body&&Array.isArray(body.results)&&body.results.length<=PAGE_SIZE&&(body.next===null||body.next===undefined||typeof body.next==="string"),"Audit review không đúng định dạng trang","unverified");
-      if(page===0&&Number.isSafeInteger(body.count))count=body.count;
+      fail(body&&Array.isArray(body.results)&&body.results.length<=PAGE_SIZE&&(body.next===null||typeof body.next==="string")&&Number.isSafeInteger(body.count)&&body.count>=0&&(page===0||body.count===count),"Audit review không đúng định dạng trang","unverified");
+      count=body.count;
       rows.push(...body.results);next=null;
       if(typeof body.next==="string"){
         const u=new URL(body.next,this.permission.origin);
@@ -97,7 +98,7 @@ export class NativeReviewProvider implements ApprovalProvider{
         next=u.pathname+u.search;
       }
     }
-    fail((count===null||rows.length===count)&&new Set(rows.map(r=>r?.id)).size===rows.length,"Audit review thiếu hoặc lệch trang; chưa xác minh đủ","unverified");
+    fail(rows.length===count&&new Set(rows.map(r=>r?.id)).size===rows.length,"Audit review thiếu hoặc lệch trang; chưa xác minh đủ","unverified");
     return rows;
   }
   private async nativeMatches(frame:LandmarkFrame,meta:LiveMetadata):Promise<boolean>{
