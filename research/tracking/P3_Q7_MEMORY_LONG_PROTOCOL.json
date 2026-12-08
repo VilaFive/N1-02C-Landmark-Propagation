@@ -1,0 +1,52 @@
+{
+  "experiment_id": "Q7-MEMORY-SYNTH-LONG-02",
+  "status": "preregistered-before-execution",
+  "hypothesis": "Four consecutive 120-frame synthetic StepTracker sequences in one Node process will remain within the fixed memory budget; post-sequence retained-memory samples will be reported as observations without inferring leak absence from one process.",
+  "evidence_class": "synthetic-development",
+  "algorithm_identity": "M1 lucas-kanade-pyramidal-v2; pyramid reuse off",
+  "effective_config": {
+    "windowSize": 21,
+    "maxLevel": 2,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchEnabled": true,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001,
+    "pyramidReuseEnabled": false
+  },
+  "sequences": {
+    "warmup_count": 1,
+    "measured_count": 4,
+    "warmup_seed": 8612029,
+    "measured_seeds": [8612031, 8612037, 8612039, 8612043],
+    "frames_per_sequence": 120,
+    "tracking_steps_per_sequence": 119,
+    "total_measured_tracking_steps": 476,
+    "image_size": [128, 96],
+    "per_frame_motion_px": [0.06, 0.025]
+  },
+  "samples": [
+    "rss",
+    "heap used",
+    "external memory",
+    "array buffers",
+    "peak sampled values",
+    "frame-level checkpoints",
+    "sequence runtime",
+    "post-sequence explicit-GC checkpoint"
+  ],
+  "gc_policy": "One explicit GC before the process baseline, one after warmup, and one after each measured sequence; no forced per-frame GC.",
+  "resource_budget": {
+    "max_runtime_minutes": 15,
+    "max_rss_bytes": 2147483648
+  },
+  "stop_rule": "Stop on failed tracking validation, non-finite memory sample, provenance/config mismatch, output overwrite, runtime budget breach, or RSS budget breach.",
+  "interpretation_limits": [
+    "Synthetic-only, one Node runtime, one host, and four measured sequences.",
+    "Post-GC retention and RSS growth are observations; neither alone proves a memory leak.",
+    "The run does not establish memory stability for DMD images, browsers, other runtimes, or longer sequences.",
+    "No DMD images, reviewed seed, gold, or held-out data are read."
+  ]
+}
