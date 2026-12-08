@@ -36,3 +36,7 @@ Full frame-level samples are in `q7-memory-long-growth-results.json` (SHA-256 `2
 No new candidate was selected. In several cases M1 and M2 had identical score/coverage, so small timing differences do not establish an algorithmic win. Low-texture and repeated-pattern cases demonstrate failure/quality trade-offs; they do not justify disabling safety checks. Pyramid reuse stays opt-in.
 
 Remaining Q7 limits are per-stage instrumentation for the unmeasured internals, additional-process/host memory replication, and separate reference-strategy cost. No DMD data, predictions, or gold were accessed for these measurements.
+
+## Checkpoint update — 08/12/2026
+
+Q6 now has a manifest execution CLI and five-sequence synthetic freeze acceptance; this does not add Q7 stage measurements. The requested gradient, interpolation, patch-preparation, backward-LK, forward-backward, output-normalization and reference-selection timings still have no new measured evidence. The long-memory artifact above remains unchanged and was not rerun. Do not infer missing stage costs from the unattributed remainder.

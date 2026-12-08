@@ -19,3 +19,6 @@ Our pairwise synthetic test result is: M0/M1/M2 coverage 100.0/71.05/65.14%, mic
 
 Question to mentor
 Please confirm the R02 reviewed-seed package, source permissions and mapping, and the evaluator handoff needed before any real-data run.
+
+Q6 execution update (synthetic only)
+We now have a manifest-driven CLI that runs the existing M0/M1/M2 engine and publishes predictions, lineage, summary and checksums atomically. The acceptance run created 15 freezes across five independent 120-frame synthetic sequences: 29,750 nominal slots per method. M1/M2 predictions matched the legacy runner exactly on identical synthetic S01 PNGs and seed. This confirms runner execution and compatibility, not DMD accuracy or annotator time. Real R02 remains blocked on the authorized reviewed-seed/config handoff. The internal Q7 stage timers still need work.

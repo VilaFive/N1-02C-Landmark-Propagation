@@ -62,6 +62,12 @@ The original bounded Q7 study ran one warmup plus four 12-frame synthetic sequen
 - Next independent work: implement and test generalized manifest-driven execution without changing S01/S02; replicate memory sampling in additional process runs/hosts; consider a new adaptive-reference policy only if it can preserve coverage; add detailed internal-stage profiling if time permits.
 - Required quality gates for the final revision include build, tracking tests, research-runner tests, Python tests, scope/layout, diff checks, and CI on the new PR head.
 
+## Checkpoint update — 08/12/2026: Q6 manifest execution
+
+The earlier statement that generalized execution was unimplemented is superseded. `run-manifest-tracking.mjs` executed actual M0/M1/M2 tracking from synthetic manifests and atomically published 15 checksummed freezes for S01–S05 (120 frames each). Each method produced 29,750 nominal slots across five sequences. Lost outputs remained null/unknown. The machine-local acceptance report and freeze artifacts are in `%TEMP%\vf046-q6-acceptance-20261208-final`; report SHA-256 `352E8E8454799902E12A0C016A70EE09ABFBE5F9248B36D7DCB3620DBC39ACF8`.
+
+This only establishes synthetic runner execution and output integrity. Exact M1/M2 output parity was also verified using identical synthetic S01 PNGs and seed through the legacy and manifest paths. No R02 package or real-data run was available; Q6.1/Q6.5 remain blocked on authorized handoff. Q7 internal-stage timing remains outstanding; no new accuracy research was started before closing the runner acceptance gate.
+
 ## Mentor summary
 
 P3 did not yield a winner because modest coverage gains failed the accuracy/runtime gates and other one-factor changes were neutral or harmful. We kept the M1/M2 baseline and implemented one isolated motion-prior experiment; it matched baseline quality on two easy synthetic sequences and therefore was not selected. We have a concrete failure and runtime audit, and we will not claim a real-data improvement until the authorized reviewed-seed/evaluator handoff and controlled validation are available.

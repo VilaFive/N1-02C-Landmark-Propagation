@@ -28,4 +28,6 @@
 
 **Why is R02 not run?** The local tracking folder contains historical R01 S01/S02 images and reviewed seeds, but no new R02 handoff or locked config. We did not repeat historical P0/P1/P2 runs. The runner still executes only the historical S01/S02 layout; generalized manifest execution, S01–S05 compatibility and atomic manifest publication remain incomplete. A new authorized handoff must include source permission, ACL/license, mapping/checksums, reviewed seed, taxonomy, locked config and a new output revision.
 
+**What changed in Q6?** A separate manifest-driven CLI now performs actual M0/M1/M2 tracking and atomically publishes checksummed synthetic freezes. Five 120-frame sequences produced 15 freezes and 89,250 nominal slots. This is synthetic execution evidence, not DMD accuracy. R02 still needs an authorized reviewed-seed batch and independently approved config.
+
 **What is the next useful action?** Lead supplies the reviewed R02 package and evaluator confirms the permitted aggregate handoff; then run only the authorized locked methods and keep gold access with the evaluator.
