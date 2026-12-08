@@ -38,6 +38,14 @@
 
 **What is the next useful action?** Lead supplies the reviewed R02 package and evaluator confirms the permitted aggregate handoff; then run only the authorized locked methods and keep gold access with the evaluator.
 
-**What did Adaptive Reference V2 change?** On two preregistered 120-frame synthetic acceleration/reversal development sequences, an 8-frame anchor cap plus same-step consecutive fallback preserved 100% coverage and PCK while reducing common-support NME by 44.52% and 35.88% versus consecutive M2. The two locked test seeds remain unopened. This passes only the synthetic development gate; no product default or real-data claim changes.
+The subsequent locked synthetic test passed on seeds 46513/46519; see the final Q5 status below. This does not establish product or real-data performance.
 
-**Did LK patch normalization help?** A new offline-only affine gain/bias option raised synthetic illumination-case coverage from 4–28% to 100%, with 96.8–99.6% lower mean pixel error. Clean and noise control error increases were under 0.01 px on two dev seeds. The candidate passed only its development gate; held-out seeds remain unopened and M1/M2 defaults are unchanged.
+The locked test failed the clean-control regression budget on seed 46619; no M1/M2 default changed.
+
+**What did the locked Adaptive Reference V2 test show?** On the frozen acceleration/reversal protocol, seeds 46513/46519 both passed: 100% coverage and PCK@5, zero gross errors and loss, common-support NME reductions 41.21% and 45.07%, and median runtime ratios 1.019× and 0.848×. This is synthetic research evidence for that motion family only; it does not establish product accuracy or DMD performance.
+
+**Did affine LK gain/bias pass its locked test?** No. Illumination cases improved on both seeds, but clean-control mean error rose 0.01041 px on seed 46619, exceeding the unchanged 0.01 px limit. Status: `SYNTHETIC_TEST_FAIL`; no candidate/default change. These are isolated single-step LK measurements.
+
+**Did V2 generalize to rotation, deformation, occlusion, or reference mismatch?** Its independent development gate failed: none of eight comparisons reached the required 10% common-support NME improvement, and one occlusion runtime ratio exceeded 1.25×. Reserved generalization seeds 46713/46719 were not opened. Broader robustness is unestablished.
+
+**What are the final candidate and product statuses?** Adaptive Reference V2: `DEV_GATE_PASS`, `SYNTHETIC_TEST_PASS`, offline `RESEARCH_CANDIDATE` for one synthetic family, with broader generalization dev failed. Affine LK: `DEV_GATE_PASS`, `SYNTHETIC_TEST_FAIL`, no candidate. For both, `PRODUCT_APPROVAL_PENDING` and `REAL_DATA_EVALUATION_PENDING`. M1/M2 defaults are unchanged; R02 remains `BLOCKED_DATA_HANDOFF`.

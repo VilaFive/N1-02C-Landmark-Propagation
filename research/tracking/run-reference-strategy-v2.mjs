@@ -177,22 +177,28 @@ function pairResults(results,protocol){
   });
 }
 
-export async function executeReferenceV2(outputPath){
+export async function executeReferenceV2(outputPath,split="dev"){
   const output=resolve(outputPath),rel=relative(root,output);
   if(rel===""||(!isAbsolute(rel)&&rel!==".."&&!rel.startsWith(`..${sep}`)))throw new Error("Output must be outside the repository");
   const protocolBytes=await readFile(protocolPath),protocol=JSON.parse(protocolBytes.toString("utf8"));
+  if(!["dev","test"].includes(split))throw new Error("Split must be dev or test");
+  const seeds=split==="dev"?protocol.dev_seeds:protocol.untouched_test_seeds;
+  if(!Array.isArray(seeds)||seeds.length!==2||seeds.some(seed=>!Number.isInteger(seed)))throw new Error(`Protocol ${split} seed list is invalid`);
   const fixture=makeValidationPair({name:"reference-v2-normalizer",width:protocol.width??256,height:protocol.height??192,texture:"random",transform:{dx:0,dy:0}},protocol.dev_seeds[0]);
   protocol.normalizer_px=eyeCornerMidpointNormalizer(fixture.expected);
   const results=[];
-  for(const seed of protocol.dev_seeds)for(const strategy of protocol.strategies)results.push(await runSequence(seed,strategy,protocol));
-  const paired=pairResults(results,protocol),gate=protocol.selection_gates;
+  for(const seed of seeds)for(const strategy of protocol.strategies)results.push(await runSequence(seed,strategy,protocol));
+  const paired=pairResults(results,{...protocol,dev_seeds:seeds}),gate=protocol.selection_gates;
   const candidateEligible=paired.every(row=>row.coverage_delta>=-gate.coverage_drop_max_absolute&&row.nme_relative_change<=-gate.common_support_nme_relative_improvement_minimum&&
     row.adaptive_gross_errors<=row.consecutive_gross_errors&&row.runtime_ratio<=gate.runtime_median_ratio_maximum&&row.adaptive_max_anchor_age<=8);
   const result={schema:"vf046-reference-strategy-v2-results-v1",experiment_id:protocol.experiment_id,evidence_class:protocol.evidence_class,
     source_sha:execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim(),protocol_sha256:hash(protocolBytes),node:process.version,
-    dev_seeds:protocol.dev_seeds,untouched_test_seeds:protocol.untouched_test_seeds,frame_count:protocol.frame_count,motion:protocol.motion,
-    normalizer_px:protocol.normalizer_px,effective_config:CONFIG,results,paired,candidate_eligible_on_dev:candidateEligible,
-    heldout_opened:false,notes:["No held-out seeds were used.","Fallback occurs in the current step before a point is committed lost; previously lost IDs are never revived."]};
+    split,seeds,dev_seeds:split==="dev"?seeds:undefined,test_seeds:split==="test"?seeds:undefined,
+    frame_count:protocol.frame_count,motion:protocol.motion,
+    normalizer_px:protocol.normalizer_px,effective_config:CONFIG,results,paired,...(split==="dev"?{candidate_eligible_on_dev:candidateEligible}:{}),
+    candidate_gate_passed:candidateEligible,heldout_opened:split==="test",
+    notes:[split==="test"?"Locked synthetic test seeds evaluated once; no tuning or threshold changes.":"Development split only.",
+      "Fallback occurs in the current step before a point is committed lost; previously lost IDs are never revived."]};
   await mkdir(output,{recursive:true});const bytes=Buffer.from(`${JSON.stringify(result,null,2)}\n`);
   await writeFile(join(output,"reference-strategy-v2-results.json"),bytes,{flag:"wx"});
   await writeFile(join(output,"checksums.sha256"),`${hash(bytes)}  reference-strategy-v2-results.json\n`,{flag:"wx"});
@@ -200,7 +206,7 @@ export async function executeReferenceV2(outputPath){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
-  const [outputPath]=process.argv.slice(2);if(!outputPath)throw new Error("Usage: node research/tracking/run-reference-strategy-v2.mjs <private-output-directory>");
-  executeReferenceV2(outputPath).then(result=>console.log(JSON.stringify({source_sha:result.source_sha,candidate_eligible_on_dev:result.candidate_eligible_on_dev,
-    seeds:result.dev_seeds,output:resolve(outputPath)}))).catch(error=>{console.error(error);process.exitCode=1;});
+  const [outputPath,split="dev"]=process.argv.slice(2);if(!outputPath)throw new Error("Usage: node research/tracking/run-reference-strategy-v2.mjs <private-output-directory> [dev|test]");
+  executeReferenceV2(outputPath,split).then(result=>console.log(JSON.stringify({source_sha:result.source_sha,split:result.split,
+    candidate_gate_passed:result.candidate_gate_passed,seeds:result.seeds,output:resolve(outputPath)}))).catch(error=>{console.error(error);process.exitCode=1;});
 }

@@ -42,4 +42,30 @@ The preregistered protocol is `REFERENCE_STRATEGY_V2_PROTOCOL.json` (SHA-256 `45
 
 The 5,950 common eligible slots per seed gave an adaptive common-support NME reduction of 44.52% and 35.88% versus consecutive M2. Coverage and PCK did not fall; gross errors did not increase; median runtime ratios were 0.971× and 1.003×. The adaptive strategy met the preregistered development gates on both seeds. Fixed-seed reference demonstrates the stale-reference capture/coverage risk, especially on seed 46507.
 
-The untouched test seeds 46513 and 46519 remain unopened. This is a synthetic development gate result only: it does not promote an algorithm for product use, change M1/M2 defaults, validate real faces, or establish DMD accuracy. The checksummed result is `reference-strategy-v2-dev-results-20261208.json`; `REFERENCE_STRATEGY_V2_CHECKSUMS.sha256` seals the result and protocol. The artifact records per-frame errors/metrics, config, protocol hash, source SHA, runtime and `heldout_opened: false`.
+The 2026-12-08 result above is a synthetic development gate only; at that checkpoint test seeds 46513 and 46519 were still unopened. It did not promote an algorithm for product use, change M1/M2 defaults, validate real faces, or establish DMD accuracy. The checksummed result is `reference-strategy-v2-dev-results-20261208.json`.
+
+## Locked synthetic test verification — 2026-12-08
+
+After both V2 development seeds passed the locked gate, test seeds 46513 and 46519 were run once using the unchanged `REFERENCE_STRATEGY_V2_PROTOCOL.json` (SHA-256 `450ecd416ef862f124bd5530f0b4be9c7b6ae87e28fbc9a82c44787b7d1f6afb`), V2 policy checkpoint `f4654e363dd175964f88b8cb6901f477b4ddfe66`, and M2 config hash `d43ddc96f373216d4b799b3970ff85ced1751c6900c919aeb9f5b471c62327f6`. Execution used Node v22.17.1 at report HEAD `e17972ee4b5c0be169b5f2ac2f9f19a8eeac03ff`, which includes a later opt-in LK research API change in `image.ts`. The run used the unchanged M2 default path (`photometricMode=none`, `dampingFactor=1`); the result records this execution HEAD and the unchanged effective M2 config hash. No thresholds or algorithm settings were adjusted.
+
+| Test seed | Coverage / PCK@5 | Common-support NME, consecutive → V2 | Relative NME change | Pixel error mean / median / p95 | Gross >5 px | First / carried loss | Max anchor age / fallback points | Median / p95 runtime ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 46513 | 100% / 100% | 0.2840% → 0.1670% | −41.21% | 0.01781 / 0.01515 / 0.04208 px | 0 | 0 / 0 | 8 / 6 | 339.55 / 493.68 |
+| 46519 | 100% / 100% | 0.3310% → 0.1818% | −45.07% | 0.01940 / 0.01691 / 0.04405 px | 0 | 0 / 0 | 8 / 6 | 267.80 / 349.51 |
+
+The frozen gate passed on both test seeds: coverage did not fall, common-support NME improved by at least 10%, gross errors did not increase, and median runtime stayed within 1.25×. At offsets 1/10/30/60/90/119, V2 common-support mean pixel drift was 0.0230/0.0175/0.0173/0.0199/0.0201/0.0223 px for seed 46513 and 0.0248/0.0159/0.0197/0.0225/0.0221/0.0227 px for seed 46519. These values are synthetic and specific to the preregistered acceleration/reversal motion family. Status: `DEV_GATE_PASS`; `SYNTHETIC_TEST_PASS`; research evidence only. Product approval and real-data evaluation remain pending.
+
+The immutable result is `reference-strategy-v2-test-results-20261208.json`; `Q5_FROZEN_VERIFICATION_CHECKSUMS.sha256` records its checksum. It does not change M1/M2 defaults or establish DMD or real-face accuracy.
+
+## Independent V2 generalization development check — 2026-12-09
+
+Because the locked synthetic test passed, a separate protocol was frozen before its run: `REFERENCE_V2_GENERALIZATION_PROTOCOL.json` (SHA-256 `ecc3f604bf70251323a0bc3316562989770256fbd8f670057b9914e56afbff21`). It uses new dev seeds 46701/46707 and separately reserved test seeds 46713/46719, four challenges (in-plane rotation, localized deformation, persistent partial occlusion, and independent-texture anchor mismatch), 60 frames, and the same M2 config and candidate policy. The dev-only gate failed, so the reserved test seeds remain unopened.
+
+| Challenge | Seed 46701: coverage delta / NME change / runtime ratio | Seed 46707: coverage delta / NME change / runtime ratio | Finding |
+|---|---:|---:|---|
+| Rotation | 0.00 pp / −0.91% / 1.040× | 0.00 pp / −2.54% / 0.976× | NME gain below 10% gate |
+| Localized deformation | 0.00 pp / −0.13% / 0.977× | 0.00 pp / −0.09% / 1.061× | NME gain below 10% gate |
+| Persistent occlusion | +0.60 pp / −0.74% / 1.311× | 0.00 pp / −0.12% / 1.226× | NME gate failed; seed 46701 also exceeded runtime budget |
+| Anchor texture mismatch | 0.00 pp / −0.02% / 1.072× | 0.00 pp / +0.01% / 0.989× | No meaningful NME gain |
+
+Status: `GENERALIZATION_DEV_GATE_FAIL`; no generalization test run, no tuning on these results, and seeds 46713/46719 remain untouched. The exploratory dev artifact is `reference-v2-generalization-dev-results-20261209.json`. This negative result limits V2 evidence to the preregistered acceleration/reversal family and does not invalidate or broaden the original locked test result. No product candidate is approved; defaults remain unchanged.

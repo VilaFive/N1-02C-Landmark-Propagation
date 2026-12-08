@@ -153,4 +153,16 @@ An isolated affine gain/bias LK refinement option passed the preregistered synth
 - Final local verification: `npm test` 377/377; tracking research suite 78/78; Python backend 7/7; targeted Q6.3 fault injection 10/10; scope/layout, base-to-head scope check, diff check and both new research artifact checksums passed. PR CI on the code head passed backend, extension-core, extension-package, scope and Windows setup; extension-publish was skipped by workflow.
 - Q6.1/Q6.5 remain `BLOCKED_DATA_HANDOFF`. No R02 or gold/evaluation data was opened. Mentor materials were updated; this remains synthetic evidence, not a Top 1 or real-face claim.
 
+## VF-046 frozen-candidate audit — 2026-12-09
+
+The preregistered Adaptive Reference V2 synthetic test passed on seeds 46513/46519: 100% coverage/PCK, zero gross errors/loss, common-support NME reductions 41.21%/45.07%, and median runtime ratios 1.019×/0.848×. This is `DEV_GATE_PASS`, `SYNTHETIC_TEST_PASS`, and offline research-candidate evidence for the acceleration/reversal fixture only.
+
+Affine LK gain/bias failed its locked test because clean error rose 0.01041 px on seed 46619, exceeding the unchanged 0.01 px budget. It remains single-step evidence. A new V2 generalization development study (rotation, localized deformation, persistent occlusion, reference mismatch) failed its 10% NME gate on all eight comparisons; one occlusion case also exceeded the runtime budget. Reserved generalization seeds 46713/46719 remain unopened. No default changed; product approval and real-data evaluation remain pending. R02 is still blocked on authorized reviewed-seed handoff. See the reference/LK reports and frozen checksum manifest for full results.
+
 Short update for Lead Hải: VF-046 branch cleanup and provenance backup are complete; PR #69 remains open with CI passing. Adaptive Reference V2 and LK photometric refinement pass synthetic dev gates, while motion prior and damping remain unselected. R02 is still blocked; held-out seeds were left untouched; no defaults changed and no merge was performed.
+
+## VF-046 frozen-candidate audit update — 2026-12-09
+
+The preregistered Adaptive Reference V2 test passed once on synthetic seeds 46513/46519: 100% coverage/PCK, zero gross errors/loss, common-support NME reductions 41.21%/45.07%, and median runtime ratios 1.019x/0.848x. Status: `DEV_GATE_PASS`, `SYNTHETIC_TEST_PASS`, and offline `RESEARCH_CANDIDATE` evidence for the acceleration/reversal fixture only.
+
+Affine LK gain/bias failed its locked test because clean error rose 0.01041 px on seed 46619, above the unchanged 0.01 px budget. It remains single-step evidence. The separate V2 generalization dev study (rotation, localized deformation, persistent occlusion, reference mismatch) failed the 10% NME gate for all eight comparisons; one occlusion case exceeded the runtime budget. Reserved generalization seeds 46713/46719 stayed unopened. M1/M2 defaults remain unchanged; product approval and real-data evaluation remain pending. R02 remains blocked on the authorized reviewed-seed handoff. Detailed reports and checksums are in the linked research artifacts.

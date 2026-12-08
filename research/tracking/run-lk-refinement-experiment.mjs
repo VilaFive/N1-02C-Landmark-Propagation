@@ -47,8 +47,8 @@ async function trackFixture(seed,caseName,effects,method,protocol){
     gross_errors_over_5px:errors.filter(value=>value>5).length,runtime_ms:performance.now()-started,points:rows};
 }
 
-function paired(results,protocol){
-  return protocol.dev_seeds.map(seed=>{
+function paired(results,protocol,seeds){
+  return seeds.map(seed=>{
     const cases=Object.fromEntries(["clean","brightness","gain_bias","noise"].map(caseName=>{
     const get=method=>results.find(row=>row.seed===seed&&row.case===caseName&&row.method===method);
     const baseline=get("baseline"),normalized=get("affine-gain-bias"),damped=get("damped-0.75");
@@ -80,19 +80,24 @@ function candidateEligible(pairs,protocol){
   });
 }
 
-export async function executeLkRefinement(outputPath){
+export async function executeLkRefinement(outputPath,split="dev"){
   const output=resolve(outputPath),rel=relative(root,output);
   if(rel===""||(!isAbsolute(rel)&&rel!==".."&&!rel.startsWith(`..${sep}`)))throw new Error("Output must be outside the repository");
   const protocolBytes=await readFile(protocolPath),protocol=JSON.parse(protocolBytes.toString("utf8"));
+  if(!["dev","test"].includes(split))throw new Error("Split must be dev or test");
+  const seeds=split==="dev"?protocol.dev_seeds:protocol.untouched_test_seeds;
+  if(!Array.isArray(seeds)||seeds.length!==2||seeds.some(seed=>!Number.isInteger(seed)))throw new Error(`Protocol ${split} seed list is invalid`);
   const results=[];
-  for(const seed of protocol.dev_seeds)for(const [caseName,effects] of Object.entries(protocol.cases))for(const method of protocol.methods)
+  for(const seed of seeds)for(const [caseName,effects] of Object.entries(protocol.cases))for(const method of protocol.methods)
     results.push(await trackFixture(seed,caseName,effects,method,protocol));
   const fixture=makeValidationPair({name:"lk-refinement-normalizer",width:protocol.width,height:protocol.height,texture:"random",transform:{dx:0,dy:0}},protocol.dev_seeds[0]);
-  const pairs=paired(results,protocol);
+  const pairs=paired(results,protocol,seeds);
   const result={schema:"vf046-lk-refinement-results-v1",experiment_id:protocol.experiment_id,evidence_class:protocol.evidence_class,
     source_sha:execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim(),protocol_sha256:hash(protocolBytes),node:process.version,
-    config:CONFIG,normalizer_px:eyeCornerMidpointNormalizer(fixture.expected),dev_seeds:protocol.dev_seeds,untouched_test_seeds:protocol.untouched_test_seeds,
-    results,paired:pairs,candidate_eligible_on_dev:candidateEligible(pairs,protocol),heldout_opened:false};
+    config:CONFIG,normalizer_px:eyeCornerMidpointNormalizer(fixture.expected),split,seeds,
+    dev_seeds:split==="dev"?seeds:undefined,test_seeds:split==="test"?seeds:undefined,
+    results,paired:pairs,...(split==="dev"?{candidate_eligible_on_dev:candidateEligible(pairs,protocol)}:{}),
+    candidate_gate_passed:candidateEligible(pairs,protocol),heldout_opened:split==="test"};
   const bytes=Buffer.from(`${JSON.stringify(result,null,2)}\n`);
   await mkdir(output,{recursive:true});await writeFile(join(output,"lk-refinement-results.json"),bytes,{flag:"wx"});
   await writeFile(join(output,"checksums.sha256"),`${hash(bytes)}  lk-refinement-results.json\n`,{flag:"wx"});
@@ -100,7 +105,8 @@ export async function executeLkRefinement(outputPath){
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
-  const [outputPath]=process.argv.slice(2);if(!outputPath)throw new Error("Usage: node research/tracking/run-lk-refinement-experiment.mjs <private-output-directory>");
-  executeLkRefinement(outputPath).then(result=>console.log(JSON.stringify({source_sha:result.source_sha,paired:result.paired,output:resolve(outputPath)})))
+  const [outputPath,split="dev"]=process.argv.slice(2);if(!outputPath)throw new Error("Usage: node research/tracking/run-lk-refinement-experiment.mjs <private-output-directory> [dev|test]");
+  executeLkRefinement(outputPath,split).then(result=>console.log(JSON.stringify({source_sha:result.source_sha,split:result.split,seeds:result.seeds,
+    candidate_gate_passed:result.candidate_gate_passed,paired:result.paired,output:resolve(outputPath)})))
     .catch(error=>{console.error(error);process.exitCode=1;});
 }
