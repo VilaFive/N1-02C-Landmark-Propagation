@@ -26,6 +26,6 @@
 
 **Can an adaptive reference be used as a human seed?** No. A reference image is internal research state; a machine proposal remains a draft. Only an authorized human review can create or revise the seed.
 
-**Why is R02 not run?** The authorized tracking folder still has no reviewed-seed handoff. The existing local runner is limited to the historical S01/S02 layout. The real-data gate requires complete source, mapping, checksums, ACL/license, reviewed seed, locked config and new output revision.
+**Why is R02 not run?** The local tracking folder contains historical R01 S01/S02 images and reviewed seeds, but no new R02 handoff or locked config. We did not repeat historical P0/P1/P2 runs. The runner still executes only the historical S01/S02 layout; generalized manifest execution, S01–S05 compatibility and atomic manifest publication remain incomplete. A new authorized handoff must include source permission, ACL/license, mapping/checksums, reviewed seed, taxonomy, locked config and a new output revision.
 
 **What is the next useful action?** Lead supplies the reviewed R02 package and evaluator confirms the permitted aggregate handoff; then run only the authorized locked methods and keep gold access with the evaluator.

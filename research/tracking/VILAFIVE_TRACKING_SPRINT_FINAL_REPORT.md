@@ -2,17 +2,17 @@
 
 **Trạng thái:** `SPRINT_PARTIAL_WITH_VERIFIED_BLOCKERS`.
 
-Phần nghiên cứu synthetic và audit được phép đã tạo evidence có thể kiểm tra. Q5 còn thiếu phép so sánh reference ngoài frame liền kề; Q6 R02 chờ data handoff; Q7.3 memory-growth và một số timer nội bộ chưa đo. Q4 có pairwise held-out và checkpoint long-sequence riêng, đều baseline-only. PR cần Lead review và CI trên HEAD hiện tại. Không tuyên bố sprint hoàn tất hoặc đạt Top 1.
+Phần nghiên cứu synthetic và audit được phép đã tạo evidence có thể kiểm tra. Q5 reference strategies đã được so sánh offline với giới hạn synthetic đã ghi; Q6 generalized execution và R02 handoff còn thiếu; Q7.3 long-sequence memory đã đo nhưng chỉ trên một host/process, còn một số timer nội bộ chưa đo. Q4 có pairwise held-out và checkpoint long-sequence riêng, đều baseline-only. Không tuyên bố sprint hoàn tất hoặc đạt Top 1.
 
 ## Tóm tắt điều hành
 
-- Q1: hardening analyzer và audit read-only 24 historical P2 freezes; 9 mutation tests pass; PR audit riêng #67 đang chờ Lead review.
+- Q1: hardening analyzer và audit read-only 24 historical P2 freezes; 9 mutation tests pass; PR #67 đã merge. Audit HEAD vẫn được giữ trong historical local branch/worktree.
 - Q2: failure analysis và synthetic 120-frame reproduction đã chạy. DMD-derived diagnostic tables và figures ở private output; không đưa dữ liệu đó vào Git. Nguyên nhân hình ảnh không được suy ra khi không có image review.
 - Q3: 17 one-factor experiments trên synthetic dev. Không candidate nào đạt toàn bộ gate đã đăng ký; giữ M1/M2 hiện hành. Motion-prior initialization vẫn deferred vì contract không nhận prior theo từng point và không dùng ground-truth motion làm initializer.
 - Q4: metric tests pass; baseline M0/M1/M2 chạy một lần trên pairwise synthetic held-out và trong checkpoint 120-frame riêng (seed 92003). Không có candidate để xác minh.
 - Q5: ba reference strategy và giới hạn contract được ghi lại; fixed/adaptive chưa benchmark.
-- Q6: R02 không chạy vì chưa có reviewed-seed handoff hợp lệ. Runner hiện hành vẫn giới hạn S01/S02; preflight S03 synthetic prototype đã có tests nhưng chưa thực thi/publish manifest.
-- Q7: P3 profiling ran six synthetic cases with two warmups and six measured repeats for M1/M2; stage, stress, resource and Pareto CSVs are present. Multi-sequence memory growth and several internal stage timers remain unmeasured.
+- Q6: R02 không chạy vì chưa có R02 reviewed-seed/config handoff; folder hiện có batch S01/S02 lịch sử R01 nên không chạy lại P0/P1/P2. Preflight S03 synthetic kiểm tra full PNG payload; trusted-config comparison đã có test, nhưng generalized execution/freeze và atomic publish vẫn thiếu.
+- Q7: P3 profiling ran six synthetic cases with two warmups and six measured repeats for M1/M2; stage, stress, resource and Pareto CSVs are present. A follow-up measured four 120-frame synthetic sequences in one process; internal stage timers remain unmeasured.
 - Q8: guide tiếng Việt, bài trình bày và defense Q&A đã tạo.
 
 ## Branches, provenance và PR
@@ -58,13 +58,13 @@ Consecutive LK là baseline được hỗ trợ hiện tại. Fixed seed và ada
 
 ## Q6 — Manifest runner / R02
 
-Preflight status `BLOCKED_DATA_HANDOFF`: authorized tracking handoff không có reviewed-seed R02 package đầy đủ. Không truy cập role folder khác, gold/evaluation, hoặc chạy R02. `run-dmd-offline.mjs` tiếp tục chỉ nhận S01/S02 và giữ mapping/checksum, seed review, config/runtime provenance, path, cancellation, lock và atomic no-overwrite. Một preflight prototype riêng kiểm tra manifest S03 synthetic với frame mapping 700–702; test không tạo freeze hay cho phép dữ liệu thật. Arbitrary manifest execution, full PNG decoding và generalized atomic publishing chưa triển khai. R02 chỉ chạy sau khi Lead cấp source, ACL/license, index/mapping, dimensions/checksums, reviewed seed, taxonomy và locked config/output revision.
+Preflight status `BLOCKED_DATA_HANDOFF`: không có reviewed-seed/config R02 package đầy đủ. Chỉ được kiểm tra role folder 04_tracking; folder này có R01 S01/S02 và reviewed seeds đã được Lead cho phép nội bộ. Không truy cập role folder khác hoặc gold/evaluation; không chạy lại historical P0/P1/P2. `run-dmd-offline.mjs` hiện chỉ thực thi S01/S02 và giữ mapping/checksum, seed review, config/runtime provenance, path, cancellation, lock và atomic no-overwrite. Preflight S03 synthetic kiểm tra manifest tùy dải frame, full PNG payload, taxonomy/seed linkage và đường dẫn. Trusted-config hash/algorithm/method/candidate checks đã được thêm, gồm kiểm tra manifest tự đổi config rồi tự tính lại hash. Phần preflight này chưa chạy tracking hoặc publish manifest freeze; generalized execution, S01–S05 end-to-end compatibility và generalized atomic publishing vẫn chưa triển khai.
 
 ## Q7 — Profiling và stress
 
 `P3_PROFILING_REPORT.md` describes a new P3 profile on a locked synthetic dev matrix (six cases, two warmups and six repeats for M1/M2). `stage_latency.csv`, `stress_test_results.csv`, `resource_usage.csv`, `pareto_frontier.csv`, and `P3_Q7_PROFILE_CHECKSUMS.sha256` contain the measured rows. Low-texture coverage was 0% for both methods; repeated-pattern coverage was 48% for M1 and 0% for M2. Predictions were deterministic and inputs unchanged across all 72 measured runs. Repeated-pattern p95 exceeded 4.3 seconds on this shared Windows Node runtime, a case-specific observation rather than a general performance estimate.
 
-Available timers split input validation, grayscale conversion, Gaussian pyramid, coarse search, forward LK, and output validation. Gradient calculation, interpolation, allocation, backward LK, FB validation, normalization, and reference strategy are not separately timed. Resource rows are per-repeat snapshots, not a multi-sequence memory-growth test. Existing tracker tests cover cancellation, invalid values, odd/border inputs, low texture, repeated patterns, determinism and buffer integrity. Q7.3 remains partial until sequence memory growth is measured.
+Available timers split input validation, grayscale conversion, Gaussian pyramid, coarse search, forward LK, and output validation. Gradient calculation, interpolation, allocation, backward LK, FB validation, normalization, and reference strategy are not separately timed. Resource rows are per-repeat snapshots. A follow-up memory run used one 120-frame warmup and four 120-frame measured synthetic sequences in one process; Q7.3 is `DONE_WITH_LIMITS`, with additional host/process replication and internal timers still outstanding.
 
 ## Q8 — Handoff học thuật toán
 
@@ -94,3 +94,11 @@ Available timers split input validation, grayscale conversion, Gaussian pyramid,
 3. Specify a non-adjacent offline reference API before fixed/adaptive tests.
 4. Measure multi-sequence memory growth and any requested additional Q7 internal timers.
 5. Run the still-pending held-out 120-frame and expanded Q7 stress matrix only after a new frozen protocol.
+
+## Checkpoint update — 08/12/2026
+
+This checkpoint supersedes the older PR/test counts and pending items above where they conflict. The requirement matrix now records 28 `DONE`, 3 `IN_PROGRESS`, 2 `BLOCKED_DATA_HANDOFF`, 1 `COMPLETE_NO_CANDIDATE`, and 7 `DONE_WITH_LIMITS` of 41 requirements (68.29% are `DONE`). Q1.8 is `DONE`: PR #67 merged as `ce6e7a9`; its original audit HEAD remains on a local historical branch/worktree and is not reachable from the current development branch. Q6 remains incomplete: the manifest preflight has full PNG payload decoding and now accepts caller-supplied trusted config/algorithm/method/candidate expectations, but it does not execute tracking or publish generalized manifest freezes. The assigned local folder contains only historical R01 S01/S02 input and reviewed seeds; no R02 handoff or locked config was present. No historical DMD P0/P1/P2 run was repeated.
+
+Q7.3 now has a preregistered long-sequence synthetic measurement: one 120-frame warmup and four measured 120-frame sequences (476 measured steps) in a single Node v22.17.1 process. Sequence runtime was 21.67–21.96 s; post-GC RSS 74.36–78.50 MiB, heap 5.77–5.94 MiB, external memory 4.00–8.40 MiB, and array buffers 1.26–5.50 MiB. This one host/process run does not establish memory-leak presence or absence. Gradient, interpolation, patch-allocation, backward-LK, FB-validation, normalization and reference-selection timers remain unmeasured separately.
+
+Current verification: TypeScript build PASS; `npm test` PASS (377/377); offline runner and manifest preflight suites PASS (37/37 and 6/6); Python tests PASS (14/14); scope/layout and whitespace checks PASS. All newly added measurements are synthetic. Current PR/CI status must be read from GitHub for the pushed HEAD; the earlier CI snapshot above is historical.
