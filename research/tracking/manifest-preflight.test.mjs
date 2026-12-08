@@ -137,9 +137,27 @@ test("fails closed on config/source/runtime mutations, missing real review, outp
   await writeFixture();
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,expectedSourceHead:"c".repeat(40)}),/Source revision mismatch/);
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,expectedRuntimeSha256:{tracker:"c".repeat(64)}}),/Runtime checksum identity mismatch/);
+  const approved = await validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedConfigSha256:manifest.algorithm.config_sha256, expectedAlgorithmId:manifest.algorithm.algorithm_id,
+    expectedMethod:manifest.algorithm.method, expectedCandidateId:manifest.algorithm.candidate_id});
+  assert.equal(approved.status,"validated");
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedConfigSha256:"c".repeat(64)}),/trusted approved config/);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedAlgorithmId:"trusted-algorithm"}),/trusted approved algorithm/);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedMethod:"M2"}),/trusted approved method/);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedCandidateId:"trusted-candidate"}),/trusted approved candidate/);
   const invalid = structuredClone(manifest); invalid.algorithm.effective_config.windowSize = 31;
   await writeFixture(invalid);
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath}),/Effective config checksum mismatch/);
+  const selfDeclared = structuredClone(manifest);
+  selfDeclared.algorithm.effective_config.windowSize = 31;
+  selfDeclared.algorithm.config_sha256 = hash(Buffer.from(JSON.stringify(selfDeclared.algorithm.effective_config)));
+  await writeFixture(selfDeclared);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedConfigSha256:manifest.algorithm.config_sha256}),/trusted approved config/);
   const real = structuredClone(manifest); real.evidence_class = "authorized-local-dmd"; real.reviewed_seed.status = "pending_review";
   await writeFixture(real);
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath}),/Real-data manifest requires reviewed seed/);

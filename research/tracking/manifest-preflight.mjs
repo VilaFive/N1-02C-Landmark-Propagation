@@ -137,6 +137,18 @@ function validateIdentity(manifest, expected) {
   if (hash(Buffer.from(JSON.stringify(algorithm.effective_config))) !== algorithm.config_sha256.toLowerCase()) {
     throw new Error("Effective config checksum mismatch");
   }
+  if (expected.configSha256 && algorithm.config_sha256.toLowerCase() !== expected.configSha256.toLowerCase()) {
+    throw new Error("Manifest config does not match trusted approved config");
+  }
+  if (expected.algorithmId && algorithm.algorithm_id !== expected.algorithmId) {
+    throw new Error("Manifest algorithm does not match trusted approved algorithm");
+  }
+  if (expected.method && algorithm.method !== expected.method) {
+    throw new Error("Manifest method does not match trusted approved method");
+  }
+  if (expected.candidateId && algorithm.candidate_id !== expected.candidateId) {
+    throw new Error("Manifest candidate does not match trusted approved candidate");
+  }
   if (expected.sourceHead && algorithm.source_head !== expected.sourceHead) throw new Error("Source revision mismatch");
   if (expected.runtimeSha256 && JSON.stringify(algorithm.runtime_sha256) !== JSON.stringify(expected.runtimeSha256)) {
     throw new Error("Runtime checksum identity mismatch");
@@ -152,14 +164,17 @@ function validateIdentity(manifest, expected) {
 }
 
 export async function validateTrackingManifest({manifestPath, batchRoot, outputPath, expectedSourceHead,
-  expectedRuntimeSha256, signal} = {}) {
+  expectedRuntimeSha256, expectedConfigSha256, expectedAlgorithmId, expectedMethod, expectedCandidateId,
+  signal} = {}) {
   if (!manifestPath || !batchRoot || !outputPath) throw new TypeError("Manifest, batch root, and output path are required");
   cancelled(signal);
   const root = await realpath(batchRoot);
   const manifestFile = await containedFile(root, relative(root, resolve(manifestPath)), "manifest");
   const manifestBytes = await readFile(manifestFile);
   const manifest = JSON.parse(manifestBytes.toString("utf8"));
-  validateIdentity(manifest, {sourceHead:expectedSourceHead, runtimeSha256:expectedRuntimeSha256});
+  if (expectedConfigSha256 && !SHA256.test(expectedConfigSha256)) throw new TypeError("Trusted config SHA-256 must be a 64-character hex digest");
+  validateIdentity(manifest, {sourceHead:expectedSourceHead, runtimeSha256:expectedRuntimeSha256,
+    configSha256:expectedConfigSha256, algorithmId:expectedAlgorithmId, method:expectedMethod, candidateId:expectedCandidateId});
   const output = resolve(outputPath);
   try { await lstat(output); throw new Error(`Refusing existing output revision: ${output}`); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
