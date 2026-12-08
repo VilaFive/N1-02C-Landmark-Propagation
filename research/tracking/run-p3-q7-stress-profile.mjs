@@ -19,7 +19,8 @@ const stats = values => ({count: values.length, median_ms: median(values), p95_m
 
 export function paretoFlags(rows) {
   return rows.map(row => {
-    const nmeFrontier = !rows.some(other => other.method !== row.method && other.nme_micro <= row.nme_micro &&
+    const nmeFrontier = row.nme_micro !== null && row.nme_micro !== undefined && !rows.some(other => other.method !== row.method &&
+      other.nme_micro !== null && other.nme_micro !== undefined && other.nme_micro <= row.nme_micro &&
       other.runtime_median_ms <= row.runtime_median_ms &&
       (other.nme_micro < row.nme_micro || other.runtime_median_ms < row.runtime_median_ms));
     const coverageFrontier = !rows.some(other => other.method !== row.method && other.coverage >= row.coverage &&
