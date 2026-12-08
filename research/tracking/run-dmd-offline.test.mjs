@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn, spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {mkdtemp, readFile, readdir, rm, symlink, writeFile} from "node:fs/promises";
+import {mkdtemp, readFile, readdir, rm, stat, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test, {after, before} from "node:test";
@@ -146,9 +146,29 @@ test("P2 CLI selects one explicit variant and freezes its real FB diagnostics", 
   assert.equal(freeze.experiment_options.ablation, "A10");
   assert.equal(freeze.seed.review_status, "synthetic_fixture");
 
+  for (const variant of ["A00", "A10", "A01", "A11"]) {
+    const accepted = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run",
+      "--ablation", variant, "--repeat-id", "r1", "--run-order", "1", "--diagnostics"]);
+    assert.equal(accepted.status, 0, `${variant}: ${accepted.stderr}`);
+    assert.equal(JSON.parse(accepted.stdout).ablation, variant);
+  }
+
   const unknown = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run", "--ablation", "A02"]);
   assert.notEqual(unknown.status, 0);
   assert.match(unknown.stderr, /--ablation must be A00, A10, A01, or A11/);
+  for (const variant of ["toString", "constructor", "__proto__", "valueOf", "hasOwnProperty", "", "A02"]) {
+    const output = join(tempRoot, `rejected-ablation-${Buffer.from(variant).toString("hex") || "empty"}`);
+    const rejected = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run", "--out", output,
+      "--ablation", variant, "--repeat-id", "r1", "--run-order", "1", "--diagnostics"]);
+    assert.notEqual(rejected.status, 0, `${JSON.stringify(variant)} unexpectedly passed`);
+    assert.match(rejected.stderr, variant === ""
+      ? /Missing value for --ablation/
+      : /--ablation must be A00, A10, A01, or A11/);
+    await assert.rejects(stat(output), {code: "ENOENT"});
+  }
+  const malformed = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run", "--ablation"]);
+  assert.notEqual(malformed.status, 0);
+  assert.match(malformed.stderr, /Missing value for --ablation/);
   const conflict = runCli(["--batch-root", batchRoot, "--sequence", "S01", "--dry-run",
     "--methods", "M1,M2", "--ablation", "A00", "--repeat-id", "r1", "--run-order", "1", "--diagnostics"]);
   assert.notEqual(conflict.status, 0);

@@ -250,6 +250,22 @@ test("diagnostic prediction mismatch is rejected when checksums remain valid", a
   }
 });
 
+test("edited prediction artifacts are rejected even after their checksums are recomputed", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const predictionPath = join(directory, "pred_S01_P2_A00.json");
+  const original = await readFile(predictionPath);
+  try {
+    const predictions = JSON.parse(original);
+    predictions[0].original_frame += 7;
+    await writeFile(predictionPath, json(predictions));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /Prediction frame order\/gap mismatch/);
+  } finally {
+    await writeFile(predictionPath, original);
+    await refreshChecksums(directory);
+  }
+});
+
 test("negative stage timing is rejected after checksums are recomputed", async () => {
   const directory = join(inputRoot, "S01", "A00", "r1");
   const stagesPath = join(directory, "stages_S01_P2_A00.json");
