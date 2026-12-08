@@ -62,7 +62,12 @@ async function main() {
     const selectedCases = experiment.dev_cases.map(id => protocol.dev.cases.find(item => item.id === id));
     if (selectedCases.some(item => !item)) throw new Error(`${experiment.id}: unknown dev case`);
     const [baselineValue, candidateValue] = experiment.values;
-    const baselineOptions = {...config, ...(experiment.method === "m2" ? {forwardBackwardEnabled: true} : {})};
+    if (config[experiment.factor] !== baselineValue || candidateValue === baselineValue) {
+      throw new Error(`${experiment.id}: matrix baseline must equal the locked config and candidate must change one factor`);
+    }
+    const baselineOptions = {...config,
+      forwardBackwardEnabled: experiment.method === "m2",
+      ambiguityRejectionEnabled: experiment.method === "m2"};
     delete baselineOptions.pyramidReuseEnabled;
     const candidateOptions = {...baselineOptions, [experiment.factor]: candidateValue};
     registry.push({experiment_id: experiment.id, hypothesis: experiment.hypothesis, baseline_method: experiment.method,
