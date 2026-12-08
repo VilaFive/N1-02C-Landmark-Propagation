@@ -5,7 +5,7 @@ import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {dirname, isAbsolute, relative, resolve, sep} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {execFileSync} from "node:child_process";
-import {createCopyStepTracker, createStepTracker} from "../../dist/packages/qc-core/src/tracking/index.js";
+import {createStepTracker} from "../../dist/packages/qc-core/src/tracking/index.js";
 import {aggregateSyntheticFrames, eyeCornerMidpointNormalizer, scoreSyntheticFrame} from "./p3-synthetic-metrics.mjs";
 import {hashRgba, makeSyntheticHumanSeed, runOpenLoopSequence} from "./multiframe-runner.mjs";
 import {makeValidationPair} from "./validation-fixtures.mjs";
@@ -63,7 +63,8 @@ async function main() {
   const memoryRows = [];
 
   for (const method of protocol.methods) {
-    const tracker = method === "M0" ? createCopyStepTracker() : await createStepTracker(method.toLowerCase(), {
+    const tracker = method === "M0" ? {algorithm: "copy-baseline-v1", configHash: null, effectiveConfig: null}
+      : await createStepTracker(method.toLowerCase(), {
       ...base,
       forwardBackwardEnabled: method === "M2",
       ambiguityRejectionEnabled: method === "M2",
