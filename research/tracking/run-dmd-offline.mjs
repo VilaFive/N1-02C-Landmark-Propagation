@@ -16,6 +16,12 @@ const EXPECTED = Object.freeze({
 });
 const REQUIRED_MAPPING = ["sequence_id", "cvat_frame_index", "original_frame", "filename", "width", "height"];
 const METHODS = new Set(["M0", "M1", "M2"]);
+const P2_ABLATIONS = new Map([
+  ["A00", {forwardBackwardEnabled: false, ambiguityRejectionEnabled: false}],
+  ["A10", {forwardBackwardEnabled: true, ambiguityRejectionEnabled: false}],
+  ["A01", {forwardBackwardEnabled: false, ambiguityRejectionEnabled: true}],
+  ["A11", {forwardBackwardEnabled: true, ambiguityRejectionEnabled: true}],
+]);
 const SHA256 = /^[0-9a-f]{64}$/i;
 const MAX_PNG_PIXELS = 16_777_216;
 
@@ -437,12 +443,7 @@ async function main() {
   if (args.abortAfterMs !== undefined && (!Number.isFinite(args.abortAfterMs) || args.abortAfterMs < 0)) throw new Error("--abort-after-ms must be a non-negative number");
   const methods = (args.methods ?? (args.ablation ? "M1" : "M0,M1,M2")).split(",");
   if (!methods.length || methods.some(method => !METHODS.has(method)) || new Set(methods).size !== methods.length) throw new Error("--methods must be a unique subset of M0,M1,M2");
-  const ablationFlags = args.ablation === undefined ? null : ({
-    A00: {forwardBackwardEnabled: false, ambiguityRejectionEnabled: false},
-    A10: {forwardBackwardEnabled: true, ambiguityRejectionEnabled: false},
-    A01: {forwardBackwardEnabled: false, ambiguityRejectionEnabled: true},
-    A11: {forwardBackwardEnabled: true, ambiguityRejectionEnabled: true},
-  })[args.ablation];
+  const ablationFlags = args.ablation === undefined ? null : P2_ABLATIONS.get(args.ablation);
   if (args.ablation !== undefined && !ablationFlags) throw new Error("--ablation must be A00, A10, A01, or A11");
   if (ablationFlags && (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(args["repeat-id"] ?? "") ||
       !Number.isSafeInteger(Number(args["run-order"])) || Number(args["run-order"]) < 1 || !args.diagnostics)) {

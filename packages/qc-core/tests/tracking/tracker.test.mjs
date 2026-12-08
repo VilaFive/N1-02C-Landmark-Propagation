@@ -208,6 +208,9 @@ test("research ablation switches isolate coarse, pyramid fallback, ambiguity and
     })]);
   }
   const runByVariant = new Map(factorialRuns);
+  for (const [variant, run] of factorialRuns) {
+    assert.equal(run.result.frame.algorithm, `lucas-kanade-pyramidal-p2-${variant}`);
+  }
   assert.ok(validPoints(runByVariant.get("A00").result.frame).length > 0);
   assert.ok(validPoints(runByVariant.get("A10").result.frame).length > 0);
   assert.equal(validPoints(runByVariant.get("A01").result.frame).length, 0);
@@ -281,6 +284,14 @@ test("research ablation switches isolate coarse, pyramid fallback, ambiguity and
     item.ablation.coarsePatchNormalizationEnabled === variantConfigs[0].ablation.coarsePatchNormalizationEnabled));
   const sameA00 = await createStepTracker("m1", {...config, forwardBackwardEnabled: false, ambiguityRejectionEnabled: false});
   assert.equal(sameA00.configHash, variants[0]);
+  const ambiguityOnlyIdentity = await createStepTracker("m1", {...config, ambiguityRejectionEnabled: true});
+  assert.equal(ambiguityOnlyIdentity.effectiveConfig.algorithm, "lucas-kanade-pyramidal-p2-A01");
+  assert.deepEqual(ambiguityOnlyIdentity.effectiveConfig.experiment,
+    {variant: "A01", forwardBackwardEnabled: false, ambiguityRejectionEnabled: true});
+  const ambiguityOnlyM2Identity = await createStepTracker("m2", {...config, ambiguityRejectionEnabled: false});
+  assert.equal(ambiguityOnlyM2Identity.effectiveConfig.algorithm, "lucas-kanade-pyramidal-p2-A10");
+  assert.deepEqual(ambiguityOnlyM2Identity.effectiveConfig.experiment,
+    {variant: "A10", forwardBackwardEnabled: true, ambiguityRejectionEnabled: false});
   const legacyM1 = await createStepTracker("m1", config);
   const legacyM2 = await createStepTracker("m2", config);
   assert.equal("experiment" in legacyM1.effectiveConfig, false);

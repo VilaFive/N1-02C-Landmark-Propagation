@@ -16,6 +16,14 @@ const flags = {A00: [false, false], A10: [true, false], A01: [false, true], A11:
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const json = value => `${JSON.stringify(value)}\n`;
 
+async function refreshChecksums(directory) {
+  const manifest = await readFile(join(directory, "checksums.sha256"), "utf8");
+  const names = manifest.trim().split(/\r?\n/).map(line => line.slice(66));
+  const rows = [];
+  for (const name of names) rows.push(`${hash(await readFile(join(directory, name)))}  ${name}`);
+  await writeFile(join(directory, "checksums.sha256"), `${rows.sort().join("\n")}\n`);
+}
+
 before(async () => {
   tempRoot = await mkdtemp(join(tmpdir(), "vf046-p2-report-"));
   inputRoot = join(tempRoot, "raw");
@@ -45,7 +53,8 @@ before(async () => {
       }));
       const diagnostics = predictions.flatMap((frame, frameOffset) => frame.points.map(point => {
         const firstLoss = variant === "A11" && repeat === "r2" && frameOffset === 1 && point.semantic_id === 0;
-        return {faceId: "synthetic-driver", semanticId: point.semantic_id,
+        return {sequenceId: sequence, method: `P2_${variant}`, faceId: "synthetic-driver", semanticId: point.semantic_id,
+          nextFrameIndex: frame.frame_index, targetOriginalFrame: frame.original_frame,
           backwardAttempted: forwardBackwardEnabled, backwardStatus: forwardBackwardEnabled ? true : null, forwardAttempted: true,
           firstLossOriginalFrame: firstLoss ? frame.original_frame : null,
           rawReason: firstLoss ? "forward-backward-inconsistent" : null,
@@ -54,13 +63,24 @@ before(async () => {
           carriedLoss: false, previousState: "proposed", currentState: point.state};
       }));
       const stages = predictions.map((_, frameOffset) => ({previousFrameIndex: frameOffset,
-        nextFrameIndex: frameOffset + 1, trackerMs: 1,
+        nextFrameIndex: frameOffset + 1, trackerMs: forwardBackwardEnabled ? 1 : 0.75,
         stagesMs: {input_validation: 0.1, rgba_to_gray: 0.1, gaussian_pyramid: 0.1, lk_forward: 0.3,
           output_validation: 0.1, ...(forwardBackwardEnabled ? {lk_backward: 0.2, fb_check: 0.05} : {})},
         unattributedMs: 0.05, schedulerYieldCount: 0, schedulerWaitMs: 0}));
       const files = {
         [`pred_${sequence}_P2_${variant}.json`]: json(predictions),
-        [`pred_${sequence}_P2_${variant}.lineage.json`]: json(predictions.map(() => ({}))),
+        [`pred_${sequence}_P2_${variant}.lineage.json`]: json(predictions.map((frame, frameOffset) => ({
+          target: {sequenceId: sequence, frameIndex: frame.frame_index, revision: `${sequence}-reviewed`},
+          target_original_frame: frame.original_frame,
+          source_draft_key: {sequenceId: sequence, frameIndex: frame.frame_index - 1, revision: `${sequence}-reviewed`},
+          source_frame_index: frame.original_frame - 1,
+          runtime_ms: 1,
+          lineage: {humanSeed: {sequenceId: sequence, originalFrame: 100},
+            parentOriginalFrame: frame.original_frame - 1, hops: frameOffset + 1, method: "M1",
+            algorithm: effectiveConfig.algorithm, configHash, generation: 1},
+          loss_reasons: frame.points.filter(point => point.state === "lost").map(point => ({
+            faceId: frame.face_id, semanticId: point.semantic_id, reason: "tracker-lost"})),
+        }))),
         [`diagnostics_${sequence}_P2_${variant}.json`]: json({status: "complete", rows: diagnostics}),
         [`stages_${sequence}_P2_${variant}.json`]: json({status: "complete", rows: stages}),
         [`run_${sequence}.json`]: json({elapsedMs: 2, algorithms: {[`P2_${variant}`]: {elapsed_ms: 2, config_hash: configHash,
@@ -135,5 +155,145 @@ test("P2 analyzer rejects gold paths and checksum tampering", async () => {
   } finally {
     await rm(linked, {force: true});
     await writeFile(linked, original);
+  }
+});
+
+test("real-run numerical config tampering is rejected even after self hash and checksums are recomputed", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const freezePath = join(directory, "freeze.json");
+  const summaryPath = join(directory, "run_S01.json");
+  const originalFreeze = await readFile(freezePath);
+  const originalSummary = await readFile(summaryPath);
+  try {
+    const freeze = JSON.parse(originalFreeze);
+    freeze.evidence_class = "authorized-local-dmd";
+    freeze.source_head = "893eab9455117daa367cb5a0036f796c159d21ca";
+    freeze.methods.P2_A00.effective_config.config.maxLevel = 2;
+    const configHash = hash(Buffer.from(JSON.stringify(freeze.methods.P2_A00.effective_config)));
+    freeze.methods.P2_A00.config_hash = configHash;
+    await writeFile(freezePath, json(freeze));
+    const summary = JSON.parse(originalSummary);
+    summary.algorithms.P2_A00.config_hash = configHash;
+    await writeFile(summaryPath, json(summary));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /differs from trusted P2-r01 preflight/);
+  } finally {
+    await writeFile(freezePath, originalFreeze);
+    await writeFile(summaryPath, originalSummary);
+    await refreshChecksums(directory);
+  }
+});
+
+test("real-run source-head tampering is rejected independently of the embedded config hash", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const freezePath = join(directory, "freeze.json");
+  const summaryPath = join(directory, "run_S01.json");
+  const originalFreeze = await readFile(freezePath);
+  const originalSummary = await readFile(summaryPath);
+  try {
+    const freeze = JSON.parse(originalFreeze);
+    freeze.evidence_class = "authorized-local-dmd";
+    freeze.source_head = "wrong-source-head";
+    const effective = freeze.methods.P2_A00.effective_config;
+    effective.algorithm = "lucas-kanade-pyramidal-p2-A00";
+    effective.config = {windowSize: 21, maxLevel: 3, maxIterations: 30, epsilon: 0.01,
+      minEigenvalue: 1e-5, fbThreshold: 2, coarseSearchEnabled: true,
+      coarseSearchRadius: 4, coarseSearchMinMargin: 1e-5};
+    effective.experiment = {variant: "A00", forwardBackwardEnabled: false, ambiguityRejectionEnabled: false};
+    effective.ablation = {pyramidFallbackEnabled: true, ambiguityRejectionEnabled: false,
+      backwardInitializationEnabled: true, coarsePatchNormalizationEnabled: false};
+    const configHash = "c144aeeb534fdfd24a0831c94bf7368aa175a52a50300c87884adb65ef50f723";
+    freeze.methods.P2_A00.algorithm = effective.algorithm;
+    freeze.methods.P2_A00.config_hash = configHash;
+    await writeFile(freezePath, json(freeze));
+    const summary = JSON.parse(originalSummary);
+    summary.algorithms.P2_A00.config_hash = configHash;
+    await writeFile(summaryPath, json(summary));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /source_head differs from the locked benchmark source/);
+  } finally {
+    await writeFile(freezePath, originalFreeze);
+    await writeFile(summaryPath, originalSummary);
+    await refreshChecksums(directory);
+  }
+});
+
+test("duplicate diagnostic identity is rejected after checksums are recomputed", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const diagnosticsPath = join(directory, "diagnostics_S01_P2_A00.json");
+  const original = await readFile(diagnosticsPath);
+  try {
+    const diagnostics = JSON.parse(original);
+    diagnostics.rows[1] = {...diagnostics.rows[0]};
+    await writeFile(diagnosticsPath, json(diagnostics));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /missing\/duplicate diagnostic key/);
+  } finally {
+    await writeFile(diagnosticsPath, original);
+    await refreshChecksums(directory);
+  }
+});
+
+test("diagnostic prediction mismatch is rejected when checksums remain valid", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const diagnosticsPath = join(directory, "diagnostics_S01_P2_A00.json");
+  const original = await readFile(diagnosticsPath);
+  try {
+    const diagnostics = JSON.parse(original);
+    diagnostics.rows[0].currentState = "lost";
+    await writeFile(diagnosticsPath, json(diagnostics));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /diagnostic identity\/state mismatch/);
+  } finally {
+    await writeFile(diagnosticsPath, original);
+    await refreshChecksums(directory);
+  }
+});
+
+test("edited prediction artifacts are rejected even after their checksums are recomputed", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const predictionPath = join(directory, "pred_S01_P2_A00.json");
+  const original = await readFile(predictionPath);
+  try {
+    const predictions = JSON.parse(original);
+    predictions[0].original_frame += 7;
+    await writeFile(predictionPath, json(predictions));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /Prediction frame order\/gap mismatch/);
+  } finally {
+    await writeFile(predictionPath, original);
+    await refreshChecksums(directory);
+  }
+});
+
+test("negative stage timing is rejected after checksums are recomputed", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const stagesPath = join(directory, "stages_S01_P2_A00.json");
+  const original = await readFile(stagesPath);
+  try {
+    const stages = JSON.parse(original);
+    stages.rows[0].stagesMs.lk_forward = -0.1;
+    await writeFile(stagesPath, json(stages));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /invalid stage timing/);
+  } finally {
+    await writeFile(stagesPath, original);
+    await refreshChecksums(directory);
+  }
+});
+
+test("lineage algorithm/config identity tampering is rejected after checksums are recomputed", async () => {
+  const directory = join(inputRoot, "S01", "A00", "r1");
+  const lineagePath = join(directory, "pred_S01_P2_A00.lineage.json");
+  const original = await readFile(lineagePath);
+  try {
+    const lineage = JSON.parse(original);
+    lineage[0].lineage.configHash = "wrong-config";
+    await writeFile(lineagePath, json(lineage));
+    await refreshChecksums(directory);
+    await assert.rejects(analyzeP2(inputRoot), /lineage identity\/chain mismatch/);
+  } finally {
+    await writeFile(lineagePath, original);
+    await refreshChecksums(directory);
   }
 });

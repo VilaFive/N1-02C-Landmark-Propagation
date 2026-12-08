@@ -543,13 +543,17 @@ export async function trackPairWithDiagnostics(
     ...configOptions
   } = options;
   const config = createLKConfig(configOptions);
+  const experiment = forwardBackwardEnabled === undefined && ambiguityRejectionEnabled === undefined
+    ? undefined
+    : `p2-A${(forwardBackwardEnabled ?? method === "m2") ? 1 : 0}${(ambiguityRejectionEnabled ?? method === "m2") ? 1 : 0}`;
   return runLK(input, signal, method, config, {
     forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
     pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
     ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
     backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
     coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
-  });
+  }, false, false, undefined, undefined, undefined, undefined,
+  experiment ? `lucas-kanade-pyramidal-${experiment}` : undefined);
 }
 
 async function hashConfig(value: unknown): Promise<string> {
@@ -668,7 +672,7 @@ export async function createStepTracker(
     coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
   };
   const suffix = config.coarseSearchEnabled ? "v2" : "v1";
-  const experiment = forwardBackwardEnabled === undefined ? undefined : Object.freeze({
+  const experiment = forwardBackwardEnabled === undefined && ambiguityRejectionEnabled === undefined ? undefined : Object.freeze({
     variant: `${ablation.forwardBackwardEnabled ? "A1" : "A0"}${ablation.ambiguityRejectionEnabled ? "1" : "0"}` as "A00" | "A10" | "A01" | "A11",
     forwardBackwardEnabled: ablation.forwardBackwardEnabled,
     ambiguityRejectionEnabled: ablation.ambiguityRejectionEnabled,
