@@ -1,11 +1,44 @@
 import unittest
+from dataclasses import replace
 from math import cos, sin, tau
 
-from patch_quality import patch, probe, recommend, signals
+from patch_quality import Quality, patch, probe, recommend, signals
 from run_quality_experiment import CENTER, RADIUS, pixels, sequence
 
 
 class PatchQualityTest(unittest.TestCase):
+    def test_signal_thresholds_and_inclusivity(self):
+        healthy = Quality(128, 30, 0, 0, 200, 100, .5, 0, 10)
+        thresholds = (
+            ("laplacian_variance", 99.99, 100, 100.01, "blur", (True, False, False)),
+            ("dark", .249, .25, .251, "exposure", (False, True, True)),
+            ("bright", .249, .25, .251, "exposure", (False, True, True)),
+            ("contrast", 11.99, 12, 12.01, "low_contrast", (True, False, False)),
+            ("min_eigenvalue", 44.99, 45, 45.01, "texture", (True, False, False)),
+            ("conditioning", .079, .08, .081, "texture", (True, False, False)),
+            ("residual", 37.99, 38, 38.01, "residual", (False, False, True)),
+            ("margin", 4.99, 5, 5.01, "ambiguity", (True, False, False)),
+        )
+        for field, below, at, above, reason, active in thresholds:
+            for value, triggered in zip((below, at, above), active):
+                with self.subTest(metric=field, value=value):
+                    expected = (reason,) if triggered else ()
+                    self.assertEqual(signals(replace(healthy, **{field: value})), expected)
+
+    def test_policy_for_each_reason_and_streak(self):
+        cases = (
+            ((), "continue", "continue"),
+            *(((reason,), "warn", "warn")
+              for reason in ("blur", "exposure", "low_contrast", "texture")),
+            *(((reason,), "stop", "reseed")
+              for reason in ("residual", "ambiguity", "incomplete_patch")),
+            (("blur", "texture"), "stop", "reseed"),
+        )
+        for reasons, first, consecutive in cases:
+            with self.subTest(reasons=reasons):
+                self.assertEqual(recommend(reasons, 0), first)
+                self.assertEqual(recommend(reasons, 1), consecutive)
+
     def reasons(self, case, frame):
         _, reference, image, proposal, _ = list(sequence(case, 0))[frame]
         return signals(probe(reference, image, proposal, RADIUS))

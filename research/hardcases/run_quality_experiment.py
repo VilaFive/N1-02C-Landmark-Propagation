@@ -123,9 +123,38 @@ def parity_frames():
                 streak = streak + 1 if action in {"stop", "reseed"} else 0
 
 
+def boundary_parity_cases():
+    """Independent cases outside the frozen 756-frame experiment."""
+    source = pixels(lambda x, y: 48 + (x * 79 + y * 23 + (y * SIZE + x) ** 2) % 144)
+    cases = []
+    for shift in (37, 38, 39):
+        candidate = pixels(lambda x, y: source[y][x] + shift)
+        cases.append((f"brightness-plus-{shift}", CENTER, source, candidate, 0))
+    for x, y in ((9, 20), (10, 20), (30, 20), (31, 20), (20, 9), (20, 10),
+                 (20, 30), (20, 31)):
+        cases.append((f"border-{x}-{y}", (x, y), source, source, 1))
+    for level in (8, 9, 246, 247):
+        candidate = pixels(lambda x, y: level if x < CENTER[0] else source[y][x])
+        cases.append((f"gray-{level}", CENTER, candidate, candidate, 0))
+    blurred = degrade(scene(0), "blur")
+    candidate = pixels(lambda x, y: 128 + (blurred[y][x] - 128) * .5)
+    cases.append(("blur-and-texture", CENTER, candidate, candidate, 0))
+    for case, center, reference_image, candidate, previous_stops in cases:
+        reference = patch(reference_image, center, RADIUS)
+        quality = probe(reference, candidate, center)
+        reasons = signals(quality)
+        yield dict(case=case, proposal=center, previous_stops=previous_stops,
+                   reference=[pixel for row in reference for pixel in row],
+                   pixels=[pixel for row in candidate for pixel in row],
+                   width=SIZE, height=SIZE, metrics=None if quality is None else vars(quality),
+                   reasons=reasons, action=recommend(reasons, previous_stops))
+
+
 if __name__ == "__main__":
     if argv[1:] == ["--parity-frames"]:
         for sample in parity_frames():
+            print(json.dumps(sample))
+        for sample in boundary_parity_cases():
             print(json.dumps(sample))
     else:
         print(json.dumps(evaluate(), indent=2))

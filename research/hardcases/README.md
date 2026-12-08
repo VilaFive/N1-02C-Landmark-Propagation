@@ -50,3 +50,36 @@ python -B research/hardcases/run_quality_experiment.py --parity-frames | node --
 ```
 
 Lần chạy Node 22.23.4 đối chiếu cả 756 frame với Python. Tất cả chỉ số khớp trong sai số tuyệt đối 10⁻⁹, lý do và hành động khớp từng frame. Chính sách tổng hợp có 216 phát hiện đúng, 0 bỏ sót, 36 báo nhầm và 504 đối chứng đúng. Cả 36 lần dừng nhầm thuộc ca tăng sáng 42 mức. Trung vị khoảng 11 µs/patch trên lần chạy local này, bao gồm đánh giá patch và quyết định, ngoài thời gian tạo dữ liệu và chuyển đổi ảnh. Ngưỡng tiếp tục cần đánh giá trên dữ liệu được cấp quyền. Các test biên ảnh, ảnh bão hòa và đầu vào sai chạy cùng bộ test repo.
+
+## H3/H4 — Dừng oan và quyết định theo chuỗi
+
+```text
+python -B -m unittest discover -s research/hardcases
+python -B research/hardcases/run_robustness.py dev
+python -B research/hardcases/run_robustness.py test --lock <lock từ lượt dev>
+```
+
+Dev dùng seed 8100–8111, test dùng 9100–9111. Lock cố định runner và bộ đo bằng SHA256. Mỗi split có 204 patch và 888 frame qua 84 sequence. Fixture khai báo độ khó trước khi chạy. Nhãn dương là che khuất được cài vào ảnh hoặc sai lệch >2 px do bộ sinh đặt trước. Biên thiếu vòng tìm kiếm vẫn có thể có match đúng. Subpixel được mô phỏng bằng dịch ảnh liên tục rồi lượng tử hóa Gray8, với tâm probe nguyên pixel. Các frame trong cùng sequence phụ thuộc nhau.
+
+Blur làm giảm thành phần tần số cao, kéo cả phương sai Laplacian và năng lượng gradient xuống. Low texture cũng có ít gradient theo hướng yếu. Baseline có thể đếm hai biểu hiện này thành hai reasons dù residual bằng 0. Candidate gom blur, texture và contrast vào một nhóm. Residual đo độ nhất quán quang học, margin đo nghiệm cạnh tranh, kiểm biên đo lượng pixel sẵn có. Residual và margin vẫn có thể phụ thuộc nhau vì dùng chung RMSE tại proposal. Đổi sáng cộng có thể nâng RMSE dù điểm đúng. Bão hòa, mất contrast và vi phạm brightness constancy có thể làm LK trôi thật. Fixture gán trước proposal chỉ đo phản ứng của M4.
+
+Temporal giữ trạng thái theo điểm. EWMA dùng hệ số 0,5, có bộ đếm cảnh báo liên tiếp và yêu cầu hai frame sạch cùng EWMA ≤0,5 để nhả stop trong mô phỏng. Stop lặp phát đề nghị reseed. Đề xuất nghiên cứu ở cấp point trước, để Lead quyết định quy tắc tổng hợp lên frame hoặc phiên. Adapter tương lai cần lọc lost/null, kiểm hữu hạn và công bố quy tắc lấy mẫu subpixel và chuyển Float32 sang Gray8. Quan sát sạch trong đoạn recovery do fixture cấp sẵn.
+
+### Kết quả synthetic test đã khóa
+
+| Policy | Hành động dương | TP | TN | FP | FN | Precision | Recall |
+|---|---|---:|---:|---:|---:|---:|---:|
+| H3 baseline | Warn | 0 | 180 | 0 | 24 | N/A | 0% |
+| H3 candidate | Warn | 0 | 144 | 36 | 24 | 0% | 0% |
+| H3 baseline | Stop/reseed | 13 | 96 | 84 | 11 | 13,40% | 54,17% |
+| H3 candidate | Stop/reseed | 13 | 132 | 48 | 11 | 21,31% | 54,17% |
+| H4 baseline | Warn | 0 | 780 | 0 | 108 | N/A | 0% |
+| H4 temporal | Warn | 9 | 684 | 96 | 99 | 8,57% | 8,33% |
+| H4 baseline | Stop/reseed | 49 | 672 | 108 | 59 | 31,21% | 45,37% |
+| H4 temporal | Stop/reseed | 40 | 743 | 37 | 68 | 51,95% | 37,04% |
+
+H3 giảm false-stop ca dễ từ 36/60 xuống 12/60. Cả 12 patch khớp với ảnh mờ có texture yếu chuyển từ stop sang warn. Cảnh báo tăng từ 0 lên 0,1765/frame. Hai policy đều bỏ sót 11/24 patch xấu. JSON cũng báo warn hoặc stop gộp, trong H3 kết quả gộp giống nhau giữa hai policy.
+
+H4 giảm false-stop từ 108 xuống 37, với 0,1182 cảnh báo/frame so với 0. Temporal bỏ lỡ stop ở cả 12 episode chớp mắt, baseline bỏ lỡ 4. Cả hai bỏ lỡ 11/12 episode che khuất. Episode che khuất được phát hiện chuyển từ delay 0 sang 1 frame và đề nghị reseed từ 1 sang 2 frame. Tất cả 12 episode drift dừng đúng frame dương đầu tiên ở cả hai policy. Đề nghị reseed chuyển từ delay 0 sang 1 frame. Brightness burst vẫn gây 24 false-stop ở cả hai, bao gồm frame recovery bị giữ stop ở temporal.
+
+P50/p95 local theo µs: probe 535,9/1148,2, baseline policy 1,0/3,9, candidate 1,7/3,6, temporal 4,1/7,9. Các số timing bỏ thời gian sinh ảnh và thay đổi theo môi trường. Temporal giữ 72 byte kích thước nông đối tượng Python mỗi điểm, chưa tính các giá trị được tham chiếu. JSON giữ delay từng episode và tách kết quả theo family. Chưa có căn cứ để bật temporal policy trong sản phẩm hoặc suy ra số phút tiết kiệm cho annotator.
