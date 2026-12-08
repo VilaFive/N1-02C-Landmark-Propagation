@@ -10,6 +10,7 @@ import {fileURLToPath} from "node:url";
 import {createStepTracker} from "../../dist/packages/qc-core/src/tracking/index.js";
 import {captureProvenance} from "./run-dmd-offline.mjs";
 import {createSyntheticManifestFixture} from "./make-synthetic-manifest-fixture.mjs";
+import {prepareMethodManifests} from "./prepare-method-manifests.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const repo=resolve(here,"../..");
@@ -23,22 +24,28 @@ async function main(){
   await mkdir(root,{recursive:true});
   const provenance=await captureProvenance(repo),sourceHead=execFileSync("git",["rev-parse","HEAD"],{cwd:repo,encoding:"utf8"}).trim();
   const methodApproval=new Map();
+  const configRoot=join(root,"approved-config");
+  await mkdir(configRoot,{recursive:true});
   for(const method of METHODS){
     const tracker=method==="M0"?{algorithm:"copy-open-loop-research-v3",effectiveConfig:{method:"M0",algorithm:"copy-open-loop-research-v3",options:{}}}:await createStepTracker(method.toLowerCase());
     const config={schema:"vf046-approved-config-v1",synthetic_only:true,method,candidate_id:`baseline-${method}`,algorithm_id:tracker.algorithm,effective_config:tracker.effectiveConfig,
       config_sha256:hash(Buffer.from(JSON.stringify(tracker.effectiveConfig))),source_head:sourceHead,runtime_sha256:provenance.runtimeHashes,source_sha256:provenance.sourceHashes};
-    const path=join(root,`approved-${method}.json`); await writeFile(path,`${JSON.stringify(config,null,2)}\n`); methodApproval.set(method,{config,path});
+    const path=join(configRoot,`approved-${method}.json`); await writeFile(path,`${JSON.stringify(config,null,2)}\n`); methodApproval.set(method,{config,path});
   }
-  const methodResults=[];
+  const methodResults=[], manifestRoot=join(root,"sequences");
+  await mkdir(manifestRoot,{recursive:true});
   for(let sequenceIndex=0;sequenceIndex<SEQUENCES.length;sequenceIndex++){
-    const sequenceId=SEQUENCES[sequenceIndex],firstOriginal=10000+sequenceIndex*1000,batch=join(root,`batch-${sequenceId}`);
+    const sequenceId=SEQUENCES[sequenceIndex],firstOriginal=10000+sequenceIndex*1000,batch=join(manifestRoot,sequenceId);
     await createSyntheticManifestFixture(batch,{sequenceId,firstOriginal,frameCount:120,seed:46046+sequenceIndex,width:128,height:96});
-    const manifestPath=join(batch,"manifest.json"),manifest=JSON.parse(await readFile(manifestPath,"utf8"));
+  }
+  // Bind the same frame/seed identity to a distinct, method-specific manifest before invoking any runner.
+  await prepareMethodManifests({batchRoot:manifestRoot,configRoot});
+  for(let sequenceIndex=0;sequenceIndex<SEQUENCES.length;sequenceIndex++){
+    const sequenceId=SEQUENCES[sequenceIndex],firstOriginal=10000+sequenceIndex*1000;
+    const batch=join(manifestRoot,sequenceId);
+    await mkdir(join(batch,"output"),{recursive:true});
     for(const method of METHODS){
-      const approval=methodApproval.get(method),output=join(root,`freeze-${sequenceId}-${method}`);
-      manifest.algorithm={candidate_id:approval.config.candidate_id,method,algorithm_id:approval.config.algorithm_id,effective_config:approval.config.effective_config,
-        config_sha256:approval.config.config_sha256,source_head:sourceHead,runtime_sha256:provenance.runtimeHashes,source_sha256:provenance.sourceHashes};
-      await writeFile(manifestPath,`${JSON.stringify(manifest,null,2)}\n`);
+      const approval=methodApproval.get(method),output=join(batch,"output",`freeze-${sequenceId}-${method}`),manifestPath=join(batch,`manifest-${method}.json`);
       const result=command(process.execPath,[join(here,"run-manifest-tracking.mjs"),"--manifest",manifestPath,"--batch-root",batch,"--approved-config",approval.path,"--method",method,"--out",output]);
       if(result.status!==0) throw new Error(`${sequenceId}/${method} failed (${result.status}): ${result.stderr}`);
       const summary=JSON.parse(await readFile(join(output,`run_${sequenceId}.json`),"utf8"));

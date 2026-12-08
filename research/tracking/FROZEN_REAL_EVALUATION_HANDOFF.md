@@ -27,21 +27,50 @@ The Lead and evaluator must confirm, for all five sequences:
 
 If any check fails, stop before tracking and report the exact missing handoff item. Do not infer mapping or approval from historical S01/S02 files.
 
-## Execution commands (PowerShell, after approval)
+## Method-specific manifests and execution commands (PowerShell, after approval)
 
-Set paths to the authorized local package. `approved-M0.json`, `approved-M1.json`, and `approved-M2.json` must be actual independently approved files from the handoff. This loop performs the 15 intended invocations only; it does not create approval files or manifests.
+Set paths to the authorized local package. `approved-M0.json`, `approved-M1.json`, and `approved-M2.json` must be actual independently approved files from the handoff. The preparation command creates method-specific manifests from each sequence's input manifest and these approved configs; it never creates approval files or alters frame/seed identity.
 
 ```powershell
 $batchRoot = 'D:\AUTHORIZED\04_tracking\R02'
-$outputRoot = 'D:\AUTHORIZED\04_tracking\output\R02-VF046-frozen-r01'
+$revision = 'R02-VF046-frozen-r01'
 $configRoot = 'D:\AUTHORIZED\00_protocol\approved-config'
 
+# Each sequence's manifest.json binds only its authorized frame inputs and reviewed seed.
+# This creates manifest-M0.json / manifest-M1.json / manifest-M2.json in each S01–S05 folder.
+# It copies the same frame and seed identities and binds each to its independently approved method config.
+node research/tracking/prepare-method-manifests.mjs `
+  --batch-root $batchRoot `
+  --config-root $configRoot
+if ($LASTEXITCODE -ne 0) { throw 'Manifest preparation failed; do not run tracking.' }
+
+# Preflight all 15 method/sequence pairs first. Each output is under that sequence's allowed output/ child.
 foreach ($sequence in @('S01', 'S02', 'S03', 'S04', 'S05')) {
   foreach ($method in @('M0', 'M1', 'M2')) {
     $sequenceRoot = Join-Path $batchRoot $sequence
-    $manifest = Join-Path $sequenceRoot 'manifest.json'
+    $manifest = Join-Path $sequenceRoot "manifest-$method.json"
     $approved = Join-Path $configRoot "approved-$method.json"
-    $out = Join-Path (Join-Path $outputRoot $sequence) $method
+    $out = Join-Path $sequenceRoot "output\$revision\$method"
+    New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null
+
+    node research/tracking/run-manifest-tracking.mjs `
+      --manifest $manifest `
+      --batch-root $sequenceRoot `
+      --approved-config $approved `
+      --method $method `
+      --out $out `
+      --preflight-only
+    if ($LASTEXITCODE -ne 0) { throw "Preflight stopped at $sequence / $method; preserve inputs and resolve handoff." }
+  }
+}
+
+# Execute only after every preflight succeeds.
+foreach ($sequence in @('S01', 'S02', 'S03', 'S04', 'S05')) {
+  foreach ($method in @('M0', 'M1', 'M2')) {
+    $sequenceRoot = Join-Path $batchRoot $sequence
+    $manifest = Join-Path $sequenceRoot "manifest-$method.json"
+    $approved = Join-Path $configRoot "approved-$method.json"
+    $out = Join-Path $sequenceRoot "output\$revision\$method"
 
     node research/tracking/run-manifest-tracking.mjs `
       --manifest $manifest `
@@ -54,7 +83,7 @@ foreach ($sequence in @('S01', 'S02', 'S03', 'S04', 'S05')) {
 }
 ```
 
-The runner enforces source/config/input identity, no-overwrite, staging, cancellation, provenance, and output checksums. Run `--preflight-only` for each intended method/output pair first; it validates the package and does not track or publish. Once execution begins, do not rerun a completed pair into the same output path. A failed invocation needs a separately reviewed disposition and a fresh revision path.
+The preparation utility refuses to overwrite any of the 15 method manifests. For each sequence, all three files preserve the same frame mapping/hashes and reviewed-seed path/revision/hash; only the approved algorithm identity and unique output revision differ. The runner checks the requested method, algorithm, candidate and config identity against the separate approved-config file. Outputs must be in the selected sequence root's `output/` directory; the runner rejects sibling output roots. Preflight validates each package/config/output path without tracking or publishing. Once execution begins, do not rerun a completed pair into the same output path. A failed invocation needs a separately reviewed disposition and a fresh revision path.
 
 ## Freeze inventory and evaluation handoff
 
