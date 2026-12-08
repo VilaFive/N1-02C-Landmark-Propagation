@@ -55,7 +55,7 @@ async function runSequence(seed,strategy,protocol) {
   const sequenceId=`synthetic-reference-v2-${seed}`;
   const seedFrame={...fixture.input.seed,key:{sequenceId,frameIndex:0,revision:"reference-v2-seed"}};
   const tracker=await createStepTracker("m2",CONFIG);
-  const basePixels=fixture.input.previous.rgba,seedPixels=pixelsAt(basePixels,sequenceId,0,width,height);
+  const basePixels=fixture.input.previous.rgba,seedPixels={...pixelsAt(basePixels,sequenceId,0,width,height),key:seedFrame.key};
   let previousPixels=seedPixels,previousDraft=seedFrame,anchorPixels=seedPixels,anchorFrame=seedFrame,anchorIndex=0;
   const lostIds=new Set(),startById=new Map(seedFrame.faces[0].points.map(point=>[point.semanticId,point.position]));
   const normalizer=eyeCornerMidpointNormalizer(fixture.expected);
