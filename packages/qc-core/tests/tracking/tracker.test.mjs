@@ -7,6 +7,7 @@ import {
   createLucasKanadeTracker,
   createStepTracker,
   forwardBackwardError,
+  estimateMotionPrior,
   passesForwardBackwardCheck,
   trackPairWithDiagnostics,
 } from "../../../../dist/packages/qc-core/src/tracking/index.js";
@@ -1425,4 +1426,38 @@ test("textureless and boundary stress outputs contain no invalid coordinates", a
     point.position === null ||
     (Number.isFinite(point.position.x) && Number.isFinite(point.position.y) &&
       point.position.x >= 0 && point.position.x < width && point.position.y >= 0 && point.position.y < height)));
+});
+
+test("motion prior robustly rejects a gross displacement outlier", () => {
+  assert.deepEqual(estimateMotionPrior([
+    {x: 3, y: -2}, {x: 3.2, y: -1.9}, {x: 2.9, y: -2.1}, {x: 80, y: 40},
+  ]), {x: 3, y: -2});
+  assert.equal(estimateMotionPrior([{x: 1, y: 2}, {x: Number.NaN, y: 0}]), null);
+  assert.equal(estimateMotionPrior([{x: 1, y: 2}]), null);
+});
+
+test("opt-in motion prior shifts coarse search around prior motion", async () => {
+  const width = 96;
+  const height = 96;
+  const sourcePixels = makeTexture(width, height, 46046);
+  const targetPixels = transformTexture(sourcePixels, width, height, {dx: 12, dy: -6});
+  const source = await rgbaToGray(sourcePixels, width, height, signal());
+  const target = await rgbaToGray(targetPixels, width, height, signal());
+  const sourcePyramid = await buildPyramid(source, 0, 21, signal());
+  const targetPyramid = await buildPyramid(target, 0, 21, signal());
+  const noPrior = await estimateCoarseDisplacement(sourcePyramid, targetPyramid, {x: 48, y: 48}, 21, 4, 0, signal());
+  const withPrior = await estimateCoarseDisplacement(sourcePyramid, targetPyramid, {x: 48, y: 48}, 21, 4, 0, signal(), true, false, undefined, {x: 12, y: -6});
+  assert.ok(!noPrior?.ok || Math.hypot(noPrior.displacement.x - 12, noPrior.displacement.y + 6) > 3,
+    "search without a prior should not recover the known translation accurately");
+  assert.equal(withPrior?.ok, true);
+  assert.deepEqual(withPrior.displacement, {x: 12, y: -6});
+});
+
+test("motion prior is opt-in and has a distinct algorithm/config identity", async () => {
+  const baseline = await createStepTracker("m1");
+  const experimental = await createStepTracker("m1", {motionPriorEnabled: true});
+  assert.equal(baseline.effectiveConfig.motionPriorEnabled, undefined);
+  assert.equal(experimental.effectiveConfig.motionPriorEnabled, true);
+  assert.notEqual(experimental.algorithm, baseline.algorithm);
+  assert.notEqual(experimental.configHash, baseline.configHash);
 });

@@ -4,6 +4,7 @@ import type {Face, Landmark, LandmarkFrame, PropagationResult, XY} from "../cont
 import type {PairwiseTracker, TrackPairInput} from "../contracts/tracking.js";
 import {createLKConfig, type LKConfig, type LKConfigOptions, type TrackingMethod} from "./config.js";
 import {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";
+import {estimateMotionPrior, type MotionSample} from "./motion-prior.js";
 import {
   CooperativeScheduler,
   buildPyramid,
@@ -97,6 +98,7 @@ export type EffectiveStepTrackerConfig = Readonly<{
     coarsePatchNormalizationEnabled: boolean;
   }>;
   pyramidReuseEnabled: boolean;
+  motionPriorEnabled?: boolean;
 }>;
 
 export type ConfiguredStepTracker = StepTrackerContract & Readonly<{
@@ -112,6 +114,7 @@ export type TrackingExperimentOptions = LKConfigOptions & Readonly<{
 }>;
 
 export type StepTrackerExperimentOptions = TrackingExperimentOptions & Readonly<{
+  motionPriorEnabled?: boolean;
   pyramidReuseEnabled?: boolean;
   pyramidReuseStats?: PyramidReuseStats;
   schedulerStats?: SchedulerStats;
@@ -283,6 +286,7 @@ async function runLK(
   schedulerStats?: SchedulerStats,
   stageTimes?: StageTimes,
   algorithmOverride?: string,
+  motionPriors?: ReadonlyMap<string, XY>,
 ): Promise<TrackingRun> {
   if (!input) return {result: unavailable("Invalid tracking input"), diagnostics: []};
   if (!signal || typeof signal.aborted !== "boolean") {
@@ -361,6 +365,7 @@ async function runLK(
       }
 
       const topLevel = previousPyramid.length - 1;
+      const motionPrior = motionPriors?.get(`${face.faceId}:${point.semanticId}`) ?? {x: 0, y: 0};
       const coarse = config.coarseSearchEnabled
         ? await measured(stageTimes, "coarse_search", () => estimateCoarseDisplacement(
           previousPyramid,
@@ -373,6 +378,7 @@ async function runLK(
           ablation.pyramidFallbackEnabled,
           ablation.coarsePatchNormalizationEnabled,
           onYield,
+          motionPrior,
         ))
         : null;
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
@@ -650,6 +656,7 @@ export async function createStepTracker(
     schedulerStats,
     diagnosticSink,
     stageSink,
+    motionPriorEnabled = false,
     ...configOptions
   } = options;
   if (pyramidReuseStats &&
@@ -677,9 +684,10 @@ export async function createStepTracker(
     forwardBackwardEnabled: ablation.forwardBackwardEnabled,
     ambiguityRejectionEnabled: ablation.ambiguityRejectionEnabled,
   });
-  const algorithm = experiment
+  const baseAlgorithm = experiment
     ? `lucas-kanade-pyramidal-p2-${experiment.variant}`
     : method === "m1" ? `lucas-kanade-pyramidal-${suffix}` : `lucas-kanade-pyramidal-fb-${suffix}`;
+  const algorithm = motionPriorEnabled ? `${baseAlgorithm}-motion-prior-v1` : baseAlgorithm;
   const effectiveConfig = Object.freeze({
     algorithm,
     method,
@@ -692,8 +700,11 @@ export async function createStepTracker(
       coarsePatchNormalizationEnabled: ablation.coarsePatchNormalizationEnabled,
     }),
     pyramidReuseEnabled: Boolean(pyramidReuseEnabled),
+    ...(motionPriorEnabled ? {motionPriorEnabled: true} : {}),
   });
   const configHash = await hashConfig(effectiveConfig);
+  const motionHistory = new Map<string, MotionSample[]>();
+  const effectiveConfigWithPrior = effectiveConfig;
   const pyramidCache = pyramidReuseEnabled
     ? new WeakMap<Uint8ClampedArray, CachedFramePyramid>()
     : undefined;
@@ -701,7 +712,7 @@ export async function createStepTracker(
   return {
     algorithm,
     configHash,
-    effectiveConfig,
+    effectiveConfig: effectiveConfigWithPrior,
     async track(input: TrackStepInput, signal: AbortSignal): Promise<Awaited<ReturnType<StepTrackerContract["track"]>>> {
       const trackStartedAt = stageSink ? performance.now() : 0;
       const stageTimes: StageTimes | undefined = stageSink ? {} : undefined;
@@ -730,6 +741,10 @@ export async function createStepTracker(
         schedulerStats,
         stageTimes,
         algorithm,
+        motionPriorEnabled ? new Map<string, XY>([...motionHistory].flatMap(([key, samples]) => {
+          const prior = estimateMotionPrior(samples);
+          return prior ? [[key, prior] as const] : [];
+        })) : undefined,
       );
       if (tracked.result.status !== "available") {
         return {status: "unavailable", reason: tracked.result.reason};
@@ -747,6 +762,20 @@ export async function createStepTracker(
       const outputError = validateStepOutput(tracked.result.frame, input, algorithm, reasons);
       if (stageTimes) stageTimes.output_validation = performance.now() - outputStartedAt;
       if (outputError) return {status: "unavailable", reason: outputError};
+      if (motionPriorEnabled) {
+        const oldPoints = new Map<string, Landmark>(input.reference.faces.flatMap(face => face.points.map(point => [`${face.faceId}:${point.semanticId}`, point] as const)));
+        const accepted = new Set<string>(tracked.diagnostics.filter(item => item.reason === null && item.forwardStatus && item.backwardStatus !== false)
+          .map(item => `${item.faceId}:${item.semanticId}`));
+        for (const face of tracked.result.frame.faces) for (const point of face.points) {
+          const key = `${face.faceId}:${point.semanticId}`;
+          const previous = oldPoints.get(key);
+          if (!accepted.has(key) || !previous?.position || !point.position) continue;
+          const samples = motionHistory.get(key) ?? [];
+          samples.push({x: point.position.x - previous.position.x, y: point.position.y - previous.position.y});
+          if (samples.length > 5) samples.shift();
+          motionHistory.set(key, samples);
+        }
+      }
       if (diagnosticSink) {
         const traces = pointTraces(input, tracked.result.frame, tracked.diagnostics, reasons, ablation, config);
         try { diagnosticSink(traces); } catch { /* Observer errors cannot alter predictions. */ }

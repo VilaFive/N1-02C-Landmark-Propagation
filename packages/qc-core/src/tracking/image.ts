@@ -202,6 +202,7 @@ export async function estimateCoarseDisplacement(
   allowLevelFallback = true,
   normalizePatch = false,
   onSchedulerYield?: SchedulerYieldObserver,
+  motionPrior: Point = {x: 0, y: 0},
 ): Promise<CoarseMatch | null> {
   const radius = Math.floor(windowSize / 2);
   const levels = Math.min(sourcePyramid.length, targetPyramid.length);
@@ -239,6 +240,8 @@ export async function estimateCoarseDisplacement(
       }
     }
 
+    const priorCenterX = Math.round(motionPrior.x / scale);
+    const priorCenterY = Math.round(motionPrior.y / scale);
     const side = scaledSearchRadius * 2 + 1;
     const scores = new Float64Array(side * side);
     scores.fill(Number.POSITIVE_INFINITY);
@@ -246,14 +249,16 @@ export async function estimateCoarseDisplacement(
     for (let dy = -scaledSearchRadius; dy <= scaledSearchRadius; dy++) {
       for (let dx = -scaledSearchRadius; dx <= scaledSearchRadius; dx++) {
         if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) return null;
-        if (patchFits(target, centerX + dx, centerY + dy, radius, false)) {
+        const candidateX = priorCenterX + dx;
+        const candidateY = priorCenterY + dy;
+        if (patchFits(target, centerX + candidateX, centerY + candidateY, radius, false)) {
           let score = 0;
           let targetMean = 0;
           let targetSquareSum = 0;
           patchIndex = 0;
           for (let oy = -radius; oy <= radius; oy++) {
             for (let ox = -radius; ox <= radius; ox++) {
-              const value = sampleBilinearUnchecked(target, centerX + dx + ox, centerY + dy + oy);
+              const value = sampleBilinearUnchecked(target, centerX + candidateX + ox, centerY + candidateY + oy);
               if (normalizePatch) {
                 targetMean += value;
                 targetSquareSum += value * value;
@@ -273,7 +278,7 @@ export async function estimateCoarseDisplacement(
               patchIndex = 0;
               for (let oy = -radius; oy <= radius; oy++) {
                 for (let ox = -radius; ox <= radius; ox++) {
-                  const value = sampleBilinearUnchecked(target, centerX + dx + ox, centerY + dy + oy);
+                  const value = sampleBilinearUnchecked(target, centerX + candidateX + ox, centerY + candidateY + oy);
                   const difference = (sourceValues[patchIndex] - sourceMean) / sourceScale -
                     (value - targetMean) / targetScale;
                   score += difference * difference;
@@ -321,10 +326,10 @@ export async function estimateCoarseDisplacement(
     }
     return {
       ok: true,
-      displacement: {x: bestX, y: bestY},
+      displacement: {x: priorCenterX + bestX, y: priorCenterY + bestY},
       runnerUpDisplacement: {
-        x: secondIndex % side - scaledSearchRadius,
-        y: Math.floor(secondIndex / side) - scaledSearchRadius,
+        x: priorCenterX + secondIndex % side - scaledSearchRadius,
+        y: priorCenterY + Math.floor(secondIndex / side) - scaledSearchRadius,
       },
       bestScore,
       runnerUpScore: secondScore,

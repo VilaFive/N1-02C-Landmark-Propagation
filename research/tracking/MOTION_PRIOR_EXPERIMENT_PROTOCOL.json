@@ -1,0 +1,50 @@
+{
+  "experiment_id": "Q3-MOTION-PRIOR-DEV-01",
+  "status": "preregistered-before-execution",
+  "hypothesis": "A robust median of up to five recent accepted per-landmark displacements will improve coarse-search initialization on a gradual-motion synthetic sequence without increasing gross errors.",
+  "baseline": "M1, existing default LK config and coarse search",
+  "changed_factor": "motionPriorEnabled=true; use identical M1 config, frames, scorer and execution order otherwise",
+  "controlled_factors": {
+    "frame_count": 20,
+    "image_size": [256, 192],
+    "motion_per_frame_px": [1.4, 0.6],
+    "methods": ["M1", "motion-prior-v1"],
+    "warmups": 0,
+    "repeats_per_seed_method": 1,
+    "coarse_search_radius": 4,
+    "pyramid_max_level": 3,
+    "cache": "off",
+    "frame_schedule_and_seed": "same within each paired seed"
+  },
+  "source": {
+    "source_sha": "emitted by runner at execution",
+    "algorithm_identity": "lucas-kanade-pyramidal-v2-motion-prior-v1",
+    "effective_config_identity": "runner-emitted config and SHA-256 per method"
+  },
+  "dataset": {
+    "type": "synthetic VF50 proxy",
+    "development_seeds": [46201, 46207],
+    "heldout_seeds": [46213],
+    "heldout_policy": "do not execute or inspect until implementation and candidate decision are frozen; never use to select",
+    "forbidden_selection_seeds": [91003, 91009, 91019, 92003]
+  },
+  "difficulty": "gradual textured translation; constant 1.4 px/frame horizontal and 0.6 px/frame vertical",
+  "metrics": [
+    "eligible coverage with denominator",
+    "common-support mean pixel error",
+    "pixel p95",
+    "unconditional PCK@5px",
+    "gross proposed errors >5px",
+    "first and carried losses",
+    "median and p95 per-step runtime"
+  ],
+  "selection_rule": "Exploratory only: retain the opt-in candidate only if both dev seeds show no coverage regression, no increase in gross errors, and lower mean pixel error or fewer carried losses without >25% median runtime penalty. No held-out selection.",
+  "runtime_budget": "10 minutes total on one local process; abort if a single 20-frame method run exceeds 3 minutes or process memory exceeds 2 GiB",
+  "stop_rule": "Stop on any provenance/config mismatch, output overwrite, invalid coordinate, non-deterministic truth fixture, or resource-budget breach. Do not expand the matrix.",
+  "limitations": [
+    "Synthetic proxy only; not evidence of DMD accuracy or annotator time.",
+    "One motion family and two development seeds; no broad generalization claim.",
+    "The prior may reinforce a wrong track and is not a confidence estimate.",
+    "The untouched synthetic test seed remains unopened for this run."
+  ]
+}

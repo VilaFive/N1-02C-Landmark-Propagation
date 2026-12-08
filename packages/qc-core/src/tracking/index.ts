@@ -22,3 +22,5 @@ export {
   type ConfiguredStepTracker,
 } from "./pairwise.js";
 export {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";
+export {estimateMotionPrior} from "./motion-prior.js";
+export type {MotionSample} from "./motion-prior.js";

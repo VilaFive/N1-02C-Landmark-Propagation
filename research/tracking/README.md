@@ -6,6 +6,10 @@
 - [P3 pairwise held-out aggregation audit](./P3_HELDOUT_PAIRWISE_AGGREGATION_AUDIT.md): corrected difficulty-specific pixel/runtime aggregation for future runs; historical raw output unavailable for correction.
 - [P3 held-out 120 metric audit](./P3_HELDOUT120_METRIC_AUDIT.md): verified retained checksums and reanalyzed tracked offsets without rerunning or selecting on held-out data.
 
+## Motion-prior prototype
+
+`motionPriorEnabled: true` is an opt-in `StepTracker` experiment. It uses a robust component-wise median of up to five recent accepted displacements for each face/semantic ID and offsets the coarse-search center. Its algorithm identity ends in `motion-prior-v1`, and its effective config/hash records the option. It does not change pairwise APIs, M1/M2 defaults, visibility, lost-point handling, or human-seed lineage. The development protocol is `MOTION_PRIOR_EXPERIMENT_PROTOCOL.json`; the implementation does not become a selected candidate unless a paired experiment passes its predeclared gates. Use `node research/tracking/run-motion-prior-experiment.mjs <new-output.json>` after `npm run build`; output is synthetic and the runner refuses to overwrite an existing path.
+
 ## Phạm vi và khả năng tái lập
 
 Đây là PoC browser-local bằng TypeScript thuần; benchmark ban đầu chạy bằng Node, không phải browser. Checkpoint 2026-12-02 bổ sung benchmark synthetic chạy trong browser tích hợp, không phải CVAT. Không cần model, weights hay dependency mới. Chỉ dùng synthetic pixels; không đọc video DMD, gold/hidden labels, dữ liệu trường học hoặc dữ liệu riêng tư. Kết quả không xác nhận chất lượng khuôn mặt thực.
