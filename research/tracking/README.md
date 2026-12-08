@@ -12,6 +12,8 @@
 
 The Q7 synthetic memory sample uses one warmup and four 12-frame sequences in one process. Its preregistered limits and GC/resource interpretation are in `P3_Q7_MEMORY_PROTOCOL.json`; run it with `node --expose-gc research/tracking/run-q7-memory-growth.mjs <new-output.json>` after `npm run build`. RSS retention is reported as observed memory, not diagnosed as a leak.
 
+The fixed/adaptive reference experiment is registered in `REFERENCE_STRATEGY_EXPERIMENT_PROTOCOL.json`. `trackReferencePairForResearch` and `run-reference-strategy-experiment.mjs` are offline-only and preserve actual anchor/target frame identities; they do not loosen the existing adjacent PairwiseTracker or StepTracker contracts. The two-seed dev comparison did not select a candidate because adaptive references reduced coverage. Its aggregate and per-frame output is `reference-strategy-dev-results.json`.
+
 ## Phạm vi và khả năng tái lập
 
 Đây là PoC browser-local bằng TypeScript thuần; benchmark ban đầu chạy bằng Node, không phải browser. Checkpoint 2026-12-02 bổ sung benchmark synthetic chạy trong browser tích hợp, không phải CVAT. Không cần model, weights hay dependency mới. Chỉ dùng synthetic pixels; không đọc video DMD, gold/hidden labels, dữ liệu trường học hoặc dữ liệu riêng tư. Kết quả không xác nhận chất lượng khuôn mặt thực.

@@ -27,7 +27,7 @@ Historical per-point coordinates are unavailable, so the corrected selector's pr
 | Direction | Implementation/evidence | Result and status |
 |---|---|---|
 | Coarse search / motion prior | Existing coarse search is opt-in through tracking source and supplies initialization. Added opt-in robust motion prior: median/MAD-filtered history of up to five accepted per-point displacements shifts its search center. | Two new 20-frame synthetic dev seeds: identical M1 coverage, error and PCK; no lost-point recovery. Runtime varied. No candidate selected; held-out seed unopened. |
-| Adaptive reference | Consecutive LK remains baseline. Fixed/adaptive proposals are documented, but no non-adjacent comparison runner exists. | Not run. Requires isolated offline frame-reference semantics, provenance, and a fresh frozen split. |
+| Adaptive reference | Added isolated reference-to-target research API with honest non-adjacent frame identities; ordinary pair/step contracts remain adjacent. Compared consecutive M2, fixed seed and adaptive keyframe. | On two 60-frame synthetic sequences, adaptive final common-support error fell 19.5–36.9%, but coverage dropped 8.1–10.2 pp and losses increased. Fixed seed fell to 2–4% final coverage with 40–48 gross errors. Neither passed; held-out seed 46413 unopened. |
 | Numerical optimization | Existing one-factor tests vary window, pyramid, iterations, epsilon, and eigenvalue threshold. | No tested factor passed all gates. No solver replacement claimed. |
 | Patch normalization | Existing coarse patch normalization switch and historical comparison. | No measurable NME gain; slight coverage decrease and higher runtime on tested split. |
 | Forward–backward refinement | Existing M2 implementation and historical P2 factorial framework. | No new standalone threshold gain demonstrated on P3 split. Keep rejection safety and M2 defaults. |
@@ -42,7 +42,11 @@ The historical held-out pairwise synthetic baseline had M0/M1/M2 coverage 100.0/
 
 ## 13–15. Drift, failure analysis and runner
 
-On the separate baseline-only 120-frame synthetic sequence, M1/M2 coverage was 82.02/82.00%, micro NME 0.8219% each, and final-frame NME 1.9796%. M0 ended with 23.831 px mean error. This indicates drift on one synthetic gradual-motion proxy, not DMD behavior. No fixed/adaptive reference comparison exists.
+On the separate baseline-only 120-frame synthetic sequence, M1/M2 coverage was 82.02/82.00%, micro NME 0.8219% each, and final-frame NME 1.9796%. M0 ended with 23.831 px mean error. This indicates drift on one synthetic gradual-motion proxy, not DMD behavior.
+
+The separate fixed/adaptive comparison uses seeds 46401/46407 and 60-frame translation schedules. Adaptive keyframes reduced final common-support mean error by 19.5% and 36.9%, with 29 common final IDs per seed, but total coverage fell from 98.58/96.41% to 88.41/88.27%; no gross >5 px errors were added, yet first/carried losses rose. Fixed seed had roughly 63–64% coverage and 51–53 px final mean error. The predeclared adaptive gate therefore failed. See `REFERENCE_STRATEGY_REPORT.md` and `reference-strategy-dev-results.json`.
+
+A secondary normalizer-based calculation (not used for candidate selection) gives final common-support NME of `0.2664% → 0.2146%` and `0.4389% → 0.2767%` for consecutive versus adaptive, with temporal common-support NME `0.2546% → 0.1990%` and `0.3240% → 0.2211%`. The post-hoc calculation uses the synthetic seed eye-corner normalizer and is in `reference-strategy-nme-secondary.json`.
 
 P3 failure analysis separates observed solver/search/rejection outcomes from visual causes. No blur or occlusion is inferred from a numerical reason code. Q7 profiling identifies coarse search as a major measured stage; for medium-textured M1 it was roughly 86–89 ms of 198–274 ms tracker time. Several internal stages remain unmeasured separately. Multi-sequence memory growth is still outstanding.
 
@@ -53,9 +57,9 @@ The Q7 memory study ran one warmup plus four 12-frame synthetic sequences in one
 ## 16–18. Limitations, readiness and next actions
 
 - Synthetic results are not DMD evaluation, annotator efficiency, or production latency.
-- Before this update, the traceability matrix had 28 `DONE`, 9 `IN_PROGRESS`, 2 `BLOCKED_DATA_HANDOFF`, 1 `DEFERRED_CONTRACT`, and 1 `DONE_WITH_LIMITS` rows. After recording the motion-prior and bounded memory results, the statuses are 28 `DONE`, 8 `IN_PROGRESS`, 2 `BLOCKED_DATA_HANDOFF`, 1 `COMPLETE_NO_CANDIDATE`, and 2 `DONE_WITH_LIMITS`. Q1.8 awaits Lead decision; fixed/adaptive reference work and detailed internal-stage profiling remain incomplete.
+- Before this update, the traceability matrix had 28 `DONE`, 9 `IN_PROGRESS`, 2 `BLOCKED_DATA_HANDOFF`, 1 `DEFERRED_CONTRACT`, and 1 `DONE_WITH_LIMITS` rows. After recording motion prior, bounded memory and the reference-strategy comparison, statuses are 28 `DONE`, 4 `IN_PROGRESS`, 2 `BLOCKED_DATA_HANDOFF`, 1 `COMPLETE_NO_CANDIDATE`, and 6 `DONE_WITH_LIMITS`. Q1.8 awaits Lead decision; detailed internal-stage profiling and generalized manifest execution remain incomplete.
 - No candidate is selected. M1/M2 remain the comparison baseline. Do not open seed 46213 until a candidate is frozen under a new decision.
-- Next independent work: implement and test generalized manifest-driven execution without changing S01/S02; expand memory sampling across longer/larger sequences and additional process runs; design a reference-strategy interface that preserves honest frame identities; add detailed internal-stage profiling if time permits.
+- Next independent work: implement and test generalized manifest-driven execution without changing S01/S02; expand memory sampling across longer/larger sequences and additional process runs; consider a new adaptive-reference policy only if it can preserve coverage; add detailed internal-stage profiling if time permits.
 - Required quality gates for the final revision include build, tracking tests, research-runner tests, Python tests, scope/layout, diff checks, and CI on the new PR head.
 
 ## Mentor summary

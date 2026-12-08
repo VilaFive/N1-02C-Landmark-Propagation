@@ -85,6 +85,10 @@ The paired common support was 950/950 slots on each seed and the paired mean err
 
 The prototype's unit tests and this narrow development run establish search-center behavior and baseline parity only. They do not establish accuracy gain, drift reduction, generalization, or DMD performance. R02 real-data execution remains `BLOCKED_DATA_HANDOFF`.
 
+## Q5 fixed/adaptive reference result
+
+The offline reference experiment ran two new 60-frame synthetic translation sequences, seeds 46401 and 46407. The consecutive M2 baseline had coverage 98.58%/96.41%; the fixed-seed reference had 63.36%/64.17% coverage, 40/48 gross errors, and final-frame mean error 51.29/53.31 px. The adaptive keyframe policy switched five times per sequence and reduced final common-support error by 19.5%/36.9%, but coverage fell to 88.41%/88.27%, and first/carried losses increased from 6/36 and 7/99 to 21/321 and 21/325. It failed the predeclared coverage limit, so no candidate was selected. Seed 46413 remains unopened. Full per-frame report and config/source provenance are in `reference-strategy-dev-results.json`; protocol: `REFERENCE_STRATEGY_EXPERIMENT_PROTOCOL.json`; detailed interpretation: `REFERENCE_STRATEGY_REPORT.md`.
+
 ## Q7 multi-sequence memory sample
 
 The preregistered `Q7-MEMORY-SYNTH-01` ran one warmup plus four 12-frame, 128×96 synthetic M1 sequences in a single Node `v22.17.1` process with cache off. There were 11 tracking steps per measured sequence. Explicit GC was available. Source commit: `2c17da48ec169cc5922286aa29204d79d982690a`.

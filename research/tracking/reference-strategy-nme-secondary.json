@@ -1,0 +1,89 @@
+{
+  "experiment_id": "Q5-REFERENCE-DEV-01-NME-SUPPLEMENT",
+  "evidence_class": "post-hoc synthetic descriptive metric",
+  "parent_source_sha": "b06fbd7d77f376cbefb1a0c70b712ba1c7ff1aba",
+  "normalizer": "distance between eye-corner midpoints (IDs 14/18 and 22/26) on the synthetic seed",
+  "selection_use": "not used for candidate selection; frozen decision used preregistered pixel-error and coverage gates",
+  "summaries": [
+    {
+      "seed": 46401,
+      "normalizer_px": 10.666666666666657,
+      "strategies": [
+        {
+          "strategy": "consecutive",
+          "normalizer_px": 10.666666666666657,
+          "proposed_slots": 2908,
+          "mean_nme_on_proposed_percent": 0.27074421950806415,
+          "final_proposed_ids": 44,
+          "final_mean_nme_on_proposed_percent": 0.2919391378839664
+        },
+        {
+          "strategy": "fixed-seed",
+          "normalizer_px": 10.666666666666657,
+          "proposed_slots": 1869,
+          "mean_nme_on_proposed_percent": 14.401175529751933,
+          "final_proposed_ids": 1,
+          "final_mean_nme_on_proposed_percent": 480.8840097593009
+        },
+        {
+          "strategy": "adaptive-keyframe",
+          "normalizer_px": 10.666666666666657,
+          "proposed_slots": 2608,
+          "mean_nme_on_proposed_percent": 0.19897538531879547,
+          "final_proposed_ids": 29,
+          "final_mean_nme_on_proposed_percent": 0.21455040073942022
+        }
+      ],
+      "consecutive_vs_adaptive_temporal_common_support": {
+        "slots": 2608,
+        "consecutive_mean_nme_percent": 0.25464240032519925,
+        "adaptive_mean_nme_percent": 0.19897538531879547
+      },
+      "consecutive_vs_adaptive_final_common_support": {
+        "ids": 29,
+        "consecutive_mean_nme_percent": 0.2664447997498732,
+        "adaptive_mean_nme_percent": 0.21455040073942022
+      }
+    },
+    {
+      "seed": 46407,
+      "normalizer_px": 10.666666666666657,
+      "strategies": [
+        {
+          "strategy": "consecutive",
+          "normalizer_px": 10.666666666666657,
+          "proposed_slots": 2844,
+          "mean_nme_on_proposed_percent": 0.3252739326904717,
+          "final_proposed_ids": 43,
+          "final_mean_nme_on_proposed_percent": 0.44258752848614946
+        },
+        {
+          "strategy": "fixed-seed",
+          "normalizer_px": 10.666666666666657,
+          "proposed_slots": 1893,
+          "mean_nme_on_proposed_percent": 10.854951201992828,
+          "final_proposed_ids": 2,
+          "final_mean_nme_on_proposed_percent": 499.8042737946255
+        },
+        {
+          "strategy": "adaptive-keyframe",
+          "normalizer_px": 10.666666666666657,
+          "proposed_slots": 2604,
+          "mean_nme_on_proposed_percent": 0.2211064879027085,
+          "final_proposed_ids": 29,
+          "final_mean_nme_on_proposed_percent": 0.27669713447784305
+        }
+      ],
+      "consecutive_vs_adaptive_temporal_common_support": {
+        "slots": 2604,
+        "consecutive_mean_nme_percent": 0.3239520928424804,
+        "adaptive_mean_nme_percent": 0.2211064879027085
+      },
+      "consecutive_vs_adaptive_final_common_support": {
+        "ids": 29,
+        "consecutive_mean_nme_percent": 0.4388611658852487,
+        "adaptive_mean_nme_percent": 0.27669713447784305
+      }
+    }
+  ]
+}
