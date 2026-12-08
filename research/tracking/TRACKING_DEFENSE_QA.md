@@ -16,6 +16,10 @@
 
 **Did adaptive references reduce drift?** On two synthetic 60-frame translations, adaptive keyframes reduced final common-support error by 19.5–36.9% versus consecutive M2, but lowered total coverage by 8.1–10.2 percentage points and increased loss events. It failed the preregistered coverage gate, so consecutive M2 remains the baseline. Fixed-seed reference performed worse as the anchor aged.
 
+**Why did Adaptive Reference V1 fail, and what changed in V2?** V1's older anchor sometimes lowered error on surviving points but lost 8.1–10.2 percentage points of coverage, beyond its frozen allowance. V2 capped anchor age at eight frames and tried a same-step consecutive M2 fallback before marking current rejected slots lost; it never reacquired previously lost IDs. V2 passed its locked synthetic acceleration/reversal test with 100% coverage/PCK and 41.21%/45.07% common-support NME reductions. A separate development challenge failed the frozen NME gate in all eight rotation, deformation, occlusion, and texture-mismatch comparisons, so the candidate remains limited to its original synthetic family.
+
+**Why is V2 not a general candidate after its locked test passed?** The locked test sampled only the preregistered acceleration/reversal family. The independent generalization development matrix showed negligible gains on different motion and appearance challenges, including one runtime-budget miss. That evidence limits the claim; reserved generalization test seeds remain unopened, and product approval and real-data evaluation are pending.
+
 **Is the held-out result proof of real-face accuracy?** No. It is a generated 2D facial proxy with known transforms. It is useful for controlled checks but omits full 3D appearance, real camera effects and annotation ambiguity.
 
 **What did the separate 120-frame run show?** M1/M2 reached 82% coverage and about 0.822% micro NME on one synthetic gradual-motion sequence; both lost points on the first transition. It is a baseline drift check, not candidate verification or DMD evidence.
@@ -46,6 +50,12 @@ The locked test failed the clean-control regression budget on seed 46619; no M1/
 
 **Did affine LK gain/bias pass its locked test?** No. Illumination cases improved on both seeds, but clean-control mean error rose 0.01041 px on seed 46619, exceeding the unchanged 0.01 px limit. Status: `SYNTHETIC_TEST_FAIL`; no candidate/default change. These are isolated single-step LK measurements.
 
+**Why reject affine normalization when the lighting numbers were strong?** The frozen gate required both illumination improvement and no more than 0.01 px clean/noise regression. The test's +0.01041 px clean regression exceeded that limit by 0.00041 px. The gate cannot be loosened after seeing test results without spending the test split and losing an independent pass/fail check.
+
+**Why not adjust the selection gate after the test?** Selection rules were preregistered to prevent observed test outcomes from determining what counts as success. Revising a threshold after seeing the result would turn the test into tuning data; any new threshold needs a new protocol and untouched independent test data.
+
 **Did V2 generalize to rotation, deformation, occlusion, or reference mismatch?** Its independent development gate failed: none of eight comparisons reached the required 10% common-support NME improvement, and one occlusion runtime ratio exceeded 1.25×. Reserved generalization seeds 46713/46719 were not opened. Broader robustness is unestablished.
 
 **What are the final candidate and product statuses?** Adaptive Reference V2: `DEV_GATE_PASS`, `SYNTHETIC_TEST_PASS`, offline `RESEARCH_CANDIDATE` for one synthetic family, with broader generalization dev failed. Affine LK: `DEV_GATE_PASS`, `SYNTHETIC_TEST_FAIL`, no candidate. For both, `PRODUCT_APPROVAL_PENDING` and `REAL_DATA_EVALUATION_PENDING`. M1/M2 defaults are unchanged; R02 remains `BLOCKED_DATA_HANDOFF`.
+
+**What independent evaluation is still needed?** An authorized reviewed-seed handoff with verified ACL/license, mappings and hashes; an independently approved locked baseline config; frozen outputs before evaluator access; a reviewer who did not create the seed/gold; and aggregate NME, coverage/PCK, loss and correction/time measures under the approved protocol. No gold or S03/S04/S05 tuning is permitted in the tracking role.
