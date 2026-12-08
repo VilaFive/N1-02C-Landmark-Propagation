@@ -22,7 +22,7 @@ function sourceHead() {
 
 function makePixels(base, sequenceId, frameIndex) {
   const rgba = transformTexture(base, WIDTH, HEIGHT, {dx: frameIndex * DX_PER_FRAME, dy: frameIndex * DY_PER_FRAME});
-  return {key: {sequenceId, frameIndex, revision: `motion-prior-v1-frame-${frameIndex}`},
+  return {key: {sequenceId, frameIndex, revision: frameIndex === 0 ? "synthetic-seed-v1" : `motion-prior-v1-frame-${frameIndex}`},
     sourceFrameIndex: frameIndex, imageId: `${sequenceId}:image-${frameIndex}`, width: WIDTH, height: HEIGHT,
     rgba, expectedRgbaSha256: hashRgba(rgba)};
 }
