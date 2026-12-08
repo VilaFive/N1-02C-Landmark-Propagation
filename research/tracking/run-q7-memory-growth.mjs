@@ -27,7 +27,7 @@ function collectGarbage() {
 }
 function makeFrame(base, sequenceId, frameIndex) {
   const rgba = transformTexture(base, WIDTH, HEIGHT, {dx: frameIndex * 0.7, dy: frameIndex * 0.3});
-  return {key: {sequenceId, frameIndex, revision: `memory-synth-${frameIndex}`}, sourceFrameIndex: frameIndex,
+  return {key: {sequenceId, frameIndex, revision: frameIndex === 0 ? "synthetic-memory-seed" : `memory-synth-${frameIndex}`}, sourceFrameIndex: frameIndex,
     imageId: `${sequenceId}:${frameIndex}`, width: WIDTH, height: HEIGHT, rgba,
     expectedRgbaSha256: hashRgba(rgba)};
 }
