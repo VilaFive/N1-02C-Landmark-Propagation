@@ -12,6 +12,19 @@ const BALANCED_ORDER = {
   S02: {r1: ["A11", "A01", "A00", "A10"], r2: ["A01", "A00", "A10", "A11"], r3: ["A00", "A10", "A11", "A01"]},
 };
 const EXPECTED_IDS = Array.from({length: 50}, (_, id) => id);
+const P2_SOURCE_HEAD = "893eab9455117daa367cb5a0036f796c159d21ca";
+const P2_CONFIG_HASHES = {
+  A00: "c144aeeb534fdfd24a0831c94bf7368aa175a52a50300c87884adb65ef50f723",
+  A10: "4e167cf56852d687e1ca2222a210053ffd73898a3de1cdb8b508c4cc1a1a5a32",
+  A01: "7ae84529b6e70f90dbd4b33676bed58ecd17b6ac99242335d884d3ca65fb93a8",
+  A11: "c5560370ad11f43ff4965b517aac4959a46092404faca9a0999a84ad385a4c21",
+};
+const P2_FLAGS = {A00: [false, false], A10: [true, false], A01: [false, true], A11: [true, true]};
+const P2_NUMERICAL_CONFIG = {
+  windowSize: 21, maxLevel: 3, maxIterations: 30, epsilon: 0.01,
+  minEigenvalue: 1e-5, fbThreshold: 2, coarseSearchEnabled: true,
+  coarseSearchRadius: 4, coarseSearchMinMargin: 1e-5,
+};
 const TRACKER_STAGES = ["input_validation", "rgba_to_gray", "gaussian_pyramid", "coarse_search", "lk_forward", "lk_backward", "fb_check", "output_validation", "unattributed"];
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -106,6 +119,138 @@ function validatePredictions(predictions, freeze, synthetic) {
   }
 }
 
+function validateTrustedP2Config(configured, freeze, variant, synthetic) {
+  if (synthetic) return;
+  const config = configured.effective_config;
+  const [forwardBackwardEnabled, ambiguityRejectionEnabled] = P2_FLAGS[variant];
+  const expected = {
+    algorithm: `lucas-kanade-pyramidal-p2-${variant}`,
+    method: "m1",
+    config: P2_NUMERICAL_CONFIG,
+    experiment: {variant, forwardBackwardEnabled, ambiguityRejectionEnabled},
+    ablation: {pyramidFallbackEnabled: true, ambiguityRejectionEnabled,
+      backwardInitializationEnabled: true, coarsePatchNormalizationEnabled: false},
+    pyramidReuseEnabled: false,
+  };
+  if (JSON.stringify(config) !== JSON.stringify(expected) || configured.algorithm !== expected.algorithm ||
+      configured.config_hash !== P2_CONFIG_HASHES[variant]) {
+    throw new Error(`${freeze.batch_sequence}/${variant}: effective config differs from trusted P2-r01 preflight`);
+  }
+  if (freeze.source_head !== P2_SOURCE_HEAD) {
+    throw new Error(`${freeze.batch_sequence}/${variant}: real P2 source_head differs from the locked benchmark source`);
+  }
+}
+
+function validateDiagnostics(rows, predictions, freeze, variant, synthetic) {
+  const sequence = freeze.batch_sequence;
+  const expectedRows = predictions.length * 50;
+  if (!Array.isArray(rows) || rows.length !== expectedRows) {
+    throw new Error(`${sequence}/${variant}: expected ${expectedRows} point diagnostics`);
+  }
+  const seen = new Set();
+  for (let frameIndex = 0; frameIndex < predictions.length; frameIndex++) {
+    const frame = predictions[frameIndex];
+    for (const semanticId of EXPECTED_IDS) {
+      const trace = rows.find(row => row.nextFrameIndex === frame.frame_index && row.semanticId === semanticId);
+      const key = `${sequence}/${frame.original_frame}/${frame.face_id}/${semanticId}`;
+      if (!trace || seen.has(key)) throw new Error(`${sequence}/${variant}: missing/duplicate diagnostic key ${key}`);
+      seen.add(key);
+      const point = frame.points[semanticId];
+      if ((!synthetic && (trace.sequenceId !== sequence || trace.faceId !== frame.face_id || trace.method !== `P2_${variant}` ||
+          trace.targetOriginalFrame !== frame.original_frame)) || trace.currentState !== point.state ||
+          trace.backwardAttempted !== (trace.backwardStatus !== null)) {
+        throw new Error(`${sequence}/${variant}: diagnostic identity/state mismatch at ${key}`);
+      }
+      if (!synthetic && (trace.faceId !== "driver" || trace.sourceOriginalFrame !== frame.original_frame - 1)) {
+        throw new Error(`${sequence}/${variant}: real diagnostic frame/face mapping mismatch at ${key}`);
+      }
+      if (!synthetic) {
+        const previous = frameIndex ? predictions[frameIndex - 1].points[semanticId].state : "seed";
+        if (trace.previousState !== previous || trace.forwardAttempted !== (trace.forwardStatus !== null) ||
+            (trace.backwardAttempted && (!trace.forwardAttempted || trace.forwardStatus !== true)) ||
+            (trace.currentState === "lost" && trace.previousState === "lost" &&
+              (!trace.carriedLoss || trace.rawReason !== "source-point-lost" || trace.firstLossOriginalFrame !== null)) ||
+            (trace.currentState === "lost" && trace.previousState !== "lost" &&
+              (trace.carriedLoss || trace.firstLossOriginalFrame !== frame.original_frame)) ||
+            (trace.currentState === "proposed" && (trace.carriedLoss || trace.firstLossOriginalFrame !== null))) {
+          throw new Error(`${sequence}/${variant}: diagnostic state/loss transition mismatch at ${key}`);
+        }
+        if (trace.backwardAttempted && trace.backwardStatus === true &&
+            (!Number.isFinite(trace.fbError) || !Number.isFinite(trace.fbThreshold))) {
+          throw new Error(`${sequence}/${variant}: successful backward attempt lacks FB check at ${key}`);
+        }
+        if (!trace.backwardAttempted && (trace.fbError !== null || trace.backwardReason !== null)) {
+          throw new Error(`${sequence}/${variant}: skipped backward pass reports backward/FB results at ${key}`);
+        }
+      }
+      if (trace.forwardAttempted !== (trace.forwardStatus !== null) && trace.forwardStatus !== "not-run") {
+        throw new Error(`${sequence}/${variant}: forward attempt/status mismatch at ${key}`);
+      }
+      if (trace.firstLossOriginalFrame !== null && trace.firstLossOriginalFrame !== frame.original_frame) {
+        throw new Error(`${sequence}/${variant}: first-loss event is not attached to the current target frame at ${key}`);
+      }
+      if (trace.carriedLoss && (trace.rawReason !== "source-point-lost" || trace.currentState !== "lost")) {
+        throw new Error(`${sequence}/${variant}: invalid carried-loss transition at ${key}`);
+      }
+    }
+  }
+}
+
+function validateLineage(lineage, predictions, freeze, configured, variant, synthetic) {
+  const sequence = freeze.batch_sequence;
+  const seedFrame = freeze.original_frame_range[0];
+  const revision = freeze.seed?.revision;
+  for (const [index, row] of lineage.entries()) {
+    const frame = predictions[index];
+    const trace = row?.lineage;
+    if (row?.target?.sequenceId !== sequence || row.target.frameIndex !== frame.frame_index ||
+        row.target_original_frame !== frame.original_frame || row.source_draft_key?.sequenceId !== sequence ||
+        row.source_draft_key?.frameIndex !== frame.frame_index - 1 || row.source_draft_key?.revision !== revision ||
+        row.source_frame_index !== frame.original_frame - 1 || row.target?.revision !== revision ||
+        !trace || trace.humanSeed?.sequenceId !== sequence || trace.humanSeed.originalFrame !== seedFrame ||
+        trace.parentOriginalFrame !== frame.original_frame - 1 ||
+        trace.hops !== index + 1 || trace.method !== "M1" ||
+        trace.algorithm !== configured.algorithm || trace.configHash !== configured.config_hash ||
+        !Number.isSafeInteger(trace.generation) || trace.generation < 1 || !Number.isFinite(row.runtime_ms) || row.runtime_ms < 0) {
+      throw new Error(`${sequence}/${variant}: lineage identity/chain mismatch at original frame ${frame.original_frame}`);
+    }
+    if (!Array.isArray(row.loss_reasons)) throw new Error(`${sequence}/${variant}: malformed lineage loss reasons`);
+    const seen = new Set();
+    for (const loss of row.loss_reasons) {
+      const key = `${loss?.faceId}/${loss?.semanticId}`;
+      if (loss?.faceId !== frame.face_id || !EXPECTED_IDS.includes(loss.semanticId) ||
+          typeof loss.reason !== "string" || !loss.reason || seen.has(key) ||
+          frame.points[loss.semanticId]?.state !== "lost") {
+        throw new Error(`${sequence}/${variant}: invalid/duplicate lineage loss reason at ${frame.original_frame}/${key}`);
+      }
+      seen.add(key);
+    }
+    for (const point of frame.points) {
+      const key = `${frame.face_id}/${point.semantic_id}`;
+      if ((point.state === "lost") !== seen.has(key)) {
+        throw new Error(`${sequence}/${variant}: lineage loss list disagrees with prediction at ${frame.original_frame}/${key}`);
+      }
+    }
+  }
+}
+
+function validateStages(stages, predictions, sequence, variant) {
+  for (const [index, row] of stages.entries()) {
+    const expected = predictions[index];
+    if (row.nextFrameIndex !== expected.frame_index || row.previousFrameIndex !== expected.frame_index - 1 ||
+        !Number.isFinite(row.trackerMs) || row.trackerMs < 0 || !Number.isFinite(row.unattributedMs) || row.unattributedMs < 0 ||
+        !Number.isSafeInteger(row.schedulerYieldCount) || row.schedulerYieldCount < 0 ||
+        !Number.isFinite(row.schedulerWaitMs) || row.schedulerWaitMs < 0 ||
+        !row.stagesMs || Object.values(row.stagesMs).some(value => !Number.isFinite(value) || value < 0)) {
+      throw new Error(`${sequence}/${variant}: invalid stage timing at target frame ${expected.original_frame}`);
+    }
+    const attributed = Object.values(row.stagesMs).reduce((sum, value) => sum + value, 0);
+    if (Math.abs(row.trackerMs - attributed - row.unattributedMs) > Math.max(1e-5, row.trackerMs * 1e-8)) {
+      throw new Error(`${sequence}/${variant}: stage timing does not reconcile at target frame ${expected.original_frame}`);
+    }
+  }
+}
+
 async function readRun(directory, sequence, variant, repeat) {
   const checksumEntries = await verifyChecksums(directory);
   const freeze = JSON.parse(await readFile(join(directory, "freeze.json"), "utf8"));
@@ -129,6 +274,7 @@ async function readRun(directory, sequence, variant, repeat) {
   if (configured.effective_config.pyramidReuseEnabled !== Boolean(freeze.experiment_options.pyramid_reuse)) {
     throw new Error(`${sequence}/${variant}/${repeat}: cache setting differs from effective config`);
   }
+  validateTrustedP2Config(configured, freeze, variant, synthetic);
   const summary = JSON.parse(await readFile(join(directory, `run_${sequence}.json`), "utf8"));
   const summaryRun = summary.algorithms?.[key];
   const predictionFile = summaryRun?.prediction_file;
@@ -146,9 +292,12 @@ async function readRun(directory, sequence, variant, repeat) {
   const lineage = JSON.parse(await readFile(join(directory, lineageFile), "utf8"));
   const diagnostics = JSON.parse(await readFile(join(directory, `diagnostics_${sequence}_${key}.json`), "utf8"));
   const stages = JSON.parse(await readFile(join(directory, `stages_${sequence}_${key}.json`), "utf8"));
-  if (lineage.length !== predictions.length || diagnostics.status !== "complete" ||
-      diagnostics.rows.length !== predictions.length * 50 || stages.status !== "complete" ||
+  if (!Array.isArray(lineage) || lineage.length !== predictions.length || diagnostics.status !== "complete" ||
+      !Array.isArray(diagnostics.rows) || stages.status !== "complete" || !Array.isArray(stages.rows) ||
       stages.rows.length !== predictions.length) throw new Error(`${sequence}/${variant}/${repeat}: incomplete lineage/diagnostic/stage artifacts`);
+  validateDiagnostics(diagnostics.rows, predictions, freeze, variant, synthetic);
+  validateLineage(lineage, predictions, freeze, configured, variant, synthetic);
+  validateStages(stages.rows, predictions, sequence, variant);
   if (!summaryRun || summaryRun.config_hash !== configured.config_hash) throw new Error(`${sequence}/${variant}/${repeat}: summary config hash mismatch`);
   for (const trace of diagnostics.rows) {
     if (Boolean(trace.backwardAttempted) !== (trace.backwardStatus !== null)) {
