@@ -6,7 +6,7 @@ Evidence class: **synthetic-only**. This was a baseline verification run with no
 
 The separately locked protocol is `P3_HELDOUT120_PROTOCOL.json` (SHA-256 `97afd135ad2dc08a4260e7caa1bffa01d88ead46c0ded921def9fd7d2e6c9112`). The frozen runner commit was `cc013b6d2f848b88810d8e7528a255af153e87b9`; the effective configs were M1 `c144aeeb534fdfd24a0831c94bf7368aa175a52a50300c87884adb65ef50f723` and M2 `e20b234a98379e10684b7ac2c67f57aeacd306deffd87c3db32f52f96ff776ef`.
 
-Raw predictions, per-point lineage, and full per-frame diagnostics remain in the private temporary output folder `C:\Users\ACER\AppData\Local\Temp\vf046-p3-heldout120-f08d75be5d5b4f2c9adcf7132303d9a3`. Its `checksums.sha256` covers the aggregate JSON and CSV files. The aggregate summary SHA-256 is `50e23f0d58d642d6eb1bb5993d27beeaadaceef0214c3d1e499a6501e59a7fcd`.
+The private output contains the aggregate summary, per-frame metrics, resource measurements, and checksum manifest outside the repository. The available per-frame CSV is aggregated by frame; it does not contain point coordinates, per-ID loss lineage, or per-region error rows. The aggregate summary SHA-256 is `50e23f0d58d642d6eb1bb5993d27beeaadaceef0214c3d1e499a6501e59a7fcd`.
 
 ## Results
 

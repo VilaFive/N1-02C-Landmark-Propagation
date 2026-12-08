@@ -49,12 +49,28 @@ test("empty support and lost-only frames are N/A, and noneligible IDs do not ent
   assert.equal(empty.nmeMicro, null);
   assert.equal(empty.pixelMean, null);
   const lost = scoreSyntheticFrame({sequenceId: "synthetic", frameIndex: 2, eligibleIds: [0], groundTruth: truth,
-    predictions: [{semantic_id: 0, state: "lost", x: null, y: null},
-      {semantic_id: 99, state: "proposed", x: 0, y: 0}], normalizer});
+    predictions: [{semantic_id: 0, state: "lost", x: null, y: null}], normalizer});
   assert.equal(lost.eligible, 1);
   assert.equal(lost.proposed, 0);
   assert.equal(lost.nmeMicro, null);
   assert.equal(lost.pck, 0);
+});
+
+test("invalid normalizer keeps coverage and PCK while normalized metrics remain N/A", () => {
+  const score = scoreSyntheticFrame({sequenceId: "synthetic", frameIndex: 3, eligibleIds: [0, 1], groundTruth: truth,
+    predictions: [{semantic_id: 0, state: "proposed", x: 3, y: 0}, {semantic_id: 1, state: "lost", x: null, y: null}], normalizer: null});
+  assert.equal(score.invalidNormalizer, true);
+  assert.equal(score.eligible, 2);
+  assert.equal(score.proposed, 1);
+  assert.equal(score.coverage, 0.5);
+  assert.equal(score.pck, 0.5);
+  assert.equal(score.pixelMean, 3);
+  assert.equal(score.nmeMicro, null);
+  assert.equal(score.nmeMacro, null);
+  const common = commonSupportNme({eligibleIds: [0], groundTruth: truth, normalizer: null,
+    predictionsByMethod: {A: [{semantic_id: 0, state: "proposed", x: 1, y: 0}], B: [{semantic_id: 0, state: "proposed", x: 2, y: 0}]}});
+  assert.deepEqual(common.commonIds, [0]);
+  assert.deepEqual(common.nmeByMethod, {A: null, B: null});
 });
 
 test("common-support NME compares only IDs proposed by every selected method", () => {
@@ -66,6 +82,10 @@ test("common-support NME compares only IDs proposed by every selected method", (
   assert.deepEqual(result.commonIds, [0]);
   assert.equal(result.nmeByMethod.A, 0.1);
   assert.equal(result.nmeByMethod.B, 0.2);
+  assert.throws(() => commonSupportNme({eligibleIds: [0], groundTruth: truth, normalizer,
+    predictionsByMethod: {A: [{semantic_id: 99, state: "proposed", x: 1, y: 0}]}}), /unknown semantic ID/);
+  assert.throws(() => commonSupportNme({eligibleIds: [0], groundTruth: truth, normalizer,
+    predictionsByMethod: {A: [{semantic_id: 0, state: "proposed", x: 1, y: 0}, {semantic_id: 0, state: "lost", x: null, y: null}]}}), /duplicate/);
 });
 
 test("malformed IDs, coordinates, and normalizers fail closed", () => {
@@ -74,8 +94,12 @@ test("malformed IDs, coordinates, and normalizers fail closed", () => {
     {semantic_id: 0, state: "proposed", x: 1, y: 0}, {semantic_id: 0, state: "proposed", x: 2, y: 0}],
   }), /duplicate/);
   assert.throws(() => scoreSyntheticFrame({...base, predictions: [{semantic_id: 0, state: "proposed", x: NaN, y: 0}]}), /finite/);
-  assert.throws(() => scoreSyntheticFrame({...base, predictions: [], normalizer: 0}), /finite and positive/);
+  const invalidNormalizer = scoreSyntheticFrame({...base, predictions: [{semantic_id: 0, state: "proposed", x: 1, y: 0}], normalizer: 0});
+  assert.equal(invalidNormalizer.nmeMicro, null);
+  assert.equal(invalidNormalizer.coverage, 1);
+  assert.equal(invalidNormalizer.pck, 1);
   assert.throws(() => scoreSyntheticFrame({...base, eligibleIds: [77], predictions: []}), /lacks ground truth/);
   assert.throws(() => scoreSyntheticFrame({...base, groundTruth: [...truth, truth[0]], predictions: []}), /duplicate/);
   assert.throws(() => scoreSyntheticFrame({...base, predictions: [{semantic_id: 0, state: "lost", x: 0, y: 0}]}), /coordinates must be null/);
+  assert.throws(() => scoreSyntheticFrame({...base, predictions: [{semantic_id: 99, state: "proposed", x: 1, y: 0}]}), /unknown semantic ID/);
 });

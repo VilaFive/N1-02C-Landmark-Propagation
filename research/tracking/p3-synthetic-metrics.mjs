@@ -24,9 +24,11 @@ export function eyeCornerMidpointNormalizer(groundTruth) {
 
 export function scoreSyntheticFrame({sequenceId, frameIndex, eligibleIds, groundTruth, predictions, normalizer,
   thresholdPx = 5, regionForId = () => "unknown"}) {
-  if (!Number.isFinite(normalizer) || normalizer <= 0) throw new RangeError("Normalizer must be finite and positive");
+  const validNormalizer = Number.isFinite(normalizer) && normalizer > 0;
   if (!Number.isFinite(thresholdPx) || thresholdPx < 0) throw new RangeError("Threshold must be finite and nonnegative");
-  if (!Array.isArray(eligibleIds) || new Set(eligibleIds).size !== eligibleIds.length) throw new Error("Eligible IDs must be unique");
+  if (!Array.isArray(eligibleIds) || !eligibleIds.every(Number.isSafeInteger) || new Set(eligibleIds).size !== eligibleIds.length) {
+    throw new Error("Eligible IDs must be unique safe integers");
+  }
   const truthById = new Map();
   for (const point of groundTruth) {
     if (!Number.isSafeInteger(point.semanticId) || truthById.has(point.semanticId)) throw new Error("Ground truth has missing/duplicate semantic identity");
@@ -36,6 +38,7 @@ export function scoreSyntheticFrame({sequenceId, frameIndex, eligibleIds, ground
   const predictionById = new Map();
   for (const point of predictions) {
     if (!Number.isSafeInteger(point.semantic_id) || predictionById.has(point.semantic_id)) throw new Error("Prediction has duplicate/malformed semantic ID");
+    if (!truthById.has(point.semantic_id)) throw new Error(`Prediction has unknown semantic ID ${point.semantic_id}`);
     if (!["lost", "proposed"].includes(point.state)) throw new Error("Prediction state must be proposed or lost");
     const lost = point.state === "lost";
     if (lost && (point.x !== null || point.y !== null)) throw new Error("Lost prediction coordinates must be null");
@@ -53,10 +56,10 @@ export function scoreSyntheticFrame({sequenceId, frameIndex, eligibleIds, ground
     if (prediction) {
       proposed++;
       pixelError = Math.hypot(prediction.x - target.x, prediction.y - target.y);
-      normalizedError = pixelError / normalizer;
+      normalizedError = validNormalizer ? pixelError / normalizer : null;
       pck = pixelError <= thresholdPx;
       errors.push(pixelError);
-      normalizedErrors.push(normalizedError);
+      if (normalizedError !== null) normalizedErrors.push(normalizedError);
       if (pck) correct++;
     }
     rows.push({sequenceId, frameIndex, semanticId, region: regionForId(semanticId), eligible: true,
@@ -68,6 +71,7 @@ export function scoreSyntheticFrame({sequenceId, frameIndex, eligibleIds, ground
     pixelMedian: median(errors), pixelP95: percentile(errors, 0.95),
     nmeMicro: normalizedErrors.length ? normalizedErrors.reduce((sum, value) => sum + value, 0) / normalizedErrors.length : null,
     nmeMacro: normalizedErrors.length ? normalizedErrors.reduce((sum, value) => sum + value, 0) / normalizedErrors.length : null,
+    invalidNormalizer: !validNormalizer,
     pck: eligibleIds.length ? correct / eligibleIds.length : null,
     conditionalPck: proposed ? correct / proposed : null,
     rows, errors, normalizedErrors};
@@ -105,17 +109,39 @@ export function aggregateSyntheticFrames(scores) {
 }
 
 export function commonSupportNme({eligibleIds, groundTruth, predictionsByMethod, normalizer}) {
-  if (!Number.isFinite(normalizer) || normalizer <= 0) throw new RangeError("Normalizer must be finite and positive");
-  const truth = new Map(groundTruth.map(point => [point.semanticId, point.position]));
-  const maps = Object.entries(predictionsByMethod).map(([method, predictions]) => [method,
-    new Map(predictions.filter(point => point.state !== "lost" && Number.isFinite(point.x) && Number.isFinite(point.y))
-      .map(point => [point.semantic_id, {x: point.x, y: point.y}]))]);
+  const validNormalizer = Number.isFinite(normalizer) && normalizer > 0;
+  if (!Array.isArray(eligibleIds) || !eligibleIds.every(Number.isSafeInteger) || new Set(eligibleIds).size !== eligibleIds.length) {
+    throw new Error("Eligible IDs must be unique safe integers");
+  }
+  const truth = new Map();
+  for (const point of groundTruth) {
+    if (!Number.isSafeInteger(point.semanticId) || truth.has(point.semanticId)) throw new Error("Ground truth has missing/duplicate semantic identity");
+    truth.set(point.semanticId, point.position);
+  }
+  for (const id of eligibleIds) {
+    const position = truth.get(id);
+    if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y)) throw new Error(`Eligible ID ${id} lacks ground truth`);
+  }
+  const maps = Object.entries(predictionsByMethod).map(([method, predictions]) => {
+    const points = new Map();
+    for (const point of predictions) {
+      if (!Number.isSafeInteger(point.semantic_id) || points.has(point.semantic_id)) throw new Error(`${method}: prediction has duplicate/malformed semantic ID`);
+      if (!truth.has(point.semantic_id)) throw new Error(`${method}: prediction has unknown semantic ID ${point.semantic_id}`);
+      if (!["lost", "proposed"].includes(point.state)) throw new Error(`${method}: prediction state must be proposed or lost`);
+      if (point.state === "proposed" && (!Number.isFinite(point.x) || !Number.isFinite(point.y))) throw new Error(`${method}: proposed coordinates must be finite`);
+      if (point.state === "lost" && (point.x !== null || point.y !== null)) throw new Error(`${method}: lost coordinates must be null`);
+      if (point.state === "proposed") points.set(point.semantic_id, {x: point.x, y: point.y});
+    }
+    return [method, points];
+  });
   const ids = eligibleIds.filter(id => maps.every(([, points]) => points.has(id)));
   const errors = Object.fromEntries(maps.map(([method]) => [method, []]));
   for (const id of ids) {
     const target = truth.get(id);
     if (!target || !Number.isFinite(target.x) || !Number.isFinite(target.y)) throw new Error(`Common-support ID ${id} lacks ground truth`);
-    for (const [method, points] of maps) errors[method].push(Math.hypot(points.get(id).x - target.x, points.get(id).y - target.y) / normalizer);
+    for (const [method, points] of maps) {
+      if (validNormalizer) errors[method].push(Math.hypot(points.get(id).x - target.x, points.get(id).y - target.y) / normalizer);
+    }
   }
   return {commonIds: ids, nmeByMethod: Object.fromEntries(Object.entries(errors).map(([method, values]) => [method,
     values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null]))};

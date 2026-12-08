@@ -1,5 +1,11 @@
 # Nghiên cứu tracking M0–M2
 
+## Audit revisions — 08/12/2026
+
+- [P3 selector correction audit](./P3_SELECTOR_AUDIT.md): complete locked candidate gates, null-safe metric handling, and historical evidence limits.
+- [P3 pairwise held-out aggregation audit](./P3_HELDOUT_PAIRWISE_AGGREGATION_AUDIT.md): corrected difficulty-specific pixel/runtime aggregation for future runs; historical raw output unavailable for correction.
+- [P3 held-out 120 metric audit](./P3_HELDOUT120_METRIC_AUDIT.md): verified retained checksums and reanalyzed tracked offsets without rerunning or selecting on held-out data.
+
 ## Phạm vi và khả năng tái lập
 
 Đây là PoC browser-local bằng TypeScript thuần; benchmark ban đầu chạy bằng Node, không phải browser. Checkpoint 2026-12-02 bổ sung benchmark synthetic chạy trong browser tích hợp, không phải CVAT. Không cần model, weights hay dependency mới. Chỉ dùng synthetic pixels; không đọc video DMD, gold/hidden labels, dữ liệu trường học hoặc dữ liệu riêng tư. Kết quả không xác nhận chất lượng khuôn mặt thực.

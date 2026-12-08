@@ -7,6 +7,7 @@ import {performance} from "node:perf_hooks";
 import {execFileSync} from "node:child_process";
 import {createCopyTracker,trackPairWithDiagnostics} from "../../dist/packages/qc-core/src/tracking/index.js";
 import {aggregateSyntheticFrames,commonSupportNme,eyeCornerMidpointNormalizer,scoreSyntheticFrame} from "./p3-synthetic-metrics.mjs";
+import {summarizeHeldoutDifficulty} from "./heldout-aggregation.mjs";
 import {makeValidationPair} from "./validation-fixtures.mjs";
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
@@ -44,10 +45,10 @@ for(const c of protocol.held_out_test.cases)for(const seed of protocol.held_out_
  const common=commonSupportNme({eligibleIds:f.eligible,groundTruth:f.expected,predictionsByMethod:Object.fromEntries(Object.entries(methodPred).map(([m,p])=>[m,p])),normalizer:norm});
  pairs.push({fixture_id:c.id,seed,common_slots:common.commonIds.length,...Object.fromEntries(Object.entries(common.nmeByMethod).map(([m,v])=>[`common_nme_${m}`,v]))});
 }
-const summaries=["M0","M1","M2"].map(method=>{const xs=rows.filter(r=>r.method===method),agg=aggregateSyntheticFrames(xs.map(r=>r.score));return {method,eligible:agg.eligible,proposed:agg.proposed,lost:agg.lost,coverage:agg.coverage,pixel_mean:agg.pixelMean,pixel_median:agg.pixelMedian,pixel_p95:agg.pixelP95,nme_micro:agg.nmeMicro,nme_macro:agg.nmeMacro,pck_at_5px:agg.pck,conditional_pck_at_5px:agg.conditionalPck,runtime_median_ms:median(xs.map(r=>r.runtime_ms)),runtime_p95_ms:rank95(xs.map(r=>r.runtime_ms)),by_difficulty:Object.fromEntries([...new Set(xs.map(r=>r.difficulty))].map(d=>{const g=xs.filter(r=>r.difficulty===d),a=aggregateSyntheticFrames(g.map(r=>r.score));return[d,{eligible:a.eligible,proposed:a.proposed,lost:a.lost,coverage:a.coverage,nme_micro:a.nmeMicro,pck_at_5px:a.pck}]}))};});
+const summaries=["M0","M1","M2"].map(method=>{const xs=rows.filter(r=>r.method===method),agg=aggregateSyntheticFrames(xs.map(r=>r.score));return {method,eligible:agg.eligible,proposed:agg.proposed,lost:agg.lost,coverage:agg.coverage,pixel_mean:agg.pixelMean,pixel_median:agg.pixelMedian,pixel_p95:agg.pixelP95,nme_micro:agg.nmeMicro,nme_macro:agg.nmeMacro,pck_at_5px:agg.pck,conditional_pck_at_5px:agg.conditionalPck,runtime_median_ms:median(xs.map(r=>r.runtime_ms)),runtime_p95_ms:rank95(xs.map(r=>r.runtime_ms)),by_difficulty:Object.fromEntries([...new Set(xs.map(r=>r.difficulty))].map(d=>[d,summarizeHeldoutDifficulty(xs,d)]))};});
 await mkdir(out,{recursive:true});
 const result={schema:"vf046-p3-heldout-baseline-results-v1",evidence_class:"synthetic-only",selection_prohibited:true,freeze_sha256:hash(freezeBytes),source_head:freeze.source_head,protocol_sha256:hash(protoBytes),test_manifest_sha256:hash(manifestBytes),seeds:protocol.held_out_test.seeds,case_count:protocol.held_out_test.cases.length,pair_count:rows.length,methods:summaries,common_support:pairs,long_sequence:{status:"not_run",reason:"This runner scores pairwise fixtures. The separate 120-frame held-out schedule was not executed."}};
 await writeFile(resolve(out,"heldout_summary.json"),JSON.stringify(result,null,2)+"\n");
-await writeFile(resolve(out,"heldout_methods.csv"),csv(summaries.flatMap(s=>Object.entries(s.by_difficulty).map(([difficulty,m])=>({split:"test",difficulty,method:s.method,eligible:m.eligible,proposed:m.proposed,lost:m.lost,coverage:m.coverage,nme_micro:m.nme_micro,pck_at_5px:m.pck_at_5px,pixel_mean:s.pixel_mean,pixel_median:s.pixel_median,pixel_p95:s.pixel_p95,runtime_median_ms:s.runtime_median_ms,runtime_p95_ms:s.runtime_p95_ms,sample_count:rows.filter(r=>r.method===s.method&&r.difficulty===difficulty).length})))));
+await writeFile(resolve(out,"heldout_methods.csv"),csv(summaries.flatMap(s=>Object.entries(s.by_difficulty).map(([difficulty,m])=>({split:"test",difficulty,method:s.method,...m})))));
 await writeFile(resolve(out,"heldout_frame_results.csv"),csv(rows.map(({score,...r})=>r)));
 console.log(JSON.stringify({pair_count:rows.length,methods:summaries.map(({method,coverage,nme_micro,pck_at_5px,runtime_median_ms,runtime_p95_ms})=>({method,coverage,nme_micro,pck_at_5px,runtime_median_ms,runtime_p95_ms})),long_sequence:"not_run"},null,2));

@@ -62,6 +62,7 @@ async function main() {
   const pixelHashes = Array(protocol.frame_count);
   const methodRows = [];
   const frameRows = [];
+  const pointRows = [];
   const memoryRows = [];
 
   for (const method of protocol.methods) {
@@ -107,8 +108,20 @@ async function main() {
       const normalizer = truth[frameIndex].normalizer;
       const predicted = prediction.frame.faces.flatMap(face => face.points.map(point => ({semantic_id: point.semanticId,
         state: point.position ? "proposed" : "lost", x: point.position?.x ?? null, y: point.position?.y ?? null})));
+      const regionForId = id => id <= 4 ? "left_eyebrow" : id <= 9 ? "right_eyebrow" : id <= 13 ? "nose" :
+        id <= 21 ? "left_eye" : id <= 29 ? "right_eye" : id <= 41 ? "outer_lip" : id <= 49 ? "inner_lip" : "unknown";
       const score = scoreSyntheticFrame({sequenceId, frameIndex, eligibleIds: target.eligible,
-        groundTruth: target.expected, predictions: predicted, normalizer, thresholdPx: 5});
+        groundTruth: target.expected, predictions: predicted, normalizer, thresholdPx: 5, regionForId});
+      const predictedById = new Map(predicted.map(point => [point.semantic_id, point]));
+      for (const point of score.rows) {
+        const predictionPoint = predictedById.get(point.semanticId);
+        const truthPoint = target.expected.find(item => item.semanticId === point.semanticId)?.position;
+        pointRows.push({method, frame_index: frameIndex, original_frame: protocol.source_frame_start + frameIndex,
+          semantic_id: point.semanticId, region: point.region, eligible: point.eligible,
+          prediction_state: predictionPoint?.state ?? "missing", prediction_x: predictionPoint?.x ?? null,
+          prediction_y: predictionPoint?.y ?? null, truth_x: truthPoint?.x ?? null, truth_y: truthPoint?.y ?? null,
+          proposed: point.proposed, pixel_error: point.pixelError, normalized_error: point.normalizedError, pck_at_5px: point.pck});
+      }
       frameRows.push({method, frame_index: frameIndex, original_frame: protocol.source_frame_start + frameIndex,
         eligible: score.eligible, proposed: score.proposed, lost: score.lost, coverage: score.coverage,
         nme_micro: score.nmeMicro, pck_at_5px: score.pck, pixel_mean: score.pixelMean,
@@ -156,9 +169,10 @@ async function main() {
   const summaryBytes = `${JSON.stringify(summary, null, 2)}\n`;
   await writeFile(resolve(output, "heldout120_summary.json"), summaryBytes, {flag: "wx"});
   await writeFile(resolve(output, "heldout120_frame_metrics.csv"), csv(frameRows), {flag: "wx"});
+  await writeFile(resolve(output, "heldout120_point_metrics.csv"), csv(pointRows), {flag: "wx"});
   await writeFile(resolve(output, "heldout120_resource_usage.csv"), csv(memoryRows), {flag: "wx"});
   const checksumRows = [];
-  for (const name of ["heldout120_summary.json", "heldout120_frame_metrics.csv", "heldout120_resource_usage.csv"]) {
+  for (const name of ["heldout120_summary.json", "heldout120_frame_metrics.csv", "heldout120_point_metrics.csv", "heldout120_resource_usage.csv"]) {
     checksumRows.push(`${hash(await readFile(resolve(output, name)))}  ${name}`);
   }
   await writeFile(resolve(output, "checksums.sha256"), `${checksumRows.join("\n")}\n`);
