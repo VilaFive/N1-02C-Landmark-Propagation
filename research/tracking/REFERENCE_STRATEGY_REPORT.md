@@ -26,3 +26,20 @@ A secondary NME summary was computed after the frozen pixel-error selection, usi
 The adaptive policy is **not selected**: overall coverage fell by 10.17 and 8.14 percentage points against consecutive M2, outside the predeclared 1 pp budget. It reduced error among common proposals and had no >5 px gross proposals in these fixtures, but first/carried losses were higher. The fixed seed strategy performed poorly as anchor age increased and produced gross errors. These results do not support replacing consecutive M2.
 
 The untouched seed 46413 was not run because no candidate passed the dev gates. There was one sequence per policy per seed, only gradual 2D translation, and no DMD or real-face evidence. The artifact `reference-strategy-dev-results.json` contains per-frame scores, loss counts, anchor switches, point errors, effective-config hash `d43ddc96f373216d4b799b3970ff85ced1751c6900c919aeb9f5b471c62327f6`, and source provenance (SHA-256 `6b6e4c88564405992c4301d03192e578d2a972c6dfa688ce58f94804207ca411`). The post-hoc NME supplement has SHA-256 `a7c93d970895f48903eec4e01dee78122725aaa2024626f45c0b52c786b30fbb`. Both are synthetic and neither is a frozen production candidate.
+
+## Corrected Adaptive Reference V2 development study — 2026-12-08
+
+The preregistered protocol is `REFERENCE_STRATEGY_V2_PROTOCOL.json` (SHA-256 `450ecd416ef862f124bd5530f0b4be9c7b6ae87e28fbc9a82c44787b7d1f6afb`). The final locked run used source `f4654e363dd175964f88b8cb6901f477b4ddfe66`, Node v22.17.1, two new 120-frame synthetic development sequences (seeds 46501 and 46507), 256×192 images, and the same M2 config (`d43ddc96f373216d4b799b3970ff85ced1751c6900c919aeb9f5b471c62327f6`). The image fixture applies the preregistered acceleration and reversal schedule; a regression test verifies frame 1 pixels differ from the seed. Strategies are consecutive M2, fixed-seed reference, and adaptive V2 with maximum anchor age 8 and same-step consecutive fallback for active point slots rejected by the anchor.
+
+| Seed | Strategy | Coverage | Common-support NME | PCK@5 | Gross >5 px | First / carried losses | Anchor switches / max age | Fallback slots | Median runtime ms |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 46501 | Consecutive M2 | 100.00% | 0.3225% | 100.00% | 0 | 0 / 0 | 0 / 1 | 0 | 221.11 |
+| 46501 | Fixed seed | 72.12% | 0.1695% | 72.12% | 0 | 24 / 1,635 | 0 / 119 | 0 | 136.80 |
+| 46501 | Adaptive V2 | 100.00% | 0.1789% | 100.00% | 0 | 0 / 0 | 14 / 8 | 6 | 214.64 |
+| 46507 | Consecutive M2 | 100.00% | 0.2903% | 100.00% | 0 | 0 / 0 | 0 / 1 | 0 | 218.20 |
+| 46507 | Fixed seed | 63.71% | 3.9039% | 63.08% | 38 | 33 / 2,126 | 0 / 119 | 0 | 120.23 |
+| 46507 | Adaptive V2 | 100.00% | 0.1861% | 100.00% | 0 | 0 / 0 | 14 / 8 | 7 | 218.95 |
+
+The 5,950 common eligible slots per seed gave an adaptive common-support NME reduction of 44.52% and 35.88% versus consecutive M2. Coverage and PCK did not fall; gross errors did not increase; median runtime ratios were 0.971× and 1.003×. The adaptive strategy met the preregistered development gates on both seeds. Fixed-seed reference demonstrates the stale-reference capture/coverage risk, especially on seed 46507.
+
+The untouched test seeds 46513 and 46519 remain unopened. This is a synthetic development gate result only: it does not promote an algorithm for product use, change M1/M2 defaults, validate real faces, or establish DMD accuracy. The checksummed result is `reference-strategy-v2-dev-results-20261208.json`; `REFERENCE_STRATEGY_V2_CHECKSUMS.sha256` seals the result and protocol. The artifact records per-frame errors/metrics, config, protocol hash, source SHA, runtime and `heldout_opened: false`.

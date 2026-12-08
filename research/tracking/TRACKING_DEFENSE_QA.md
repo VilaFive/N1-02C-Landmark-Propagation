@@ -37,3 +37,5 @@
 **Was the five-sequence acceptance repeated?** No. Its original report hash and 60 freeze checksum entries were verified, then copied to ignored private local storage. The benchmark remains tied to source checkpoint `0b4cd2052a75207377585d3afe89d39d62c4b59d`; it is not evidence from the later report HEAD.
 
 **What is the next useful action?** Lead supplies the reviewed R02 package and evaluator confirms the permitted aggregate handoff; then run only the authorized locked methods and keep gold access with the evaluator.
+
+**What did Adaptive Reference V2 change?** On two preregistered 120-frame synthetic acceleration/reversal development sequences, an 8-frame anchor cap plus same-step consecutive fallback preserved 100% coverage and PCK while reducing common-support NME by 44.52% and 35.88% versus consecutive M2. The two locked test seeds remain unopened. This passes only the synthetic development gate; no product default or real-data claim changes.
