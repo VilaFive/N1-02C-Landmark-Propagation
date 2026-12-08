@@ -1,0 +1,6 @@
+{
+  "schema": "vf046-p3-candidate-configs-v1",
+  "selected_candidates": [],
+  "selection_result": "No one-factor candidate met the preregistered gates; no controlled combination was justified.",
+  "baseline_freeze": "p3-candidate-freeze.json"
+}

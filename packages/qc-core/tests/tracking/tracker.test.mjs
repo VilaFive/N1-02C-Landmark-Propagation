@@ -519,10 +519,20 @@ test("validation rejects bad identity, order, dimensions, buffers, IDs, seed sta
   assert.throws(() => createForwardBackwardTracker({fbThreshold: 0}), /fbThreshold/);
   assert.throws(() => createLucasKanadeTracker({coarseSearchRadius: 0}), /coarseSearchRadius/);
   assert.throws(() => createLucasKanadeTracker({coarseSearchMinMargin: Number.NaN}), /coarseSearchMinMargin/);
-  assert.throws(() => createLucasKanadeTracker({maxLevel: 4}), /maxLevel/);
+  assert.throws(() => createLucasKanadeTracker({maxLevel: 5}), /maxLevel/);
   assert.throws(() => createLucasKanadeTracker({maxIterations: 0}), /maxIterations/);
   assert.throws(() => createLucasKanadeTracker({epsilon: Number.NaN}), /epsilon/);
   assert.throws(() => createLucasKanadeTracker({minEigenvalue: -1}), /minEigenvalue/);
+});
+
+test("research maxLevel 4 builds an additional pyramid level without changing defaults", async () => {
+  const pair = makePair({width: 512, height: 384, seed: 74104, transform: {dx: 2, dy: -1}});
+  const run = await trackPairWithDiagnostics(pair.input, signal(), "m1", {...config, maxLevel: 4});
+  assert.equal(run.result.status, "available");
+  assert.equal(run.result.frame.algorithm, "lucas-kanade-pyramidal-v2");
+  assert.equal(createLucasKanadeTracker().algorithm, "lucas-kanade-pyramidal-v2");
+  assert.ok(run.result.frame.faces[0].points.every(point => point.position === null ||
+    (Number.isFinite(point.position.x) && Number.isFinite(point.position.y))));
 });
 
 test("missing and duplicate-coordinate landmarks preserve their semantic IDs", async () => {

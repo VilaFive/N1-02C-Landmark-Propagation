@@ -1,0 +1,318 @@
+{
+  "schema": "vf046-p3-heldout-baseline-results-v1",
+  "evidence_class": "synthetic-only",
+  "selection_prohibited": true,
+  "freeze_sha256": "5426ac9e40ff2a8baf66431ada5660ea778eb0fd068d3ad3a22cb6ac08c81e07",
+  "source_head": "91f372a85ee71dc825ed5d95b8869831889eb1de",
+  "protocol_sha256": "c502c1cffc4c6dae4105c7f390f11f59cac831908ec050f48bb14cf9305fd359",
+  "test_manifest_sha256": "cffec98ed80642e7081d5df4d8bcb3d420deb2d0589a1e34a9cfd5099aa8467d",
+  "seeds": [
+    91003,
+    91009,
+    91019
+  ],
+  "case_count": 7,
+  "pair_count": 63,
+  "methods": [
+    {
+      "method": "M0",
+      "eligible": 1050,
+      "proposed": 1050,
+      "lost": 0,
+      "coverage": 1,
+      "pixel_mean": 4.198698704641606,
+      "pixel_median": 0.4045985664828741,
+      "pixel_p95": 14.866068747318506,
+      "nme_micro": 0.18417244037224348,
+      "nme_macro": 0.18417244037224406,
+      "pck_at_5px": 0.6657142857142857,
+      "conditional_pck_at_5px": 0.6657142857142857,
+      "runtime_median_ms": 0.07179999999971187,
+      "runtime_p95_ms": 0.25489999999990687,
+      "by_difficulty": {
+        "easy": {
+          "eligible": 300,
+          "proposed": 300,
+          "lost": 0,
+          "coverage": 1,
+          "nme_micro": 0.33685295545149885,
+          "pck_at_5px": 0.5
+        },
+        "medium": {
+          "eligible": 300,
+          "proposed": 300,
+          "lost": 0,
+          "coverage": 1,
+          "nme_micro": 0.3051582911599288,
+          "pck_at_5px": 0.36
+        },
+        "hard": {
+          "eligible": 450,
+          "proposed": 450,
+          "lost": 0,
+          "coverage": 1,
+          "nme_micro": 0.0017281964609498573,
+          "pck_at_5px": 0.98
+        }
+      }
+    },
+    {
+      "method": "M1",
+      "eligible": 1050,
+      "proposed": 746,
+      "lost": 304,
+      "coverage": 0.7104761904761905,
+      "pixel_mean": 0.3495746546783765,
+      "pixel_median": 0.05474582387065846,
+      "pixel_p95": 2.0505414447299923,
+      "nme_micro": 0.014582172603934504,
+      "nme_macro": 0.025367907838578216,
+      "pck_at_5px": 0.7028571428571428,
+      "conditional_pck_at_5px": 0.9892761394101877,
+      "runtime_median_ms": 236.40629999999965,
+      "runtime_p95_ms": 5991.6639,
+      "by_difficulty": {
+        "easy": {
+          "eligible": 300,
+          "proposed": 300,
+          "lost": 0,
+          "coverage": 1,
+          "nme_micro": 0.0006711189880648183,
+          "pck_at_5px": 1
+        },
+        "medium": {
+          "eligible": 300,
+          "proposed": 300,
+          "lost": 0,
+          "coverage": 1,
+          "nme_micro": 0.007807149852811497,
+          "pck_at_5px": 1
+        },
+        "hard": {
+          "eligible": 450,
+          "proposed": 146,
+          "lost": 304,
+          "coverage": 0.3244444444444444,
+          "nme_micro": 0.057087808974467455,
+          "pck_at_5px": 0.30666666666666664
+        }
+      }
+    },
+    {
+      "method": "M2",
+      "eligible": 1050,
+      "proposed": 684,
+      "lost": 366,
+      "coverage": 0.6514285714285715,
+      "pixel_mean": 0.11720101683007694,
+      "pixel_median": 0.03958926460695519,
+      "pixel_p95": 0.33481999236101884,
+      "nme_micro": 0.00433849649277069,
+      "nme_macro": 0.012225543286145162,
+      "pck_at_5px": 0.6514285714285715,
+      "conditional_pck_at_5px": 1,
+      "runtime_median_ms": 314.8269,
+      "runtime_p95_ms": 5854.3706,
+      "by_difficulty": {
+        "easy": {
+          "eligible": 300,
+          "proposed": 299,
+          "lost": 1,
+          "coverage": 0.9966666666666667,
+          "nme_micro": 0.0006635244913119178,
+          "pck_at_5px": 0.9966666666666667
+        },
+        "medium": {
+          "eligible": 300,
+          "proposed": 300,
+          "lost": 0,
+          "coverage": 1,
+          "nme_micro": 0.007807149852811497,
+          "pck_at_5px": 1
+        },
+        "hard": {
+          "eligible": 450,
+          "proposed": 85,
+          "lost": 365,
+          "coverage": 0.18888888888888888,
+          "nme_micro": 0.00502344496834636,
+          "pck_at_5px": 0.18888888888888888
+        }
+      }
+    }
+  ],
+  "common_support": [
+    {
+      "fixture_id": "test-unseen-translation",
+      "seed": 91003,
+      "common_slots": 50,
+      "common_nme_M0": 0.6558559741464045,
+      "common_nme_M1": 0.00006235253718928378,
+      "common_nme_M2": 0.00006235253718928378
+    },
+    {
+      "fixture_id": "test-unseen-translation",
+      "seed": 91009,
+      "common_slots": 50,
+      "common_nme_M0": 0.6558559741464045,
+      "common_nme_M1": 0.0000602975462999564,
+      "common_nme_M2": 0.0000602975462999564
+    },
+    {
+      "fixture_id": "test-unseen-translation",
+      "seed": 91019,
+      "common_slots": 50,
+      "common_nme_M0": 0.6558559741464045,
+      "common_nme_M1": 0.00006108054545703869,
+      "common_nme_M2": 0.00006108054545703869
+    },
+    {
+      "fixture_id": "test-unseen-subpixel",
+      "seed": 91003,
+      "common_slots": 50,
+      "common_nme_M0": 0.017849936756597448,
+      "common_nme_M1": 0.001272167111874748,
+      "common_nme_M2": 0.001272167111874748
+    },
+    {
+      "fixture_id": "test-unseen-subpixel",
+      "seed": 91009,
+      "common_slots": 50,
+      "common_nme_M0": 0.017849936756597448,
+      "common_nme_M1": 0.0012250180330127083,
+      "common_nme_M2": 0.0012250180330127083
+    },
+    {
+      "fixture_id": "test-unseen-subpixel",
+      "seed": 91019,
+      "common_slots": 49,
+      "common_nme_M0": 0.017849936756597448,
+      "common_nme_M1": 0.0013132251879709532,
+      "common_nme_M2": 0.0013132251879709532
+    },
+    {
+      "fixture_id": "test-unseen-rotation",
+      "seed": 91003,
+      "common_slots": 50,
+      "common_nme_M0": 0.2703364488324888,
+      "common_nme_M1": 0.006534246097816337,
+      "common_nme_M2": 0.006534246097816337
+    },
+    {
+      "fixture_id": "test-unseen-rotation",
+      "seed": 91009,
+      "common_slots": 50,
+      "common_nme_M0": 0.2703364488324888,
+      "common_nme_M1": 0.005940197164482674,
+      "common_nme_M2": 0.005940197164482674
+    },
+    {
+      "fixture_id": "test-unseen-rotation",
+      "seed": 91019,
+      "common_slots": 50,
+      "common_nme_M0": 0.2703364488324888,
+      "common_nme_M1": 0.007166196423777677,
+      "common_nme_M2": 0.007166196423777677
+    },
+    {
+      "fixture_id": "test-unseen-scale-affine",
+      "seed": 91003,
+      "common_slots": 50,
+      "common_nme_M0": 0.3399801334873681,
+      "common_nme_M1": 0.008757019599463541,
+      "common_nme_M2": 0.008757019599463541
+    },
+    {
+      "fixture_id": "test-unseen-scale-affine",
+      "seed": 91009,
+      "common_slots": 50,
+      "common_nme_M0": 0.3399801334873681,
+      "common_nme_M1": 0.008150882277740993,
+      "common_nme_M2": 0.008150882277740993
+    },
+    {
+      "fixture_id": "test-unseen-scale-affine",
+      "seed": 91019,
+      "common_slots": 50,
+      "common_nme_M0": 0.3399801334873681,
+      "common_nme_M1": 0.010294357553587779,
+      "common_nme_M2": 0.010294357553587779
+    },
+    {
+      "fixture_id": "test-repeated-texture",
+      "seed": 91003,
+      "common_slots": 0,
+      "common_nme_M0": null,
+      "common_nme_M1": null,
+      "common_nme_M2": null
+    },
+    {
+      "fixture_id": "test-repeated-texture",
+      "seed": 91009,
+      "common_slots": 0,
+      "common_nme_M0": null,
+      "common_nme_M1": null,
+      "common_nme_M2": null
+    },
+    {
+      "fixture_id": "test-repeated-texture",
+      "seed": 91019,
+      "common_slots": 0,
+      "common_nme_M0": null,
+      "common_nme_M1": null,
+      "common_nme_M2": null
+    },
+    {
+      "fixture_id": "test-low-contrast",
+      "seed": 91003,
+      "common_slots": 2,
+      "common_nme_M0": 0,
+      "common_nme_M1": 0.09532363004495585,
+      "common_nme_M2": 0.09532363004495585
+    },
+    {
+      "fixture_id": "test-low-contrast",
+      "seed": 91009,
+      "common_slots": 2,
+      "common_nme_M0": 0,
+      "common_nme_M1": 0.057153628511324106,
+      "common_nme_M2": 0.057153628511324106
+    },
+    {
+      "fixture_id": "test-low-contrast",
+      "seed": 91019,
+      "common_slots": 0,
+      "common_nme_M0": null,
+      "common_nme_M1": null,
+      "common_nme_M2": null
+    },
+    {
+      "fixture_id": "test-face-eye-mouth",
+      "seed": 91003,
+      "common_slots": 27,
+      "common_nme_M0": 0.005658424870301554,
+      "common_nme_M1": 0.001408933360202139,
+      "common_nme_M2": 0.001408933360202139
+    },
+    {
+      "fixture_id": "test-face-eye-mouth",
+      "seed": 91009,
+      "common_slots": 27,
+      "common_nme_M0": 0.005658424870301554,
+      "common_nme_M1": 0.0014218513123751427,
+      "common_nme_M2": 0.0014218513123751427
+    },
+    {
+      "fixture_id": "test-face-eye-mouth",
+      "seed": 91019,
+      "common_slots": 27,
+      "common_nme_M0": 0.005658424870301554,
+      "common_nme_M1": 0.0016891525569368033,
+      "common_nme_M2": 0.0016891525569368033
+    }
+  ],
+  "long_sequence": {
+    "status": "not_run",
+    "reason": "This runner scores pairwise fixtures. The separate 120-frame held-out schedule was not executed."
+  }
+}

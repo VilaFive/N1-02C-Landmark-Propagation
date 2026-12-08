@@ -1,0 +1,20 @@
+{
+  "schema": "vf046-p3-q7-stress-v1",
+  "evidence_class": "synthetic-dev-only",
+  "purpose": "opt-in stage profiling and small stress matrix; not candidate selection",
+  "seed": 93007,
+  "warmup_runs_per_case_method": 2,
+  "measured_repeats_per_case_method": 6,
+  "methods": ["M1", "M2"],
+  "cache": "off",
+  "cases": [
+    {"id":"medium-textured","width":256,"height":192,"texture":"face-proxy","transform":{"dx":2,"dy":1}},
+    {"id":"odd-dimensions","width":257,"height":193,"texture":"face-proxy","transform":{"dx":2,"dy":-1}},
+    {"id":"large-frame","width":512,"height":384,"texture":"face-proxy","transform":{"dx":6,"dy":-4}},
+    {"id":"low-texture","width":160,"height":120,"texture":"low","transform":{"dx":1,"dy":0}},
+    {"id":"repeated-pattern","width":256,"height":192,"texture":"checker","transform":{"dx":4,"dy":0}},
+    {"id":"border-motion","width":256,"height":192,"texture":"face-proxy","transform":{"dx":10,"dy":0}}
+  ],
+  "stage_semantics": "Stage milliseconds partition tracker wall time; scheduler yield/wait observations are already inside those measurements and are never added again.",
+  "status": "locked_not_run"
+}

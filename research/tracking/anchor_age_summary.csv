@@ -1,0 +1,4 @@
+strategy,status,anchor_age_median_frames,anchor_age_p95_frames,reference_switches,notes
+consecutive,baseline semantically adjacent,1,1,0,No non-adjacent anchor state
+fixed_seed,not_run,,,,Requires isolated non-adjacent reference API
+adaptive_keyframe,not_run,,,,Proposed thresholds are unvalidated

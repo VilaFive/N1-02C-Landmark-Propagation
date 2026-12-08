@@ -1,0 +1,25 @@
+{
+  "schema": "vf046-p3-heldout120-v1",
+  "evidence_class": "synthetic-only",
+  "purpose": "baseline-only long-sequence verification; no candidate selection or tuning",
+  "split": "held-out test extension, locked before execution",
+  "frame_count": 120,
+  "steps": 119,
+  "seed": 92003,
+  "source_frame_start": 12000,
+  "image_size": [256, 192],
+  "landmarks": 50,
+  "schedule": {
+    "dx_per_frame_px": 0.11,
+    "dy_per_frame_px": -0.17,
+    "rotation_per_frame_rad": 0.0008,
+    "scale_per_frame": 0,
+    "motion_truth_visibility": "scorer only; never passed to tracker"
+  },
+  "methods": ["M0", "M1", "M2"],
+  "config_source": "research/tracking/p3-one-factor-matrix.json baseline_config",
+  "cache": "off",
+  "metrics": ["coverage", "pixel error", "NME", "PCK@5px", "first loss", "drift by frame", "runtime", "array-buffer memory"],
+  "selection_prohibited": true,
+  "status": "locked_not_run"
+}

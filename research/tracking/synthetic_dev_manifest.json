@@ -1,0 +1,268 @@
+{
+  "schema": "vf046-p3-synthetic-split-manifest-v1",
+  "split": "dev",
+  "status": "development",
+  "must_not_be_used_for_selection": false,
+  "fixture_version": "vf50-bp1-synthetic-v2",
+  "generator": "validation-fixtures.mjs",
+  "generator_sha256": "9b73f54060f0f44b99796b0dc40e6cfce2367e17a3690d583987be6f7addd200",
+  "protocol_sha256": "c502c1cffc4c6dae4105c7f390f11f59cac831908ec050f48bb14cf9305fd359",
+  "seeds": [
+    50011,
+    50023,
+    50047
+  ],
+  "cases": [
+    {
+      "fixture_id": "dev-clean-translation",
+      "difficulty": "easy",
+      "family": "translation",
+      "scenario": {
+        "name": "dev-clean-translation",
+        "group": "motion",
+        "transform": {
+          "dx": 12,
+          "dy": 0
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-subpixel",
+      "difficulty": "easy",
+      "family": "subpixel",
+      "scenario": {
+        "name": "dev-subpixel",
+        "group": "motion",
+        "transform": {
+          "dx": 0.45,
+          "dy": -0.7
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-rotation-scale",
+      "difficulty": "medium",
+      "family": "rotation_scale",
+      "scenario": {
+        "name": "dev-rotation-scale",
+        "group": "motion",
+        "transform": {
+          "dx": 1,
+          "dy": -1,
+          "angle": 0.08,
+          "scale": 1.06
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-affine",
+      "difficulty": "medium",
+      "family": "affine",
+      "scenario": {
+        "name": "dev-affine",
+        "group": "motion",
+        "transform": {
+          "dx": -3,
+          "dy": 2,
+          "angle": -0.04,
+          "scale": 1.03,
+          "shear": 0.035
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-low-texture",
+      "difficulty": "hard",
+      "family": "low_texture",
+      "scenario": {
+        "name": "dev-low-texture",
+        "group": "quality",
+        "texture": "low",
+        "observable": false
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-aperture",
+      "difficulty": "hard",
+      "family": "aperture",
+      "scenario": {
+        "name": "dev-aperture",
+        "group": "quality",
+        "texture": "stripes",
+        "observable": false
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-noise-contrast",
+      "difficulty": "medium",
+      "family": "noise_contrast",
+      "scenario": {
+        "name": "dev-noise-contrast",
+        "group": "quality",
+        "effects": {
+          "noiseSigma": 18,
+          "contrast": 0.72
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-brightness",
+      "difficulty": "medium",
+      "family": "illumination",
+      "scenario": {
+        "name": "dev-brightness",
+        "group": "quality",
+        "effects": {
+          "brightness": 24,
+          "exposure": 1.15
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-gaussian-blur",
+      "difficulty": "hard",
+      "family": "blur",
+      "scenario": {
+        "name": "dev-gaussian-blur",
+        "group": "quality",
+        "effects": {
+          "gaussianBlurRadius": 2
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-motion-blur",
+      "difficulty": "hard",
+      "family": "blur",
+      "scenario": {
+        "name": "dev-motion-blur",
+        "group": "quality",
+        "effects": {
+          "motionBlurRadius": 3
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-partial-occlusion",
+      "difficulty": "hard",
+      "family": "occlusion",
+      "scenario": {
+        "name": "dev-partial-occlusion",
+        "group": "quality",
+        "effects": {
+          "occlusion": {
+            "center": [
+              0.5,
+              0.5
+            ],
+            "size": [
+              0.15,
+              0.18
+            ]
+          }
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    },
+    {
+      "fixture_id": "dev-face-brow-motion",
+      "difficulty": "hard",
+      "family": "nonrigid",
+      "scenario": {
+        "name": "dev-face-brow-motion",
+        "group": "synthetic-face-proxy",
+        "texture": "face-proxy",
+        "points": "face-proxy",
+        "deformation": {
+          "center": [
+            0.35,
+            0.36
+          ],
+          "amplitude": [
+            4,
+            -2
+          ],
+          "sigma": 30
+        }
+      },
+      "dimensions": {
+        "width": 512,
+        "height": 384
+      },
+      "frames": 2,
+      "visibility_policy": "eligible from synthetic target observability; scorer-only"
+    }
+  ],
+  "long_sequence": {
+    "frames": 120,
+    "steps": 119,
+    "motion": "gradual per-frame translation dx=0.20, dy=0.10; diagnostic/dev only seed 46046 excluded from candidate selection"
+  },
+  "created_before_tracking": true,
+  "dataset_sha256": "5fc57925ac12c90857785f279a5d81e42952b9c414fedd18ad55372bdde26637"
+}
