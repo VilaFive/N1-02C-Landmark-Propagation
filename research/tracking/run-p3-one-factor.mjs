@@ -107,11 +107,16 @@ async function main() {
     for (const arm of ["baseline", "candidate"]) {
       const rows = arm === "baseline" ? baselineRows : candidateRows;
       const aggregate = aggregateSyntheticFrames(rows.map(row => row.score));
+      const expPairs = pairRows.filter(row => row.experiment_id === experiment.id);
+      const supportSlots = expPairs.reduce((sum, row) => sum + row.common_slots, 0);
+      const commonNmeWeighted = arm === "baseline"
+        ? expPairs.reduce((sum, row) => sum + (row.common_nme_baseline ?? 0) * row.common_slots, 0)
+        : expPairs.reduce((sum, row) => sum + (row.common_nme_candidate ?? 0) * row.common_slots, 0);
       const groupCoverage = Object.fromEntries([...new Set(rows.map(row => row.difficulty))].map(group => [group,
         (() => { const xs = rows.filter(row => row.difficulty === group); const eligible = xs.reduce((sum, row) => sum + row.eligible, 0); return eligible ? xs.reduce((sum, row) => sum + row.proposed, 0) / eligible : null; })()]));
       summaries.push({experiment_id: experiment.id, arm, ...aggregate,
         runtime_median_ms: median(rows.map(row => row.runtime_ms)), runtime_p95_ms: percentile(rows.map(row => row.runtime_ms), 0.95),
-        common_nme_mean: mean(pairRows.filter(row => row.experiment_id === experiment.id).map(row => arm === "baseline" ? row.common_nme_baseline : row.common_nme_candidate)),
+        common_nme_mean: supportSlots ? commonNmeWeighted / supportSlots : null,
         coverage_by_difficulty: groupCoverage});
     }
   }
@@ -123,7 +128,7 @@ async function main() {
     const pckPass = candidate.pck >= baseline.pck;
     const p95Pass = candidate.pixelP95 <= baseline.pixelP95 + 0.5;
     const runtimePass = candidate.runtime_median_ms <= baseline.runtime_median_ms * 1.2 && candidate.runtime_p95_ms <= baseline.runtime_p95_ms * 1.2;
-    const coveragePass = coverageChange >= -0.01;
+    const coveragePass = coverageChange >= -0.01 - 1e-12;
     const qualityPass = nmeGain !== null && nmeGain >= 0.05;
     return {experiment_id: experiment.id, factor: experiment.factor, candidate_value: experiment.values[1],
       common_nme_relative_gain: nmeGain, absolute_coverage_change: coverageChange,
