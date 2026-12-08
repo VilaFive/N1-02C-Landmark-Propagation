@@ -1,0 +1,467 @@
+{
+  "experiment_id": "Q7-MEMORY-SYNTH-01",
+  "evidence_class": "synthetic-development",
+  "source_sha": "2c17da48ec169cc5922286aa29204d79d982690a",
+  "node": "v22.17.1",
+  "platform": "win32",
+  "architecture": "x64",
+  "gc_available": true,
+  "warmup_seed": 46301,
+  "measured_seeds": [
+    46307,
+    46313,
+    46319,
+    46321
+  ],
+  "frame_count": 12,
+  "image_size": [
+    128,
+    96
+  ],
+  "effective_config": {
+    "windowSize": 21,
+    "maxLevel": 2,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchEnabled": true,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001,
+    "pyramidReuseEnabled": false
+  },
+  "process_start": {
+    "rss_bytes": 37883904,
+    "heap_used_bytes": 5154376,
+    "external_bytes": 2163859,
+    "array_buffers_bytes": 16619
+  },
+  "after_warmup_gc": {
+    "rss_bytes": 44429312,
+    "heap_used_bytes": 5823408,
+    "external_bytes": 4362871,
+    "array_buffers_bytes": 1543067
+  },
+  "results": [
+    {
+      "seed": 46307,
+      "warmup": false,
+      "algorithm": "lucas-kanade-pyramidal-v2",
+      "config_hash": "df6ff56019d7bad259d182fd5d9b8ab9f1173d6aa188ca471c77642ad606835b",
+      "frames": 12,
+      "runtime_ms": 2088.5339999999997,
+      "before_release": {
+        "rss_bytes": 50003968,
+        "heap_used_bytes": 9568888,
+        "external_bytes": 4404419,
+        "array_buffers_bytes": 2274995
+      },
+      "sampled_peak": {
+        "rss_bytes": 50003968,
+        "heap_used_bytes": 9583608,
+        "external_bytes": 4404419,
+        "array_buffers_bytes": 2274995
+      },
+      "frame_samples": [
+        {
+          "frame_index": 1,
+          "rss_bytes": 43978752,
+          "heap_used_bytes": 6259752,
+          "external_bytes": 2613291,
+          "array_buffers_bytes": 408923
+        },
+        {
+          "frame_index": 2,
+          "rss_bytes": 44208128,
+          "heap_used_bytes": 8234672,
+          "external_bytes": 2772731,
+          "array_buffers_bytes": 643307
+        },
+        {
+          "frame_index": 3,
+          "rss_bytes": 44306432,
+          "heap_used_bytes": 7816528,
+          "external_bytes": 2941539,
+          "array_buffers_bytes": 812115
+        },
+        {
+          "frame_index": 4,
+          "rss_bytes": 44474368,
+          "heap_used_bytes": 7538160,
+          "external_bytes": 3105055,
+          "array_buffers_bytes": 975631
+        },
+        {
+          "frame_index": 5,
+          "rss_bytes": 44650496,
+          "heap_used_bytes": 7959496,
+          "external_bytes": 3297891,
+          "array_buffers_bytes": 1168467
+        },
+        {
+          "frame_index": 6,
+          "rss_bytes": 44929024,
+          "heap_used_bytes": 7969440,
+          "external_bytes": 3476067,
+          "array_buffers_bytes": 1346643
+        },
+        {
+          "frame_index": 7,
+          "rss_bytes": 49004544,
+          "heap_used_bytes": 8610984,
+          "external_bytes": 3667687,
+          "array_buffers_bytes": 1538263
+        },
+        {
+          "frame_index": 8,
+          "rss_bytes": 49500160,
+          "heap_used_bytes": 9570616,
+          "external_bytes": 3879259,
+          "array_buffers_bytes": 1749835
+        },
+        {
+          "frame_index": 9,
+          "rss_bytes": 49651712,
+          "heap_used_bytes": 9583608,
+          "external_bytes": 4057435,
+          "array_buffers_bytes": 1928011
+        },
+        {
+          "frame_index": 10,
+          "rss_bytes": 49831936,
+          "heap_used_bytes": 7447936,
+          "external_bytes": 4164743,
+          "array_buffers_bytes": 2035319
+        },
+        {
+          "frame_index": 11,
+          "rss_bytes": 50003968,
+          "heap_used_bytes": 9567720,
+          "external_bytes": 4404419,
+          "array_buffers_bytes": 2274995
+        }
+      ],
+      "after_release_gc": {
+        "rss_bytes": 49102848,
+        "heap_used_bytes": 5850016,
+        "external_bytes": 4404419,
+        "array_buffers_bytes": 1343723
+      }
+    },
+    {
+      "seed": 46313,
+      "warmup": false,
+      "algorithm": "lucas-kanade-pyramidal-v2",
+      "config_hash": "df6ff56019d7bad259d182fd5d9b8ab9f1173d6aa188ca471c77642ad606835b",
+      "frames": 12,
+      "runtime_ms": 2213.9097999999994,
+      "before_release": {
+        "rss_bytes": 49836032,
+        "heap_used_bytes": 6901496,
+        "external_bytes": 4320107,
+        "array_buffers_bytes": 2190683
+      },
+      "sampled_peak": {
+        "rss_bytes": 49836032,
+        "heap_used_bytes": 9906800,
+        "external_bytes": 4320107,
+        "array_buffers_bytes": 2190683
+      },
+      "frame_samples": [
+        {
+          "frame_index": 1,
+          "rss_bytes": 48144384,
+          "heap_used_bytes": 9906800,
+          "external_bytes": 2669499,
+          "array_buffers_bytes": 540075
+        },
+        {
+          "frame_index": 2,
+          "rss_bytes": 48111616,
+          "heap_used_bytes": 7312968,
+          "external_bytes": 2740551,
+          "array_buffers_bytes": 611127
+        },
+        {
+          "frame_index": 3,
+          "rss_bytes": 48394240,
+          "heap_used_bytes": 8119448,
+          "external_bytes": 2941539,
+          "array_buffers_bytes": 812115
+        },
+        {
+          "frame_index": 4,
+          "rss_bytes": 48508928,
+          "heap_used_bytes": 9358432,
+          "external_bytes": 3157187,
+          "array_buffers_bytes": 1027763
+        },
+        {
+          "frame_index": 5,
+          "rss_bytes": 48746496,
+          "heap_used_bytes": 9725464,
+          "external_bytes": 3344731,
+          "array_buffers_bytes": 1215307
+        },
+        {
+          "frame_index": 6,
+          "rss_bytes": 48910336,
+          "heap_used_bytes": 7621736,
+          "external_bytes": 3457331,
+          "array_buffers_bytes": 1327907
+        },
+        {
+          "frame_index": 7,
+          "rss_bytes": 48984064,
+          "heap_used_bytes": 7699752,
+          "external_bytes": 3635507,
+          "array_buffers_bytes": 1506083
+        },
+        {
+          "frame_index": 8,
+          "rss_bytes": 49254400,
+          "heap_used_bytes": 9130784,
+          "external_bytes": 3856447,
+          "array_buffers_bytes": 1727023
+        },
+        {
+          "frame_index": 9,
+          "rss_bytes": 49467392,
+          "heap_used_bytes": 7143488,
+          "external_bytes": 3978415,
+          "array_buffers_bytes": 1848991
+        },
+        {
+          "frame_index": 10,
+          "rss_bytes": 49631232,
+          "heap_used_bytes": 9866136,
+          "external_bytes": 4231535,
+          "array_buffers_bytes": 2102111
+        },
+        {
+          "frame_index": 11,
+          "rss_bytes": 49836032,
+          "heap_used_bytes": 6900328,
+          "external_bytes": 4320107,
+          "array_buffers_bytes": 2190683
+        }
+      ],
+      "after_release_gc": {
+        "rss_bytes": 49463296,
+        "heap_used_bytes": 5893680,
+        "external_bytes": 4320107,
+        "array_buffers_bytes": 1700075
+      }
+    },
+    {
+      "seed": 46319,
+      "warmup": false,
+      "algorithm": "lucas-kanade-pyramidal-v2",
+      "config_hash": "df6ff56019d7bad259d182fd5d9b8ab9f1173d6aa188ca471c77642ad606835b",
+      "frames": 12,
+      "runtime_ms": 2236.0594,
+      "before_release": {
+        "rss_bytes": 50241536,
+        "heap_used_bytes": 9331832,
+        "external_bytes": 4399127,
+        "array_buffers_bytes": 2269703
+      },
+      "sampled_peak": {
+        "rss_bytes": 50241536,
+        "heap_used_bytes": 9947928,
+        "external_bytes": 4399127,
+        "array_buffers_bytes": 2269703
+      },
+      "frame_samples": [
+        {
+          "frame_index": 1,
+          "rss_bytes": 48410624,
+          "heap_used_bytes": 8106592,
+          "external_bytes": 2607999,
+          "array_buffers_bytes": 478575
+        },
+        {
+          "frame_index": 2,
+          "rss_bytes": 48730112,
+          "heap_used_bytes": 8407056,
+          "external_bytes": 2776807,
+          "array_buffers_bytes": 647383
+        },
+        {
+          "frame_index": 3,
+          "rss_bytes": 48287744,
+          "heap_used_bytes": 9947928,
+          "external_bytes": 3001823,
+          "array_buffers_bytes": 872399
+        },
+        {
+          "frame_index": 4,
+          "rss_bytes": 48476160,
+          "heap_used_bytes": 6417464,
+          "external_bytes": 3198735,
+          "array_buffers_bytes": 943451
+        },
+        {
+          "frame_index": 5,
+          "rss_bytes": 48644096,
+          "heap_used_bytes": 7551472,
+          "external_bytes": 3283231,
+          "array_buffers_bytes": 1153807
+        },
+        {
+          "frame_index": 6,
+          "rss_bytes": 48873472,
+          "heap_used_bytes": 9428600,
+          "external_bytes": 3522907,
+          "array_buffers_bytes": 1393483
+        },
+        {
+          "frame_index": 7,
+          "rss_bytes": 49037312,
+          "heap_used_bytes": 7253728,
+          "external_bytes": 3626139,
+          "array_buffers_bytes": 1496715
+        },
+        {
+          "frame_index": 8,
+          "rss_bytes": 49737728,
+          "heap_used_bytes": 9110800,
+          "external_bytes": 3860523,
+          "array_buffers_bytes": 1731099
+        },
+        {
+          "frame_index": 9,
+          "rss_bytes": 49909760,
+          "heap_used_bytes": 9225640,
+          "external_bytes": 4048067,
+          "array_buffers_bytes": 1918643
+        },
+        {
+          "frame_index": 10,
+          "rss_bytes": 50077696,
+          "heap_used_bytes": 7510768,
+          "external_bytes": 4164743,
+          "array_buffers_bytes": 2035319
+        },
+        {
+          "frame_index": 11,
+          "rss_bytes": 50241536,
+          "heap_used_bytes": 9330664,
+          "external_bytes": 4399127,
+          "array_buffers_bytes": 2269703
+        }
+      ],
+      "after_release_gc": {
+        "rss_bytes": 50167808,
+        "heap_used_bytes": 5893704,
+        "external_bytes": 4399127,
+        "array_buffers_bytes": 1749227
+      }
+    },
+    {
+      "seed": 46321,
+      "warmup": false,
+      "algorithm": "lucas-kanade-pyramidal-v2",
+      "config_hash": "df6ff56019d7bad259d182fd5d9b8ab9f1173d6aa188ca471c77642ad606835b",
+      "frames": 12,
+      "runtime_ms": 2266.9328000000005,
+      "before_release": {
+        "rss_bytes": 50425856,
+        "heap_used_bytes": 8099496,
+        "external_bytes": 4362088,
+        "array_buffers_bytes": 2232664
+      },
+      "sampled_peak": {
+        "rss_bytes": 50425856,
+        "heap_used_bytes": 10304960,
+        "external_bytes": 4362088,
+        "array_buffers_bytes": 2232664
+      },
+      "frame_samples": [
+        {
+          "frame_index": 1,
+          "rss_bytes": 48259072,
+          "heap_used_bytes": 8020936,
+          "external_bytes": 2599064,
+          "array_buffers_bytes": 469640
+        },
+        {
+          "frame_index": 2,
+          "rss_bytes": 48541696,
+          "heap_used_bytes": 9050896,
+          "external_bytes": 2795976,
+          "array_buffers_bytes": 666552
+        },
+        {
+          "frame_index": 3,
+          "rss_bytes": 48721920,
+          "heap_used_bytes": 9510848,
+          "external_bytes": 2979444,
+          "array_buffers_bytes": 850020
+        },
+        {
+          "frame_index": 4,
+          "rss_bytes": 48885760,
+          "heap_used_bytes": 7342504,
+          "external_bytes": 3096120,
+          "array_buffers_bytes": 966696
+        },
+        {
+          "frame_index": 5,
+          "rss_bytes": 49115136,
+          "heap_used_bytes": 8226584,
+          "external_bytes": 3302400,
+          "array_buffers_bytes": 1172976
+        },
+        {
+          "frame_index": 6,
+          "rss_bytes": 49287168,
+          "heap_used_bytes": 10190832,
+          "external_bytes": 3523340,
+          "array_buffers_bytes": 1393916
+        },
+        {
+          "frame_index": 7,
+          "rss_bytes": 49496064,
+          "heap_used_bytes": 9499648,
+          "external_bytes": 3686856,
+          "array_buffers_bytes": 1557432
+        },
+        {
+          "frame_index": 8,
+          "rss_bytes": 49848320,
+          "heap_used_bytes": 7763352,
+          "external_bytes": 3818192,
+          "array_buffers_bytes": 1688768
+        },
+        {
+          "frame_index": 9,
+          "rss_bytes": 49963008,
+          "heap_used_bytes": 10084928,
+          "external_bytes": 4065572,
+          "array_buffers_bytes": 1936148
+        },
+        {
+          "frame_index": 10,
+          "rss_bytes": 50118656,
+          "heap_used_bytes": 10304960,
+          "external_bytes": 4236044,
+          "array_buffers_bytes": 2106620
+        },
+        {
+          "frame_index": 11,
+          "rss_bytes": 50425856,
+          "heap_used_bytes": 8098328,
+          "external_bytes": 4362088,
+          "array_buffers_bytes": 2232664
+        }
+      ],
+      "after_release_gc": {
+        "rss_bytes": 50126848,
+        "heap_used_bytes": 5919208,
+        "external_bytes": 4362088,
+        "array_buffers_bytes": 1700075
+      }
+    }
+  ]
+}

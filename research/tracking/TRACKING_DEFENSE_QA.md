@@ -12,6 +12,8 @@
 
 **Why did no candidate win?** No single factor met the required common-support NME improvement while preserving coverage, PCK, tail error and runtime. We retained the baseline and all negative results.
 
+**Did the motion prior improve tracking?** Not on the preregistered two-seed gradual-translation development check. It matched M1's coverage, common-support mean error and PCK exactly; runtime varied, and no loss was recovered. It remains an opt-in prototype with no candidate promotion or DMD claim.
+
 **Is the held-out result proof of real-face accuracy?** No. It is a generated 2D facial proxy with known transforms. It is useful for controlled checks but omits full 3D appearance, real camera effects and annotation ambiguity.
 
 **What did the separate 120-frame run show?** M1/M2 reached 82% coverage and about 0.822% micro NME on one synthetic gradual-motion sequence; both lost points on the first transition. It is a baseline drift check, not candidate verification or DMD evidence.

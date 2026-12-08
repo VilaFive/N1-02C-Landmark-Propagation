@@ -70,4 +70,8 @@ Historical evaluator dev numbers trong prompt là kết quả do Lead cung cấp
 
 ## Hướng nghiên cứu tương lai
 
+### Motion prior (research-only)
+
+An opt-in `motionPriorEnabled` mode estimates each point's recent displacement with a robust component-wise median, then offsets the center of the coarse search. It needs at least two accepted steps; lost points stay lost. Its `motion-prior-v1` algorithm identity and effective-config hash differ from M1/M2, while the defaults retain their historical identities and hashes. On two new 20-frame gradual-translation synthetic development sequences, the prototype matched M1's coverage, common-support error and PCK exactly, with no loss reduction. Runtime varied by seed, so no candidate was selected. The implementation is not evidence of real-face benefit.
+
 Face detector YOLO chỉ tìm vùng mặt; YOLO Pose cần custom schema 50 landmark. SAM 3 mask không tự tạo semantic correspondence. MediaPipe Face Landmarker có schema riêng nên cần mapping 478→VF50 được evaluator xác minh. TAPIR/CoTracker cần kiểm license, model size, runtime và khả năng browser-local. Hybrid có thể phối hợp optical flow và detection nhưng cần đánh giá độc lập. Không model nào được tải hoặc tích hợp trong nghiên cứu này.

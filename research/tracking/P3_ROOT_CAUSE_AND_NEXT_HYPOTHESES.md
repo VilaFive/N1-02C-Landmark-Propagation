@@ -70,4 +70,23 @@ The held-out synthetic pairwise report has M1/M2 coverage `71.05%/65.14%`, versu
 
 Before selection, compare motion-prior-v1 to the identical M1/M2 baseline on new synthetic development seeds, with identical frames, schedule, warmups and scoring. Report proposal correctness, eligible coverage, common-support NME, unconditional PCK, gross errors, first/carried loss, per-frame drift, and median/p95 runtime. Freeze the implementation and candidate before any untouched synthetic test split is opened. Do not choose on held-out seeds `91003`, `91009`, `91019` or schedule `92003`.
 
-The prototype's unit tests establish robust estimation and search centering only. They do not establish end-to-end accuracy, drift reduction, runtime benefit, or DMD performance. R02 real-data execution remains `BLOCKED_DATA_HANDOFF`.
+## Motion-prior development result
+
+The preregistered `Q3-MOTION-PRIOR-DEV-01` ran once for each of two new synthetic seeds (46201 and 46207), 20 frames per seed, 950 eligible frame/ID slots per method and identical M1 configuration apart from the enabled prior. Source commit: `96be1b2ee6d868967c09522f342be29acb46b1e2`.
+
+| Seed | Method | Coverage | Common-support mean px | PCK@5 | Gross >5 px | First/carried loss | Median / p95 ms |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 46201 | M1 | 100% (950/950) | 0.02842 | 100% | 0 | 0 / 0 | 213.38 / 367.35 |
+| 46201 | Motion prior | 100% (950/950) | 0.02842 | 100% | 0 | 0 / 0 | 244.66 / 306.43 |
+| 46207 | M1 | 100% (950/950) | 0.03176 | 100% | 0 | 0 / 0 | 231.61 / 301.46 |
+| 46207 | Motion prior | 100% (950/950) | 0.03176 | 100% | 0 | 0 / 0 | 178.15 / 201.58 |
+
+The paired common support was 950/950 slots on each seed and the paired mean error was identical. Median runtime was 14.7% higher on seed 46201 and 23.1% lower on seed 46207; with one sequence per seed and no accuracy/loss gain, this does not establish a runtime benefit. The predeclared candidate rule was not met, so no candidate is selected. The untouched synthetic test seed 46213 was not run. The aggregate result artifact is SHA-256 `8b4194fa05191ab3a76e30d33ac234d736ea2b5eb3ab23494c28191e128e8e81`; it records config hashes and point-level synthetic errors. Protocol: `MOTION_PRIOR_EXPERIMENT_PROTOCOL.json`.
+
+The prototype's unit tests and this narrow development run establish search-center behavior and baseline parity only. They do not establish accuracy gain, drift reduction, generalization, or DMD performance. R02 real-data execution remains `BLOCKED_DATA_HANDOFF`.
+
+## Q7 multi-sequence memory sample
+
+The preregistered `Q7-MEMORY-SYNTH-01` ran one warmup plus four 12-frame, 128×96 synthetic M1 sequences in a single Node `v22.17.1` process with cache off. There were 11 tracking steps per measured sequence. Explicit GC was available. Source commit: `2c17da48ec169cc5922286aa29204d79d982690a`.
+
+After each sequence was released and GC requested, RSS ranged from 49.10 to 50.17 MB, heap used from 5.85 to 5.92 MB, external memory from 4.32 to 4.40 MB, and array-buffer memory from 1.34 to 1.75 MB. Per-sequence runtime ranged from 2.09 to 2.27 seconds. Sampled peak RSS was 50.43 MB. Post-GC heap was nearly flat across the four measured sequences; RSS and array-buffer retention varied without monotonic growth. This small sample does not establish absence of a leak; allocator/runtime retention and retained external buffers remain limitations. Full frame-level samples and source/config provenance are in `q7-memory-growth-results.json` (SHA-256 `0c3b4aaa6df7e4292b1f8e875c4a14da0b4c124685037c5ddde6788123a26339`); protocol: `P3_Q7_MEMORY_PROTOCOL.json`.
