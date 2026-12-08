@@ -21,7 +21,10 @@ const freezeBytes=await readFile(new URL("./p3-candidate-freeze.json",import.met
 const freeze=JSON.parse(freezeBytes); const protoBytes=await readFile(new URL("./p3-synthetic-protocol.json",import.meta.url));
 const manifestBytes=await readFile(new URL("./synthetic_test_manifest.json",import.meta.url));
 const protocol=JSON.parse(protoBytes), manifest=JSON.parse(manifestBytes);
-if(!freeze.frozen_before_test||freeze.source_head!==execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim())throw Error("Source revision differs from frozen candidate record");
+const head=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+if(!freeze.frozen_before_test)throw Error("Candidate record is not frozen");
+execFileSync("git",["merge-base","--is-ancestor",freeze.source_head,head]);
+try{execFileSync("git",["diff","--quiet",freeze.source_head,head,"--",".",":!research/tracking/p3-candidate-freeze.json"]);}catch{throw Error("Tracked source changed after candidate freeze");}
 if(freeze.protocol_sha256!==hash(protoBytes)||freeze.test_manifest_sha256!==hash(manifestBytes)||manifest.status!=="locked_not_run")throw Error("Protocol/manifest changed or held-out already opened");
 if(freeze.selected_candidates.length!==0)throw Error("This runner is baseline-only; candidate runner required for selected candidates");
 try{await readFile(resolve(out,"heldout_summary.json"));throw Error("Output already exists; test split may be run only once");}catch(e){if(e.code!=="ENOENT")throw e;}
