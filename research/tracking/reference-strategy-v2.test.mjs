@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {displacementAt,mergeSameStepFallback} from "./run-reference-strategy-v2.mjs";
+import {displacementAt,mergeSameStepFallback,pixelsAt} from "./run-reference-strategy-v2.mjs";
+import {makeValidationPair} from "./validation-fixtures.mjs";
 
 test("reference V2 fixture accelerates, reverses direction, and returns to the starting range",()=>{
   const start=displacementAt(0).x,turn=displacementAt(60).x,end=displacementAt(119).x;
@@ -8,6 +9,15 @@ test("reference V2 fixture accelerates, reverses direction, and returns to the s
   assert.ok(turn>start);
   assert.ok(end<turn);
   assert.ok(Math.abs(end)<25);
+});
+
+test("reference V2 image pixels follow the preregistered displacement schedule",()=>{
+  const fixture=makeValidationPair({name:"reference-v2-pixel-motion-test",width:256,height:192,texture:"random",transform:{dx:0,dy:0}},46501);
+  const base=fixture.input.previous.rgba;
+  const seed=pixelsAt(base,"pixel-motion-test",0,256,192);
+  const first=pixelsAt(base,"pixel-motion-test",1,256,192);
+  assert.notEqual(first.expectedRgbaSha256,seed.expectedRgbaSha256);
+  assert.deepEqual(displacementAt(1),{x:0.35,y:0});
 });
 
 test("same-step consecutive fallback fills only active missing IDs and never revives prior loss",()=>{

@@ -25,8 +25,8 @@ export function displacementAt(frameIndex) {
   return {x,y:0};
 }
 
-function pixelsAt(base,sequenceId,frameIndex,width,height) {
-  const displacement=displacementAt(frameIndex),rgba=transformTexture(base,width,height,displacement);
+export function pixelsAt(base,sequenceId,frameIndex,width,height) {
+  const displacement=displacementAt(frameIndex),rgba=transformTexture(base,width,height,{dx:displacement.x,dy:displacement.y});
   return {key:{sequenceId,frameIndex,revision:`reference-v2-frame-${frameIndex}`},sourceFrameIndex:frameIndex,
     imageId:`${sequenceId}:${frameIndex}`,width,height,rgba,expectedRgbaSha256:hashRgba(rgba)};
 }
