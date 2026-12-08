@@ -15,7 +15,7 @@ function setup(){
  }};
  const api={store:{getState:()=>({annotation:{job:{instance:job}}})},core:{classes:{Issue:class{constructor(v){Object.assign(this,v);}}}}};
  const fetcher=async(url,opts)=>{requests.push([url,opts.method]);if(deny)return new Response('{}',{status:403});const u=new URL(url),p=u.pathname;
-   const data=p==='/api/users/self'?{id:actor,username:'fixture-'+actor}:p==='/api/tasks/3'?{owner:{id:1}}:p==='/api/jobs/7'?{updated_date:revision,assignee:{id:2,username:'fixture-reviewer'}}:p==='/api/jobs/7/annotations'?{shapes,tags:[],tracks:[]}:p==='/api/issues'?{results:issues,next:null}:p==='/api/comments'?{results:comments.filter(c=>c.issue===Number(u.searchParams.get('issue_id'))),next:null}:null;
+   const data=p==='/api/users/self'?{id:actor,username:'fixture-'+actor}:p==='/api/tasks/3'?{owner:{id:1}}:p==='/api/jobs/7'?{updated_date:revision,assignee:{id:2,username:'fixture-reviewer'}}:p==='/api/jobs/7/annotations'?{shapes,tags:[],tracks:[]}:p==='/api/issues'?{count:issues.length,results:issues,next:null}:p==='/api/comments'?(r=>({count:r.length,results:r,next:null}))(comments.filter(c=>c.issue===Number(u.searchParams.get('issue_id')))):null;
    assert(data,'unexpected GET '+url);return Response.json(data);
  };
  const pixels={readFrame:async n=>({cvatFrame:n,originalFrame:n,pixels:{width:W,height:H,rgba:fixtureRgba(n)}})};

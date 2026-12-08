@@ -5,7 +5,7 @@ import type {CvatReadOnlyAdapter} from "../adapter/live.js";
 import type {CvatPixelReader,SequenceReader} from "../adapter/pixels.js";
 import {sameFrameKey} from "../adapter/pixels.js";
 import {SessionDraftStore,propagate} from "./lineage.js";
-import type {ApprovalProvider} from "./approval.js";
+import type {ApprovalProvider,AuthorityCheck} from "./approval.js";
 import {describeLoss} from "./loss.js";
 import type {SyntheticApplyWriter} from "./apply.js";
 
@@ -24,20 +24,29 @@ export class StepControls implements TrackingControls{
   private message="";private paused=false;private restartReady=false;private requiresRestart=false;private total=0;
   private frames:readonly {cvatFrame:number;originalFrame:number}[]=[];
   private config="";
+  /** Unverified authority notice; blocks nothing by itself and never clears the session. */
+  private authority="";
+  /** Read-only snapshots of proposals from the current reviewed seed, per CVAT frame. Separate
+   * from the draft store: survive native correction/downstream invalidation for reference only,
+   * never become a seed, never pass the Apply gate. Cleared with the seed/job/lineage. */
+  private references=new Map<number,DraftFrame>();
   constructor(private adapter:CvatReadOnlyAdapter,private deps:Dependencies){this.off=adapter.subscribe(()=>this.observe());
     this.offWriter=deps.writer?.subscribe?.(event=>{if(this.disposed||this.adapter.getMetadata()?.jobId!==event.job)return;
       if(event.kind==="correction")this.nativeEdited(event.frame,event.hasNative);this.display();this.emit();});this.observe();}
   private get done(){return this.store.latest()?.hops??0;}
   private emit(){for(const fn of [...this.listeners])try{fn();}catch{/* isolated consumer */}}
   private cancel(){this.epoch++;this.controller?.abort();this.controller=null;}
-  private clear(){this.cancel();this.pendingApply?.controller.abort();this.pin?.dispose();this.pin=null;this.seed=null;this.store.onSeedFrameObserved("");this.candidate=null;this.reviewAllowed=false;this.reviewHint="";this.nativeKeys.clear();this.applyFeedback.clear();this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
+  private clear(){this.authority="";this.cancel();this.pendingApply?.controller.abort();this.pin?.dispose();this.pin=null;this.seed=null;this.store.onSeedFrameObserved("");this.candidate=null;this.reviewAllowed=false;this.reviewHint="";this.nativeKeys.clear();this.applyFeedback.clear();this.references.clear();this.authority="";this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
   private adopt(seed:HumanSeed){const m=this.adapter.getMetadata()!;this.seed=seed;this.store.begin(seed);this.total=m.frameNumbers.length-seed.frame.key.frameIndex-1;this.message="";
     this.frames=m.frameNumbers.slice(seed.frame.key.frameIndex).map(cvatFrame=>({cvatFrame,originalFrame:this.deps.originalFrames[m.jobId]?.[cvatFrame]}));
     for(const n of this.barriers)if(n<=m.currentCvatFrame)this.barriers.delete(n);
   }
   private access(){return this.pin?this.pin.reason():this.deps.pixels.accessReason();}
-  private nativeEdited(frame:number,hasNative:boolean){
-    this.deps.approvals.invalidate?.(frame);
+  /** edited: a revision change was observed (or the writer proved a correction). Labels that
+   * already existed when first viewed still bar the lineage but are not evidence of an edit,
+   * so they never revoke a review proof for that frame. */
+  private nativeEdited(frame:number,hasNative:boolean,edited=true){
+    if(edited)this.deps.approvals.invalidate?.(frame);
     this.deps.writer?.invalidateFrom(frame);for(const n of this.applyFeedback.keys())if(n>=frame)this.applyFeedback.delete(n);
     this.cancel();this.store.onFrameEdited(frame);this.paused=true;this.requiresRestart=true;
     if(hasNative)this.barriers.add(frame);else this.barriers.delete(frame);
@@ -62,11 +71,15 @@ export class StepControls implements TrackingControls{
         this.clear();this.message="Seed đã đổi; cần bằng chứng review khớp revision";
       }
       const previous=this.nativeKeys.get(m.currentCvatFrame);
-      if(this.seed&&m.currentCvatFrame!==this.seed.ref.cvatFrame&&(s.frame.faces.length||previous!==undefined&&previous!==s.frame.key.revision)){
+      // Frames before the seed are outside this lineage: viewing their saved labels is not a
+      // correction. An observed edit there still invalidates proofs accepted for that frame.
+      if(this.seed&&m.currentCvatFrame<this.seed.ref.cvatFrame){
+        if(previous!==undefined&&previous!==s.frame.key.revision)this.deps.approvals.invalidate?.(m.currentCvatFrame);
+      }else if(this.seed&&m.currentCvatFrame!==this.seed.ref.cvatFrame&&(s.frame.faces.length||previous!==undefined&&previous!==s.frame.key.revision)){
         const effect=nativeEffect;
         if(effect==="applied"||effect==="undo"||effect==="pending")this.barriers.delete(m.currentCvatFrame);
         else{
-          this.nativeEdited(m.currentCvatFrame,s.frame.faces.length>0);
+          this.nativeEdited(m.currentCvatFrame,s.frame.faces.length>0,previous!==undefined&&previous!==s.frame.key.revision);
         }
       }
       this.nativeKeys.set(m.currentCvatFrame,s.frame.key.revision);
@@ -109,7 +122,7 @@ export class StepControls implements TrackingControls{
     const draft=this.getDraft(),applyReason=this.deps.writer?.reason(draft)??"Apply chưa được cấp quyền";
     const canApply=!!this.deps.writer&&!!draft&&this.deps.writer.reason(draft)===null&&!this.requiresRestart&&!configChanged&&!this.applying;
     const feedback=this.applyFeedback.get(m.currentCvatFrame)||this.deps.writer?.status();
-    const reason=[describeLoss(draft),feedback,this.requiresRestart?message:draft&&!canApply?applyReason:!draft&&!feedback?message:""].filter(Boolean).join(" · ");
+    const reason=[describeLoss(draft),feedback,this.authority,this.requiresRestart?message:draft&&!canApply?applyReason:!draft&&!feedback&&!this.authority?message:""].filter(Boolean).join(" · ");
     return {phase:this.controller?"running":phase,reason,...context,...disabled,canStart:ready,canResume:resume,canApply};
   }
   subscribe(fn:()=>void){this.listeners.add(fn);return()=>{this.listeners.delete(fn);};}
@@ -125,7 +138,12 @@ export class StepControls implements TrackingControls{
     const config=this.config;
     const pending={controller:new AbortController(),frame:draft.target.cvatFrame,stopped:false,writing:false};this.pendingApply=pending;
     this.applying=true;this.applyFeedback.set(draft.target.cvatFrame,"Đang kiểm tra và Apply…");this.emit();
-    try{const result=await writer.apply({seed,draft,signal:pending.controller.signal,onWriting:()=>{pending.writing=true;},revalidate:()=>this.checkApproval(seed,()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&!pending.controller.signal.aborted),isCurrent:()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&this.store.generation===generation&&this.getDraft()===draft&&this.config===config&&this.config===this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash});
+    // Pre-put authority: unverified throws a retryable error before any put; invalid/revoked
+    // has already cleared the session. A late answer after Stop is stale and refuses the put.
+    const revalidate=async()=>{const check=await this.checkApproval(seed,()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&!pending.controller.signal.aborted);
+      if(check?.status==="unverified")throw Error(`Chưa xác minh được bằng chứng review (${check.reason}); chưa ghi annotation. Bấm Apply lại để kiểm mới`);
+      return check?.status==="valid";};
+    try{const result=await writer.apply({seed,draft,signal:pending.controller.signal,onWriting:()=>{pending.writing=true;},revalidate,isCurrent:()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&this.store.generation===generation&&this.getDraft()===draft&&this.config===config&&this.config===this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash});
       if(result==="cancelled")this.applyFeedback.set(draft.target.cvatFrame,"Đã hủy Apply");else this.applyFeedback.delete(draft.target.cvatFrame);
     }
     catch(error){if(this.seed===seed&&this.store.generation===generation)this.applyFeedback.set(draft.target.cvatFrame,pending.stopped&&!pending.writing?"Đã hủy kiểm tra Apply do Dừng; chưa ghi annotation":"Lỗi Apply: "+(error instanceof Error?error.message:"Apply bị chặn"));}
@@ -133,9 +151,21 @@ export class StepControls implements TrackingControls{
     this.display();this.emit();
   }
   getVisibilityState(){return this.deps.writer?.visibilityState(this.getDraft())??null;}
-  confirmVisibility(ids:readonly number[],value:"visible"|"occluded",token:string){const draft=this.getDraft();if(!draft||this.applying||this.deps.writer?.visibilityState(draft)?.token!==token)return;this.deps.writer?.confirmVisibility(draft,ids,value);this.emit();}
+  confirmVisibility(ids:readonly number[],value:"visible"|"occluded",token:string):readonly number[]{const draft=this.getDraft();if(!draft||this.applying||this.deps.writer?.visibilityState(draft)?.token!==token)return [];const skipped=this.deps.writer?.confirmVisibility(draft,ids,value)??[];this.emit();return skipped;}
+  /** Read-only proposal reference for the viewed frame when no active draft is shown there
+   * (native correction started, or downstream of one). Lost stays null; nothing is written. */
+  getReferenceState(){
+    const s=this.adapter.getState(),m=this.adapter.getMetadata();
+    if(this.disposed||!this.seed||s.status!=="ready"||!m||m.jobId!==this.job||this.access()||this.getDraft())return null;
+    const ref=this.references.get(m.currentCvatFrame);
+    if(!ref||ref.target.sequenceId!==s.frame.key.sequenceId||ref.humanSeed.contentHash!==this.seed.ref.contentHash||ref.humanSeed.cvatFrame!==this.seed.ref.cvatFrame)return null;
+    return {key:{sequenceId:s.frame.key.sequenceId,frameIndex:s.frame.key.frameIndex},frame:m.currentCvatFrame,generation:ref.generation,seedFrame:ref.humanSeed.cvatFrame,
+      groups:m.taxonomy.map(g=>({name:String(g.labelId),ids:g.points.map(p=>p.semanticId)})),
+      points:ref.faces.flatMap(f=>f.points.map(p=>({id:p.semanticId,position:p.position?{x:p.position.x,y:p.position.y}:null,
+        status:p.state==="proposed"?"proposed" as const:p.reason==="seed-outside"?"seed-outside" as const:"lost" as const,seed:p.seedVisibility}))).sort((a,b)=>a.id-b.id)};
+  }
   getReviewState(){const s=this.adapter.getState(),ready=!this.disposed&&s.status==="ready"&&!this.access()&&!this.reviewing&&!this.applying;
-    return {canReview:ready&&this.reviewAllowed&&!!this.deps.approvals.review,canReseed:ready&&!!this.candidate&&(this.explicitReseed||!this.seed||this.requiresRestart||this.seed.ref.cvatFrame!==this.candidate.ref.cvatFrame||this.seed.ref.contentHash!==this.candidate.ref.contentHash)};
+    return {authority:this.authority,canReview:ready&&this.reviewAllowed&&!!this.deps.approvals.review,canReseed:ready&&!!this.candidate&&(this.explicitReseed||!this.seed||this.requiresRestart||this.seed.ref.cvatFrame!==this.candidate.ref.cvatFrame||this.seed.ref.contentHash!==this.candidate.ref.contentHash)};
   }
   async reviewCurrent(){
     const s=this.adapter.getState(),m=this.adapter.getMetadata();if(!this.getReviewState().canReview||s.status!=="ready"||!m||!this.deps.approvals.review)return;
@@ -157,17 +187,32 @@ export class StepControls implements TrackingControls{
     }catch(error){this.message=error instanceof Error?error.message:"Cần review lại seed";}
     this.display();this.emit();
   }
-  private async checkApproval(seed:HumanSeed,current:()=>boolean):Promise<boolean>{
-    const meta=this.adapter.getMetadata();if(!meta||!current())return false;
-    let valid=false;
+  /** Fresh authority check; null when the caller became stale (Stop/navigation/reseed). Only
+   * invalid/revoked clears the session. Unverified keeps seed, drafts and references so a later
+   * explicit retry re-reads everything; it is never converted into a revocation here. */
+  private async checkApproval(seed:HumanSeed,current:()=>boolean):Promise<AuthorityCheck|null>{
+    const meta=this.adapter.getMetadata();if(!meta||!current())return null;
+    const approvals=this.deps.approvals;let result:AuthorityCheck;
     try{
-      if(this.deps.approvals.validate)valid=await this.deps.approvals.validate(seed,meta);
-      else{const fresh=await this.deps.approvals.resolve(seed.frame,{...meta,currentCvatFrame:seed.ref.cvatFrame,originalFrame:seed.ref.originalFrame});
-        valid=!!fresh&&fresh.ref.contentHash===seed.ref.contentHash&&fresh.approvedBy===seed.approvedBy&&fresh.approvedAtMs===seed.approvedAtMs;}
-    }catch{/* Unknown evidence cannot authorize tracking or Apply. */}
-    if(!current())return false;
-    if(!valid){this.deps.approvals.invalidate?.(seed.ref.cvatFrame);this.clear();this.explicitReseed=true;this.message="Bằng chứng review đã thu hồi hoặc revision đổi; cần review độc lập và reseed";this.display();this.emit();}
-    return valid;
+      if(approvals.check)result=await approvals.check(seed,meta);
+      else{
+        let valid:boolean;
+        if(approvals.validate)valid=await approvals.validate(seed,meta);
+        else{const fresh=await approvals.resolve(seed.frame,{...meta,currentCvatFrame:seed.ref.cvatFrame,originalFrame:seed.ref.originalFrame});
+          valid=!!fresh&&fresh.ref.contentHash===seed.ref.contentHash&&fresh.approvedBy===seed.approvedBy&&fresh.approvedAtMs===seed.approvedAtMs;}
+        result=valid?{status:"valid",reason:""}:{status:"invalid",reason:"bằng chứng không còn khớp"};
+        // Legacy boolean providers answer only after a completed read: false is a positive answer.
+        if(!valid)approvals.invalidate?.(seed.ref.cvatFrame);
+      }
+    }catch(error){result={status:"unverified",reason:error instanceof Error?error.message:"lỗi đọc"};}
+    if(!current())return null;
+    if(result.status==="valid")this.authority="";
+    else if(result.status!=="unverified"){
+      this.clear();this.explicitReseed=true;
+      this.message=result.status==="revoked"?"Bằng chứng review đã thu hồi; cần review độc lập và reseed":`Bằng chứng review đã thu hồi hoặc không còn khớp (${result.reason}); cần review độc lập và reseed`;
+      this.display();this.emit();
+    }
+    return result;
   }
   private async run(resume:boolean){
     if(!this.seed||!this.deps.tracker)return;
@@ -176,16 +221,21 @@ export class StepControls implements TrackingControls{
     this.authorizing=controller;
     const live=()=>!this.disposed&&!controller.signal.aborted&&epoch===this.epoch&&this.seed===seed&&!this.access();
     try{
-      if(!await this.checkApproval(seed,live)||!live())return;
+      const check=await this.checkApproval(seed,live);
+      if(check?.status==="unverified"&&live()){
+        // Keep Start/Resume available: the next click performs a complete fresh check.
+        this.message="";this.authority=`Chưa xác minh được bằng chứng review (${check.reason}); chưa chạy tracking. Bấm ${resume?"Tiếp tục":"Bắt đầu"} lại để kiểm mới`;
+      }
+      if(check?.status!=="valid"||!live())return;
       if(this.authorizing===controller)this.authorizing=null;
-      if(!resume){this.pin?.dispose();this.pin=this.deps.pixels.openSequence();this.store.begin(seed);this.config=tracker.algorithm+":"+tracker.configHash;}
+      if(!resume){this.pin?.dispose();this.pin=this.deps.pixels.openSequence();this.store.begin(seed);this.references.clear();this.config=tracker.algorithm+":"+tracker.configHash;}
       const pin=this.pin;if(!pin)return;
       const resumeFrom=resume?this.store.latest():null,generation=this.store.generation;
       this.paused=false;this.restartReady=false;this.message="";this.display();this.emit();
       const current=()=>!this.disposed&&!controller.signal.aborted&&epoch===this.epoch&&this.seed===seed&&!pin.reason();
       try{
         for await(const draft of propagate({seed,tracker,method:this.deps.method,generation,frames:this.frames,signal:controller.signal,isCurrent:current,resumeFrom,readFrame:(n,signal)=>pin.readFrame(n,signal)})){
-          if(!current())return;this.store.put(draft);this.display();this.emit();
+          if(!current())return;this.store.put(draft);this.references.set(draft.target.cvatFrame,draft);this.display();this.emit();
         }
         if(current())this.message="Đề xuất chưa duyệt; Apply chưa được cấp quyền";
       }catch(error){if(current()){this.paused=true;this.message=error instanceof Error?error.message:"Không tạo được proposal";}}

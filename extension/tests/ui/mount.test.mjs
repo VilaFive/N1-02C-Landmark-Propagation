@@ -35,6 +35,14 @@ test('minimal human action switches from independent review to reseed; stale cap
  state={canReview:false,canReseed:false};button.dispatch('click',{});listener();t.env.win.runFrame();assert.equal(button.hidden,true);assert.deepEqual(calls,['review','reseed']);t.unmount();assert.equal(listener,null);
 });
 
+test('unverified authority notice stays visible in the ready phase while Start remains enabled for an explicit retry',()=>{
+ const notice='Chưa xác minh được bằng chứng review (HTTP 500); chưa chạy tracking. Bấm Bắt đầu lại để kiểm mới';
+ let h={canReview:false,canReseed:false,authority:notice},listener;const human={getReviewState:()=>h,subscribe:fn=>{listener=fn;return()=>{};}};
+ const c=fakeControls({phase:'ready',canStart:true,reason:notice}),t=setup({controls:c,human});t.env.win.runFrame();
+ assert.equal(t.act.disabled,false);assert.equal(t.sh.find('why').hidden,false);assert.equal(t.sh.find('why').textContent,notice);
+ h={canReview:false,canReseed:false,authority:''};c.set({phase:'ready',canStart:true,reason:''});listener?.();t.env.win.runFrame();assert.equal(t.sh.find('why').hidden,true);t.unmount();
+});
+
 test("starts collapsed to the V, mock labelled, main action disabled with reason (no controls)", () => {
  const t=setup();
  assert.equal(t.box.attrs["data-open"],"false");
@@ -129,7 +137,8 @@ test("cleanup removes DOM, unsubscribes everything, cancels rAF; idempotent", ()
  const c=fakeControls({phase:"ready"});const env=makeEnv();const a=new MockAdapter(frame(0));
  const t=setup({controls:c},a,env);
  assert.equal(env.win.listenerCount(),1);assert.equal(c.count(),1);
- const listeners=t.sh.listenerCount();assert.ok(listeners<=10,`element listeners: ${listeners}`);
+ // 10 previous controls + one change listener for the read-only reference selector.
+ const listeners=t.sh.listenerCount();assert.ok(listeners<=11,`element listeners: ${listeners}`);
  a.setState(ready(frame(1)));assert.equal(env.win.rafQueue.length,1);
  t.unmount();
  assert.equal(env.win.rafQueue.length,0);assert.equal(env.win.listenerCount(),0);assert.equal(c.count(),0);
@@ -150,4 +159,30 @@ test('visibility has no default selection and passes the rendered frame token wi
  select.children[1].selected=true;button.dispatch('click',{});assert.deepEqual(calls,[[[0,6],'occluded','frame-A']]);
  v.token='frame-B';listener();button.dispatch('click',{});assert.equal(calls.at(-1)[2],'frame-A','stale render keeps old token for guard rejection');
  t.env.win.runFrame();button.dispatch('click',{});assert.equal(calls.at(-1)[2],'frame-B');t.unmount();
+});
+
+test('seed/current Occluded IDs are listed; skipped bulk Visible is reported, not hidden',()=>{
+ let listener;const v={token:'frame-A',groups:[],points:[{id:5,value:null,blocked:null,seed:'visible',guarded:false},{id:6,value:null,blocked:null,seed:'occluded',guarded:true},{id:7,value:'occluded',blocked:null,seed:'visible',guarded:true}]};
+ const human={getReviewState:()=>({canReview:false,canReseed:false}),subscribe:fn=>{listener=fn;return()=>{};},getVisibilityState:()=>v,confirmVisibility:ids=>ids.filter(id=>id!==5)};
+ const t=setup({human}),select=t.sh.all().find(e=>e.tag==='select'),info=t.sh.all().find(e=>e.className==='note info'&&e.parent===select.parent.parent);
+ assert.match(select.children[0].textContent,/bỏ qua 2 ID Occluded/);assert.match(select.children[2].textContent,/ID 6: .*seed Occluded/);
+ assert.match(info.textContent,/Seed Occluded: ID 6/);assert.match(info.textContent,/Đang Occluded: ID 7/);assert.equal(info.hidden,false);
+ select.children[0].selected=true;t.sh.all().find(e=>e.textContent==='Visible').dispatch('click',{});t.env.win.runFrame();
+ assert.match(info.textContent,/giữ nguyên ID 6, 7/);v.token='frame-B';listener();t.env.win.runFrame();assert.doesNotMatch(info.textContent,/giữ nguyên/);t.unmount();
+});
+
+test('read-only reference draws distinct crosses for selected IDs, lists Lost without coordinates and clears on frame change',()=>{
+ let ref={key:{sequenceId:'s',frameIndex:0},frame:0,generation:2,seedFrame:0,groups:[{name:'brow',ids:[1,2]}],points:[{id:1,position:{x:10,y:10},status:'proposed'},{id:2,position:null,status:'lost'},{id:3,position:null,status:'seed-outside'}]},listener;
+ const human={getReviewState:()=>({canReview:false,canReseed:false}),subscribe:fn=>{listener=fn;return()=>{};},getReferenceState:()=>ref};
+ const adapter=new MockAdapter(frame(0,'1',[]));const t=setup({human},adapter);t.env.win.runFrame();
+ const selects=t.sh.all().filter(e=>e.tag==='select'),select=selects[1],marks=t.sh.all().filter(e=>e.tag==='path'&&e.attrs.stroke==='#ffd166')[0];
+ assert.equal(select.parent.parent.hidden,false);assert.equal(select.children[0].selected,true,'all usable IDs shown by default');assert.match(select.children[0].textContent,/Tất cả 1 ID có tọa độ/);
+ assert.match(marks.attrs.d,/^M5 10h10M10 5v10$/);assert.equal(t.path.attrs.d,'','reference is never drawn as a proposal ring');
+ const text=select.parent.parent.all().map(e=>e.textContent).join(' ');assert.match(text,/Lost: ID 2 không có tọa độ/);assert.match(text,/Outside từ seed: ID 3/);assert.match(text,/chỉ đọc/);
+ assert.match(select.children.find(o=>o.value==='2').textContent,/Lost \(không có tọa độ\)/);
+ select.children[0].selected=false;select.dispatch('change',{});t.env.win.runFrame();assert.equal(marks.attrs.d,'');
+ select.children[1].selected=true;select.dispatch('change',{});t.env.win.runFrame();assert.match(marks.attrs.d,/^M5 10/,'group selection draws only its usable IDs');
+ adapter.setState(ready(frame(1,'1',[])));assert.equal(marks.attrs.d,'','frame change clears reference before render');
+ t.env.win.runFrame();assert.equal(marks.attrs.d,'','reference bound to another frame is never redrawn');
+ ref=null;listener();t.env.win.runFrame();assert.equal(select.parent.parent.hidden,true);t.unmount();
 });
