@@ -39,3 +39,5 @@
 **What is the next useful action?** Lead supplies the reviewed R02 package and evaluator confirms the permitted aggregate handoff; then run only the authorized locked methods and keep gold access with the evaluator.
 
 **What did Adaptive Reference V2 change?** On two preregistered 120-frame synthetic acceleration/reversal development sequences, an 8-frame anchor cap plus same-step consecutive fallback preserved 100% coverage and PCK while reducing common-support NME by 44.52% and 35.88% versus consecutive M2. The two locked test seeds remain unopened. This passes only the synthetic development gate; no product default or real-data claim changes.
+
+**Did LK patch normalization help?** A new offline-only affine gain/bias option raised synthetic illumination-case coverage from 4–28% to 100%, with 96.8–99.6% lower mean pixel error. Clean and noise control error increases were under 0.01 px on two dev seeds. The candidate passed only its development gate; held-out seeds remain unopened and M1/M2 defaults are unchanged.

@@ -98,3 +98,7 @@ After each sequence was released and GC requested, RSS ranged from 49.10 to 50.1
 ## Adaptive Reference V2 update
 
 The preregistered `Q5-REFERENCE-DEV-02` study corrected the frame-generation fixture so image pixels follow the same acceleration/reversal schedule as scored ground truth. A regression test checks non-identical frame pixels. On seeds 46501/46507, bounded-age V2 with same-step fallback matched consecutive M2 at 100% coverage/PCK, produced zero >5 px gross errors, and improved common-support NME by 44.52%/35.88%; median runtime ratios were 0.971×/1.003×. This passes the development gate only. Test seeds 46513/46519 remain unopened, and no product choice or default change follows from this synthetic result. Full checksummed evidence is in `reference-strategy-v2-dev-results-20261208.json`.
+
+## LK refinement follow-up
+
+The controlled `Q5-LK-REFINEMENT-DEV-01` study adds an offline affine gain/bias patch-normalization option and bounded update damping. Across two development seeds, affine compensation met its locked illumination and clean/noise gates: illumination coverage reached 100% from a 4–28% baseline, mean error fell 96.8–99.6%, clean/noise error increases were below 0.01 px, and clean/noise runtime ratios were 1.04–1.23×. Damping showed small clean/noise error changes but did not recover coverage under illumination. This result is single-step synthetic development evidence; test seeds remain unopened and no default changes.

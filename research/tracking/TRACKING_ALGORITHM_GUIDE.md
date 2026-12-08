@@ -91,3 +91,7 @@ The opt-in Q7 detail profile samples bilinear interpolation calls and records pa
 ## Adaptive Reference V2 development evidence
 
 The V1 60-frame gradual-translation policy reduced error among surviving proposals but lost 8.1–10.2 percentage points of coverage, so it was not selected. A separate preregistered V2 study used new 120-frame acceleration/reversal fixtures and bounded anchor age to eight frames. Its same-step consecutive fallback ran before current loss was committed and never revived an ID already lost on a prior frame. On both development seeds, V2 matched consecutive M2 coverage/PCK (100%), had no >5 px errors, and reduced common-support NME 44.52%/35.88% with median runtime ratios 0.971×/1.003×. These are synthetic development results; the two locked test seeds remain unopened. No default or production contract changed.
+
+## Photometric normalization in LK refinement
+
+An offline LK refinement option estimates bounded local gain and bias from source/target patch samples, then normalizes the target patch before computing residual updates. This differs from coarse-search-only patch normalization. In a small preregistered synthetic single-step study, it recovered all points under brightness and gain/contrast changes while keeping clean/noise mean-error increases below 0.01 px. The result is development-only and the reserved test seeds remain unopened; this option is not enabled by M1/M2. Bounded 0.75 damping produced only small clean/noise changes and did not recover illumination-case coverage.

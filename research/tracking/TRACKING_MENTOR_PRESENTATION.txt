@@ -31,3 +31,6 @@ An opt-in profile on three synthetic cases for M1/M2 had exact prediction parity
 
 Adaptive Reference V2 update (synthetic development only)
 A preregistered 120-frame acceleration/reversal study on new seeds 46501 and 46507 compared consecutive M2, fixed seed, and adaptive V2. The age-8 bound and same-step fallback preserved consecutive's 100% coverage and PCK, with zero gross errors, and reduced common-support NME by 44.52% and 35.88%. Median runtime was 0.971× and 1.003× baseline. Fixed seed lost coverage, reaching 63.71% on the second seed with 38 gross errors. The development gate passed, but held-out seeds 46513/46519 remain unopened; this does not select a product candidate or change M1/M2 defaults. R02 is still blocked on authorized data handoff.
+
+LK refinement photometric study (synthetic dev only)
+The new affine gain/bias patch option was tested on clean, brightness, gain/contrast, and noise controls using two preregistered development seeds. It recovered 100% coverage under brightness/gain changes (baseline 4–28%), reduced mean error 96.8–99.6%, and kept clean/noise error increases below 0.01 px. It passed the development gate; the reserved test seeds remain unopened. The option stays research-only. Bounded step damping did not recover illumination-case coverage. No defaults changed.

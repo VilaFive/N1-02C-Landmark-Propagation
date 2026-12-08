@@ -139,3 +139,7 @@ Q7 detailed timing was run from `c4b6d1ff9ae7035fe52ade86a28a45e094e7e6f8`; thre
 ## Adaptive Reference V2 checkpoint update
 
 The final locked V2 run used committed source `f4654e363dd175964f88b8cb6901f477b4ddfe66`. On synthetic dev seeds 46501/46507, bounded-age adaptive reference plus same-step fallback passed the preregistered development gate: 100% coverage/PCK, zero gross errors, common-support NME reductions of 44.52%/35.88%, and median runtime ratios of 0.971×/1.003× versus consecutive M2. Fixed seed remained a negative control. The reserved test seeds remain unopened; no product candidate or real-data conclusion is claimed. M1/M2 defaults are unchanged and R02 remains blocked.
+
+## LK refinement checkpoint update
+
+An isolated affine gain/bias LK refinement option passed the preregistered synthetic development gate on seeds 46601/46607: illumination coverage reached 100% from a 4–28% baseline, mean error fell 96.8–99.6%, and clean/noise control error increases were under 0.01 px. Test seeds 46613/46619 remain unopened; this is not a product selection. Bounded damping did not pass as an illumination remedy. No M1/M2 defaults changed.
