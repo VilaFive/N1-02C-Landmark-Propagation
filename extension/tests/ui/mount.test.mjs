@@ -129,7 +129,7 @@ test("cleanup removes DOM, unsubscribes everything, cancels rAF; idempotent", ()
  const c=fakeControls({phase:"ready"});const env=makeEnv();const a=new MockAdapter(frame(0));
  const t=setup({controls:c},a,env);
  assert.equal(env.win.listenerCount(),1);assert.equal(c.count(),1);
- const listeners=t.sh.listenerCount();assert.ok(listeners<=8,`element listeners: ${listeners}`);
+ const listeners=t.sh.listenerCount();assert.ok(listeners<=10,`element listeners: ${listeners}`);
  a.setState(ready(frame(1)));assert.equal(env.win.rafQueue.length,1);
  t.unmount();
  assert.equal(env.win.rafQueue.length,0);assert.equal(env.win.listenerCount(),0);assert.equal(c.count(),0);
@@ -140,4 +140,14 @@ test("cleanup removes DOM, unsubscribes everything, cancels rAF; idempotent", ()
 test("apply is not offered when controls lack an apply implementation", () => {
  const c=fakeControls({phase:"done",canApply:true});delete c.apply;
  const t=setup({controls:c});assert.equal(t.act.hidden,true);
+});
+
+test('visibility has no default selection and passes the rendered frame token with group IDs',()=>{
+ const calls=[];let listener;const v={token:'frame-A',groups:[{name:'brow',ids:[0,6]}],points:[{id:0,value:null,blocked:null},{id:6,value:null,blocked:null}]};
+ const human={getReviewState:()=>({canReview:false,canReseed:false}),subscribe:fn=>{listener=fn;return()=>{};},getVisibilityState:()=>v,confirmVisibility:(...args)=>calls.push(args)};
+ const t=setup({human}),select=t.sh.all().find(e=>e.tag==='select'),button=t.sh.all().find(e=>e.textContent==='Occluded');
+ assert.equal(select.selectedOptions.length,0);button.dispatch('click',{});assert.deepEqual(calls,[]);
+ select.children[1].selected=true;button.dispatch('click',{});assert.deepEqual(calls,[[[0,6],'occluded','frame-A']]);
+ v.token='frame-B';listener();button.dispatch('click',{});assert.equal(calls.at(-1)[2],'frame-A','stale render keeps old token for guard rejection');
+ t.env.win.runFrame();button.dispatch('click',{});assert.equal(calls.at(-1)[2],'frame-B');t.unmount();
 });

@@ -1,3 +1,15 @@
+# Checkpoint hiện hành — 08/12/2026
+
+Main tại audit 6d13858, QC PASS (run 47883335918). PR #55–#62 đã merge; tại audit không còn PR mở. #55 HEAD runtime 7b42c5d được Claude APPROVE cho MVP synthetic theo báo cáo Lead nhận qua chat, không phải review GitHub; package identity và 42 entry được Claude đối chiếu, Node 323/323, Apply 22/22, review hai tài khoản 10/10. Chưa nghiệm thu DMD pilot; Chrome thông thường còn thiếu manual smoke. Không bật M3/M4/P2/cache hoặc cấp grant DMD.
+
+P0 r02 giữ nguyên nghiệm thu 8 gold. P1/P2 code đã merge; P2 freeze riêng và handoff checksum 17/17 được Lead kiểm, chưa chấm NME P2. M3 Python prototype 0.2.1 và M4 TS module đã merge, không tích hợp. Claude ghi analyzer P2 còn thiếu kiểm config mọi repeat, lineage/diagnostic uniqueness, source và CLI variant; theo dõi audit riêng trước báo cáo mới. P1/P2 benchmark source lịch sử khác HEAD merge, không relabel.
+
+Codex đã đề xuất pilot-readiness guard, evidence và tham chiếu chỉ đọc để sửa native cho Lost/Outside, chưa triển khai; không partial Apply trước 10/12. Kế hoạch tiếp theo: [Sprint 08–10/12](EXPERIMENT_SPRINT_2026-12-08.md), ưu tiên chuẩn bị batch gold, P2 audit/P3 accuracy, M4 robustness, QC độc lập và pilot dự kiến 09/12 chiều/tối. Các mốc là kế hoạch, không phải kết quả. Drive role folders tồn tại; quyền chia sẻ dữ liệu dẫn xuất, ACL từng account và source batch vẫn cần xác minh. Không ghi gold, dữ liệu, link riêng hoặc thông tin nguồn vào repo.
+
+Các snapshot dưới đây là lịch sử; trạng thái PR/pending ở đó không còn là hiện trạng.
+
+---
+
 # Bàn giao evaluator — 06/12/2026
 
 Lead PHai237 đã nghiệm thu NME dev P0 r2 trên đủ 8 frame gold và yêu cầu đóng băng `dev-r02-run01`. Checkpoint code evaluator là `1f19f0066db6f929d32954671e4d9cb2d4eb4105`, được Claude review độc lập APPROVE theo xác nhận chính thức của Lead; đây không phải review đã ghi trên GitHub. [PR #56](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/56) chờ Lead review/merge. Phần cập nhật bàn giao chỉ sửa tài liệu; không chạy lại thực nghiệm.

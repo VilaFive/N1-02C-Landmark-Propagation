@@ -48,3 +48,7 @@ Mỗi người tự kiểm thử, bàn giao PR đúng scope và một kết qu�
 **Mốc tiếp theo (đề xuất cho báo cáo Chủ nhật 06/12):** chạy M0–M2 trên hai chuỗi dev; QC gold và bảng NME/coverage nếu đủ điều kiện; demo MVP hoặc nêu đúng phần còn chặn. Pilot đo gán tay vs tool chỉ khi workflow có thể dùng thật. Không lấy số synthetic thay số thực.
 
 **Cập nhật Mentor Duty 06/12:** xem [góp ý mentor và hướng triển khai đề xuất](BUILD_PHASE.md#mentor-duty--06122026) về tăng gold, normalizer theo pose và công chỉnh sửa của annotator. Đây là đầu vào cho kế hoạch tiếp theo, chưa thay đổi phân công/scope hoặc protocol hiện hành; chờ Lead chốt trước khi giao việc mới.
+
+## 7. Sprint 08–10/12 — ưu tiên hiện hành
+
+Xem [Sprint thực nghiệm 08–10/12](EXPERIMENT_SPRINT_2026-12-08.md) cho lịch, gói nhiệm vụ Quang/Hùng/Codex, batch gold, pilot và acceptance criteria. Mục 6 giữ làm lịch sử; khi kế hoạch sprint được Lead merge và giao việc, mục 7 ưu tiên hơn mục 6. Branch mới và mở rộng phạm vi cần Lead xác nhận; không tự mở quyền hoặc thay baseline. Dương ưu tiên gold/pilot, Hạ phụ trách QC nếu thực hiện được, ghi đúng người review thực tế. Báo cáo 10/12 ưu tiên NME/coverage, correction/frame và time/sequence; Demo Day 17/12. Không dùng synthetic làm số liệu DMD.

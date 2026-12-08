@@ -29,6 +29,44 @@ After `npm run build`, `node research/tracking/run-dmd-offline.mjs --batch-root 
 
 The handoff reader requires mapping columns `sequence_id,cvat_frame_index,original_frame,filename,width,height,png_sha256` (a `sha256` column is also accepted); exactly 120 consecutive frames per S01/S02 at the DATA_HANDOFF original frame ranges; a BP1 reviewed seed with schema `vf50`, sequence/frame/image ID, driver object ID, dimensions, 50 semantic points, guideline, review status and revision; and a matching seed row in `annotation_status.csv` with `reviewer,reviewed_at,revision,seed_sha256`. It rejects pending review, revision/hash mismatch, missing/duplicate IDs, invalid coordinates, unsupported or malformed PNG, mapping gaps, and paths that escape the batch root. PNG decoding accepts 8-bit non-interlaced grayscale, grayscale-alpha, RGB and RGBA; other encodings are rejected. Each freeze contains prediction JSON, per-frame lineage, effective runtime configuration, config hashes, source hashes and compiled-runtime hashes. It stages in an isolated sibling directory behind an exclusive invocation lock and publishes atomically after predictions, lineage, summary and checksums are complete. If relevant sources are locally modified, source_head is null and the modified paths are listed instead of being attributed to a commit. Taxonomy validation checks each VF50-BP1 skeleton name and its own semantic IDs. Copy the fixture directory outside the repository for a synthetic end-to-end run:
 
+#### P2 forward-backward and ambiguity ablation
+
+P2 uses the same M1 Lucas–Kanade backbone for four opt-in variants: `A00` (FB off, ambiguity off), `A10` (FB on, ambiguity off), `A01` (FB off, ambiguity on), and `A11` (both on). Without `--ablation`, M1/M2 defaults and their historical effective-config hashes remain unchanged. `--ablation` selects one variant per offline-runner invocation and runs only the shared M1 backbone; invalid or mixed method selections are rejected. Example synthetic-safe preflight:
+
+```powershell
+npm run build
+node research/tracking/run-p2-effective-config.mjs
+node research/tracking/run-dmd-offline.mjs --batch-root <synthetic-04_tracking> --sequence S01 --ablation A10 --repeat-id r1 --run-order 1 --diagnostics --dry-run
+```
+
+For an authorized real batch, run each sequence/variant to a new immutable output folder only after Lead accepts the pre-DMD report. Add `--diagnostics` for per-point execution evidence. The freeze records the variant, both flags, effective config, config hash, source/runtime provenance, and checksums. This checkpoint does not authorize a full DMD batch.
+
+The P2 report tool accepts only the `S01|S02/<A00|A10|A01|A11>/<repeat>/` freeze tree. It validates each freeze checksum, sequence/repeat identity, reviewed-seed and mapping consistency, runtime/source parity, diagnostic completeness, and the factorial truth table before writing a new report directory. It refuses gold/evaluation inputs, output inside the repository, and overwrite. It reads freeze artifacts only; it never opens images, seeds, or labels. Outputs include the ablation/effective-config matrix, run and stage latency, coverage/loss and landmark survival, six paired prediction comparisons, factorial effects, provenance, and checksums. Store analysis beside the freeze root, not inside it:
+
+```powershell
+node research/tracking/analyze-p2-freezes.mjs --input-root <private-output>/P2-r01 --out <private-output>/P2-r01-reports
+```
+
+#### Long-term P2 source and reproduction record
+
+Tracking algorithms, the offline runner, effective-config generator, analyzer, and their tests are maintained in this repository. `.local/`, `dist/`, local datasets, freezes, logs, and evaluator packages are not source archives and must not be the only copy of implementation. Do not put DMD images, seeds, seed hashes, private paths, or predictions in Git. A machine recovery starts from the pushed P2 branch and a source commit recorded in each freeze; it does not require private experiment outputs to recover the algorithm.
+
+The official P2-r01 benchmark source is commit `893eab9455117daa367cb5a0036f796c159d21ca`. The tracking implementation entered at `ea0ef33127cf88415f1c27749e47cf044d6bae15`; `893eab9` adds the reviewed preflight record used for the benchmark. The later analyzer-only correction is commit `0eb4a914f6cc1863de09b35174f24331bc7aea70`; it does not change tracking source or compiled runtime. Preserve these commits and the branch; do not rewrite history or delete the branch. For another approved run, select and record its own clean source commit before execution.
+
+P2 runs with Node.js 22 or newer. The repository declares TypeScript `5.7.3` as its exact development dependency and Node as the build/runtime requirement (`package.json`). Build the tracked TypeScript source with `npm run build`; the P2 CLI itself uses Node built-ins and the compiled `dist` output. No additional runtime dependency, model, or weights are used. Record `node --version`, OS/architecture, the exact source commit, compiled runtime SHA-256 values, and each variant's effective config/hash from its freeze. Do not benchmark with a dirty tracking source tree: the runner records `source_head: null` when a tracked runtime source differs from Git and refuses source/runtime changes during a run.
+
+The approved effective numerical config for P2-r01 is window 21, pyramid max level 3, 30 iterations, epsilon `0.01`, minimum eigenvalue `1e-5`, FB threshold 2 px, coarse search enabled with radius 4 and minimum margin `1e-5`, pyramid fallback on, backward initialization on, coarse patch normalization off, and pyramid reuse off. Only the two factorial flags vary: A00 = FB off/ambiguity off; A10 = on/off; A01 = off/on; A11 = on/on. Use `node research/tracking/run-p2-effective-config.mjs` to regenerate and compare the four normalized configs. Do not substitute `ablation-dev-config-2026-12-03.json`; it belongs to an older synthetic experiment.
+
+For an authorized local batch, the implemented run syntax is:
+
+```powershell
+node research/tracking/run-dmd-offline.mjs --batch-root <authorized-private-batch> --sequence S01 --out <new-private-freeze> --ablation A00 --repeat-id r1 --run-order 1 --diagnostics
+```
+
+P2 requires `--repeat-id`, a per-block `--run-order` from 1 to 4, and `--diagnostics`. Pyramid reuse is off unless `--pyramid-reuse` is explicitly supplied; never pass that flag for this protocol. Each `--out` directory must be new. Run one process at a time, preserve the predeclared balanced schedule in the execution manifest, and validate every atomic freeze before proceeding. The approved P2-r01 schedule is encoded in `BALANCED_ORDER` in `analyze-p2-freezes.mjs`; the analyzer rejects a different order. After all freezes are complete, run the analyzer with the separate sibling report directory shown above.
+
+Before and after every permitted push, record `git rev-parse HEAD` and compare it with `git ls-remote origin refs/heads/<branch>`. Keep the benchmark source SHA in reports separate from a later documentation or analyzer commit. Every future experiment manifest must include run identity, planned/actual order, timestamps, variant, effective-config hash, source commit, compiled-runtime hash, cache state, output identity, and status. The freeze remains the authority for source/config/runtime provenance; private freezes and evaluator handoffs remain in the authorized private storage and are not uploaded to GitHub.
+
 Opt-in `--diagnostics` writes point and stage artifacts for M1/M2. M0 reports `status: not_applicable` because copy has no LK stages; its empty `rows` are not a profile. For M1/M2, `trackerMs` is per-step wall time, `stagesMs` are component times, and `unattributedMs = trackerMs - sum(stagesMs)`. Scheduler yield/wait values are observations inside this wall/stage time and must not be added to either total. Point diagnostics distinguish the current-step `rawReason` and normalized `sharedReason` from `lineageReason`, which retains the root cause across carried loss; the runner validates both first-loss and carried-loss reason relationships before publishing. `firstLossOriginalFrame` is set only for a new tracker loss, not seed-outside or an already-lost point. LK `failureUpdateStepMagnitude` is the Euclidean magnitude of the final `(stepX, stepY)` position update in pixels; it is the LK stopping-step quantity, not a photometric residual.
 
 ```powershell
