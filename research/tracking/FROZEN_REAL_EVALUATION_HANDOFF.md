@@ -9,10 +9,10 @@ Do not use this plan to access gold, tune S03/S04/S05, run DMD, or place Adaptiv
 ## Frozen baseline identity
 
 - Methods: M0 copy, M1 pyramidal LK, M2 pyramidal LK with forward-backward validation and the existing ambiguity rejection.
-- Source: use the exact branch HEAD frozen by the Lead at approval time; record its 40-character SHA in all three approved-config files and each sequence manifest. Do not use a moving branch name as source identity.
+- Source: use the exact branch HEAD frozen by the Lead at approval time; record its 40-character SHA in all three approved-config files and all 15 method-specific manifests. Do not use a moving branch name as source identity.
 - Effective config: obtain directly from the existing M0/M1/M2 tracker factory at that source checkout; record canonical JSON and SHA-256. Keep M1/M2 default flags and values unchanged. No V2, affine normalization, damping, motion-prior, or other research options.
 - Independent approval: one approved-config file per method, schema `vf046-approved-config-v1`, `synthetic_only: false`, with the Lead's approval ID, identity and timestamp. Each file must bind method, baseline candidate ID, algorithm ID, effective-config hash, source HEAD, tracked source hashes, and compiled runtime hashes. Approval metadata must be real and supplied by the Lead; do not synthesize it.
-- Input identity: each S01–S05 manifest must bind the authorized source package, original-frame mapping, dimensions, frame hashes, VF50-BP1 taxonomy, reviewed seed revision/hash and reviewer, sequence/frame range, method/config identity, and a unique new output revision.
+- Input identity: each of the 15 S01–S05 × M0/M1/M2 manifests must bind the authorized source package, original-frame mapping, dimensions, frame hashes, VF50-BP1 taxonomy, reviewed seed revision/hash and reviewer, sequence/frame range, method/config identity, and a unique new output revision.
 - Evaluator separation: the tracking operator receives only the authorized `04_tracking` package. Gold stays with the independent evaluator in the restricted evaluation role. Freeze predictions before any approved aggregate evaluation handoff.
 
 ## Readiness checks before execution
@@ -22,7 +22,7 @@ The Lead and evaluator must confirm, for all five sequences:
 1. Source license/permission and per-account ACL for the exact local batch; mapping and original-frame range; every input image and seed checksum.
 2. Reviewed seed provenance (reviewer, status, revision, image, taxonomy), correct 50 semantic IDs, original pixel coordinates, and lost/null/unknown rules.
 3. M0/M1/M2 source, runtime and effective-config hashes match the independent approved-config files and manifests.
-4. Five distinct manifests, fifteen approved method/sequence pairs, fifteen new output paths, and no pre-existing freeze path. Never overwrite a prior output.
+4. Fifteen distinct method-specific manifests, fifteen approved method/sequence pairs, fifteen new output paths, and no pre-existing freeze path. The three manifests for each sequence must retain the same authorized frame inputs and reviewed-seed identity. Never overwrite a prior output.
 5. The evaluator confirms the locked metric definitions, eligible denominators, normalizer, aggregation, and reporting plan before predictions are created. Do not revise a gate after seeing results.
 
 If any check fails, stop before tracking and report the exact missing handoff item. Do not infer mapping or approval from historical S01/S02 files.
