@@ -72,7 +72,7 @@ Historical P1 profile ghi source SHA, warmups, measured repeats, cache parity, p
 - P2 analyzer suite trên branch P3: 2/2 PASS; audit branch focused mutation suite trước đó: 8/8 PASS.
 - Python unittest: 14/14 PASS.
 - `python scripts/check_scope.py --layout`: PASS trước commit artifacts cuối; branch base/head check sẽ chạy sau commit.
-- CI P3 chờ PR được mở và các check thực tế hoàn tất.
+- PR nghiên cứu [#68](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/68): scope, backend, extension-core, Windows setup và extension-package PASS; extension-publish SKIPPED theo workflow. Kết quả được xác minh trên HEAD `5fab0f1`.
 
 ## Artifact index
 
