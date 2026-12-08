@@ -24,7 +24,7 @@ The measured runtime p95 is highly variable and far above the median on this sha
 
 ## Limits and remaining work
 
-The held-out pairwise run did not execute the separate 120-frame held-out schedule. Therefore test evidence for temporal drift, sequence length, region-level error, and a held-out baseline-versus-candidate comparison is absent. There is no candidate to verify. Q5 reference-strategy experiments and manifest-driven R02 execution are separate tasks; R02 remains blocked until the authorized reviewed-seed handoff arrives. Synthetic fixtures are approximations, not a complete 3D face or head-turn model.
+The separate baseline-only held-out 120-frame schedule is recorded in `P3_HELDOUT120_REPORT.md`; it measures temporal drift for M0/M1/M2 and does not verify a candidate because none was selected. Pairwise and long-sequence checkpoints remain distinct. There is no region-specific held-out score. Q5 reference-strategy experiments and manifest-driven R02 execution are separate tasks; R02 remains blocked until the authorized reviewed-seed handoff arrives. Synthetic fixtures are approximations, not a complete 3D face or head-turn model.
 
 ## Reproduction and artifacts
 

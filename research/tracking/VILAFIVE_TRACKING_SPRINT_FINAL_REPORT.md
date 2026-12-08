@@ -9,7 +9,7 @@ Phần nghiên cứu synthetic và audit được phép đã tạo evidence có 
 - Q1: hardening analyzer và audit read-only 24 historical P2 freezes; PR audit riêng #67 đang chờ review.
 - Q2: failure analysis và synthetic 120-frame reproduction đã chạy. DMD-derived diagnostic tables và figures ở private output; không đưa dữ liệu đó vào Git. Nguyên nhân hình ảnh không được suy ra khi không có image review.
 - Q3: 17 one-factor experiments trên synthetic dev. Không candidate nào đạt toàn bộ gate đã đăng ký; giữ M1/M2 hiện hành.
-- Q4: metric tests pass; baseline M0/M1/M2 chạy một lần trên pairwise synthetic held-out. Held-out long-sequence schedule chưa chạy.
+- Q4: metric tests pass; baseline M0/M1/M2 chạy một lần trên pairwise synthetic held-out và trong checkpoint 120-frame riêng (seed 92003). Không có candidate để xác minh.
 - Q5: ba reference strategy và giới hạn contract được ghi lại; fixed/adaptive chưa benchmark.
 - Q6: R02 không chạy vì chưa có reviewed-seed handoff hợp lệ. Runner hiện hành vẫn giới hạn S01/S02.
 - Q7: tổng hợp historical synthetic profile, P3 timings, Pareto và stress evidence; held-out sequence/memory stress còn pending.
@@ -46,7 +46,11 @@ Sau khi freeze source/config và ghi hash test manifest, baseline-only held-out 
 | M1 | Synthetic test | 71.05% | 0.350 px | 0.055 px | 2.051 px | 1.46% | 70.29% | 236.4 / 5991.7 ms |
 | M2 | Synthetic test | 65.14% | 0.117 px | 0.040 px | 0.335 px | 0.43% | 65.14% | 314.8 / 5854.4 ms |
 
-M0 luôn đề xuất nên coverage cao nhưng có error lớn. M2 có error thấp trên proposals còn lại nhưng coverage hard-case thấp hơn M1. Runtime p95 dao động mạnh trên một Windows runtime; không phải production latency. Đây là pairwise synthetic evidence, không phải real-face/DMD generalization. Không có candidate held-out result vì không candidate được chọn. Held-out 120-frame schedule, vùng theo landmark và drift của test còn pending.
+M0 luôn đề xuất nên coverage cao nhưng có error lớn. M2 có error thấp trên proposals còn lại nhưng coverage hard-case thấp hơn M1. Runtime p95 dao động mạnh trên một Windows runtime; không phải production latency. Đây là pairwise synthetic evidence, không phải real-face/DMD generalization. Không có candidate held-out result vì không candidate được chọn.
+
+### Held-out long-sequence checkpoint riêng
+
+`P3_HELDOUT120_REPORT.md` ghi baseline-only run 120 frame/119 bước đã khóa riêng. M0/M1/M2 lần lượt đạt coverage 100%, 82.02%, 82.00% và micro NME 16.7549%, 0.8219%, 0.8219%; M1/M2 đều mất 10 slot ngay transition đầu, M2 mất thêm một slot. Đây là kiểm tra drift synthetic, không phải candidate verification. Prediction/lineage thô ở private temp output; báo cáo ghi SHA-256 của aggregate summary.
 
 ## Q5 — Reference strategy
 
@@ -77,7 +81,7 @@ Historical P1 profile ghi source SHA, warmups, measured repeats, cache parity, p
 ## Artifact index
 
 - `Q1_Q8_REQUIREMENT_TRACEABILITY_MATRIX.csv`: per-requirement status and remaining issue.
-- `P3_EXPERIMENT_PROTOCOL.md`, synthetic manifests, candidate freeze, dev/test CSV/JSON summaries and six SVG charts.
+- `P3_EXPERIMENT_PROTOCOL.md`, `P3_HELDOUT120_PROTOCOL.json`, `P3_HELDOUT120_REPORT.md`, synthetic manifests, candidate freeze, dev/test CSV/JSON summaries and six SVG charts.
 - `P3_DEV_RESULTS.md`, `P3_ACCURACY_RESEARCH_REPORT.md`, `metric_validation_report.md`.
 - `REFERENCE_STRATEGY_REPORT.md`, `MANIFEST_DRIVEN_RUNNER.md`, `R02_PREFLIGHT_REPORT.md`, `P3_PROFILING_REPORT.md`.
 - Q8 guide, presentation and Q&A documents.

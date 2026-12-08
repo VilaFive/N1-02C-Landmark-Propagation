@@ -18,8 +18,9 @@ Q3.4,Controlled combinations,no evidence justified a combination,DONE,empty resu
 Q4.1,Synthetic renderer and scorer,independent truth scorer implemented,DONE,synthetic proxy only
 Q4.2,Disjoint dev and test splits,manifest hashes recorded,DONE,texture and schedules differ
 Q4.3,Metric denominators,5 metric tests passed,DONE,official evaluator untouched
-Q4.4,Held-out baseline run,21 fixture-seed pairs times 3 methods,DONE,120-frame test schedule pending
-Q4.5,Pareto and charts,6 SVG charts generated,DONE,no held-out candidate exists
+Q4.4,Held-out pairwise baseline,21 fixture-seed pairs x 3 methods; heldout frame CSV,DONE,synthetic proxy only; no held-out candidate exists
+Q4.5,Held-out 120-frame baseline,run-p3-heldout-120.mjs; P3_HELDOUT120_REPORT.md; checksummed private summary,DONE,baseline-only synthetic sequence; no candidate verification
+Q4.6,Pareto and charts,6 SVG charts generated,DONE,no held-out candidate exists
 Q5.1,Reference strategy review,three strategies documented,IN_PROGRESS,fixed and adaptive results pending
 Q5.2,Adaptive policy proposal,tracker-visible signals specified,IN_PROGRESS,thresholds unvalidated
 Q5.3,Long sequence strategy comparison,only adjacent debug baseline exists,IN_PROGRESS,non-adjacent reference interface needed
