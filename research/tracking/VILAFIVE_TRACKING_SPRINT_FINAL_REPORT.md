@@ -2,31 +2,31 @@
 
 **Trạng thái:** `SPRINT_PARTIAL_WITH_VERIFIED_BLOCKERS`.
 
-Phần nghiên cứu synthetic và audit được phép đã tạo evidence có thể kiểm tra. Q5 còn thiếu phép so sánh reference ngoài frame liền kề; Q6 R02 chờ data handoff; một số stress/Q7 và held-out 120-frame run chưa làm. PR cần Lead review và CI. Không tuyên bố sprint hoàn tất hoặc đạt Top 1.
+Phần nghiên cứu synthetic và audit được phép đã tạo evidence có thể kiểm tra. Q5 còn thiếu phép so sánh reference ngoài frame liền kề; Q6 R02 chờ data handoff; Q7.3 memory-growth và một số timer nội bộ chưa đo. Q4 có pairwise held-out và checkpoint long-sequence riêng, đều baseline-only. PR cần Lead review và CI trên HEAD hiện tại. Không tuyên bố sprint hoàn tất hoặc đạt Top 1.
 
 ## Tóm tắt điều hành
 
-- Q1: hardening analyzer và audit read-only 24 historical P2 freezes; PR audit riêng #67 đang chờ review.
+- Q1: hardening analyzer và audit read-only 24 historical P2 freezes; 9 mutation tests pass; PR audit riêng #67 đang chờ Lead review.
 - Q2: failure analysis và synthetic 120-frame reproduction đã chạy. DMD-derived diagnostic tables và figures ở private output; không đưa dữ liệu đó vào Git. Nguyên nhân hình ảnh không được suy ra khi không có image review.
-- Q3: 17 one-factor experiments trên synthetic dev. Không candidate nào đạt toàn bộ gate đã đăng ký; giữ M1/M2 hiện hành.
+- Q3: 17 one-factor experiments trên synthetic dev. Không candidate nào đạt toàn bộ gate đã đăng ký; giữ M1/M2 hiện hành. Motion-prior initialization vẫn deferred vì contract không nhận prior theo từng point và không dùng ground-truth motion làm initializer.
 - Q4: metric tests pass; baseline M0/M1/M2 chạy một lần trên pairwise synthetic held-out và trong checkpoint 120-frame riêng (seed 92003). Không có candidate để xác minh.
 - Q5: ba reference strategy và giới hạn contract được ghi lại; fixed/adaptive chưa benchmark.
-- Q6: R02 không chạy vì chưa có reviewed-seed handoff hợp lệ. Runner hiện hành vẫn giới hạn S01/S02.
-- Q7: tổng hợp historical synthetic profile, P3 timings, Pareto và stress evidence; held-out sequence/memory stress còn pending.
+- Q6: R02 không chạy vì chưa có reviewed-seed handoff hợp lệ. Runner hiện hành vẫn giới hạn S01/S02; preflight S03 synthetic prototype đã có tests nhưng chưa thực thi/publish manifest.
+- Q7: P3 profiling ran six synthetic cases with two warmups and six measured repeats for M1/M2; stage, stress, resource and Pareto CSVs are present. Multi-sequence memory growth and several internal stage timers remain unmeasured.
 - Q8: guide tiếng Việt, bài trình bày và defense Q&A đã tạo.
 
 ## Branches, provenance và PR
 
 - Repository: `VilaFive/N1-02C-Landmark-Propagation`; GitHub login xác minh là `ThanhQuangPK03714`.
 - Main baseline khi bắt đầu: `d1ae3fffe7f7f5592d0e15edcef247927ec91375`.
-- Audit branch: `tracking/VF-046-p2-audit`, commit `c172889`, PR [#67](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/67). PR chưa merge. Latest observed checks: scope, backend, extension-core, Windows setup and extension package SUCCESS; publish SKIPPED per workflow.
-- Research branch: `tracking/VF-046-p3-dev-accuracy`; source/freeze commits trong branch history; xem `git log` và PR riêng sau khi mở.
+- Audit branch: `tracking/VF-046-p2-audit`, HEAD `697f80b06b86dfc1464b2470ef4cf7395bc7167c`, PR [#67](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/67). PR chưa merge; scope, backend, extension-core, Windows setup and extension package SUCCESS; publish SKIPPED per workflow.
+- Research branch: `tracking/VF-046-p3-dev-accuracy`; PR [#68](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/68). Kiểm tra CI sau push để ghi HEAD mới nhất.
 - P2 historical source được giữ nguyên; P0/P1/P2 không chạy lại. P3 dev, held-out và Q5 debug evidence đều ghi rõ synthetic class.
 - File `docs/METHODOLOGY.md` có thay đổi người dùng từ trước ở worktree gốc; được giữ nguyên và không thuộc nhánh P3.
 
 ## Q1 — P2 analyzer audit
 
-Analyzer kiểm tra effective numerical config và flags, config/source provenance, identity/state consistency, uniqueness của diagnostics, lineage/frame hop và reconciliation của timing. Negative tests bao gồm config tamper tự-consistent, source-head tamper, diagnostic trùng, mismatch state, timing âm và lineage identity mismatch. 8 focused analyzer tests pass; 24 historical freezes/15 artifacts được audit read-only. Báo cáo raw và finding matrix chứa DMD-derived details nên chỉ lưu private. PR #67 cần Lead review và CI.
+Analyzer kiểm tra effective numerical config và flags, config/source provenance, identity/state consistency, uniqueness của diagnostics, lineage/frame hop và reconciliation của timing. Negative tests bao gồm config tamper tự-consistent, source-head tamper, diagnostic trùng, mismatch state, timing âm, lineage identity mismatch và prediction artifact bị sửa nhưng recompute checksum. 9 focused analyzer tests pass; 24 historical freezes/15 artifacts được audit read-only. Báo cáo raw và finding matrix chứa DMD-derived details nên chỉ lưu private. PR #67 cần Lead review.
 
 ## Q2 — Failure analysis
 
@@ -58,11 +58,13 @@ Consecutive LK là baseline được hỗ trợ hiện tại. Fixed seed và ada
 
 ## Q6 — Manifest runner / R02
 
-Preflight status `BLOCKED_DATA_HANDOFF`: authorized tracking handoff không có reviewed-seed R02 package đầy đủ. Không truy cập role folder khác, gold/evaluation, hoặc chạy R02. `run-dmd-offline.mjs` hiện kiểm soát S01/S02, mapping/checksum, seed review, config/runtime provenance, path, cancellation, lock và atomic no-overwrite; arbitrary manifest-driven sequence path và broad manifest tests chưa được thêm. R02 chỉ chạy sau khi Lead cấp source, ACL/license, index/mapping, dimensions/checksums, reviewed seed, taxonomy và locked config/output revision.
+Preflight status `BLOCKED_DATA_HANDOFF`: authorized tracking handoff không có reviewed-seed R02 package đầy đủ. Không truy cập role folder khác, gold/evaluation, hoặc chạy R02. `run-dmd-offline.mjs` tiếp tục chỉ nhận S01/S02 và giữ mapping/checksum, seed review, config/runtime provenance, path, cancellation, lock và atomic no-overwrite. Một preflight prototype riêng kiểm tra manifest S03 synthetic với frame mapping 700–702; test không tạo freeze hay cho phép dữ liệu thật. Arbitrary manifest execution, full PNG decoding và generalized atomic publishing chưa triển khai. R02 chỉ chạy sau khi Lead cấp source, ACL/license, index/mapping, dimensions/checksums, reviewed seed, taxonomy và locked config/output revision.
 
 ## Q7 — Profiling và stress
 
-Historical P1 profile ghi source SHA, warmups, measured repeats, cache parity, per-step/sequence timing, scheduler/cache và buffer memory. P3 held-out baseline có timing như bảng trên. Existing tests cover determinism, buffer integrity, cancellation, edge/invalid input, low texture và repeated texture. Stress 120-frame debug run có sẵn. Historical profile không được gọi là P3 remeasurement; held-out long sequence, expanded image-size/memory growth matrix và stage CSV mới còn pending.
+`P3_PROFILING_REPORT.md` describes a new P3 profile on a locked synthetic dev matrix (six cases, two warmups and six repeats for M1/M2). `stage_latency.csv`, `stress_test_results.csv`, `resource_usage.csv`, `pareto_frontier.csv`, and `P3_Q7_PROFILE_CHECKSUMS.sha256` contain the measured rows. Low-texture coverage was 0% for both methods; repeated-pattern coverage was 48% for M1 and 0% for M2. Predictions were deterministic and inputs unchanged across all 72 measured runs. Repeated-pattern p95 exceeded 4.3 seconds on this shared Windows Node runtime, a case-specific observation rather than a general performance estimate.
+
+Available timers split input validation, grayscale conversion, Gaussian pyramid, coarse search, forward LK, and output validation. Gradient calculation, interpolation, allocation, backward LK, FB validation, normalization, and reference strategy are not separately timed. Resource rows are per-repeat snapshots, not a multi-sequence memory-growth test. Existing tracker tests cover cancellation, invalid values, odd/border inputs, low texture, repeated patterns, determinism and buffer integrity. Q7.3 remains partial until sequence memory growth is measured.
 
 ## Q8 — Handoff học thuật toán
 
@@ -71,26 +73,24 @@ Historical P1 profile ghi source SHA, warmups, measured repeats, cache parity, p
 ## Tests, scope, CI
 
 - `npm test`: build và extension suite PASS, 324/324.
-- Offline runner compatibility suite: 31/31 PASS.
-- P3 metric suite: 5/5 PASS.
-- P2 analyzer suite trên branch P3: 2/2 PASS; audit branch focused mutation suite trước đó: 8/8 PASS.
-- Python unittest: 14/14 PASS.
-- `python scripts/check_scope.py --layout`: PASS trước commit artifacts cuối; branch base/head check sẽ chạy sau commit.
-- PR nghiên cứu [#68](https://github.com/VilaFive/N1-02C-Landmark-Propagation/pull/68): scope, backend, extension-core, Windows setup và extension-package PASS; extension-publish SKIPPED theo workflow. Kết quả được xác minh trên HEAD `5fab0f1`.
+- Combined selected research suites: analyzer 2/2, manifest preflight 5/5, P3 metric 5/5, Q7 frontier 1/1, and offline runner 31/31; 44/44 total.
+- Python scope unittest: 12/12 PASS.
+- `git diff --check` and `python scripts/check_scope.py --layout`: final results recorded after all artifacts are staged; base/head check runs after commit.
+- PR #67 CI is green at its recorded HEAD. PR #68 checks must be re-read on pushed HEAD before reporting.
 
 ## Artifact index
 
 - `Q1_Q8_REQUIREMENT_TRACEABILITY_MATRIX.csv`: per-requirement status and remaining issue.
-- `P3_EXPERIMENT_PROTOCOL.md`, `P3_HELDOUT120_PROTOCOL.json`, `P3_HELDOUT120_REPORT.md`, synthetic manifests, candidate freeze, dev/test CSV/JSON summaries and six SVG charts.
+- `P3_EXPERIMENT_PROTOCOL.md`, `P3_HELDOUT120_PROTOCOL.json`, `P3_HELDOUT120_REPORT.md`, `P3_Q7_STRESS_PROTOCOL.json`, `P3_PROFILING_REPORT.md`, the four Q7 CSVs and their checksums, synthetic manifests, candidate freeze, dev/test summaries and six SVG charts.
 - `P3_DEV_RESULTS.md`, `P3_ACCURACY_RESEARCH_REPORT.md`, `metric_validation_report.md`.
-- `REFERENCE_STRATEGY_REPORT.md`, `MANIFEST_DRIVEN_RUNNER.md`, `R02_PREFLIGHT_REPORT.md`, `P3_PROFILING_REPORT.md`.
+- `REFERENCE_STRATEGY_REPORT.md`, `MANIFEST_DRIVEN_RUNNER.md`, `manifest-preflight.mjs` and tests, `R02_PREFLIGHT_REPORT.md`, `P3_PROFILING_REPORT.md`.
 - Q8 guide, presentation and Q&A documents.
 - Private audit and Q2 raw reports are excluded from the repository; checksums and local execution ledgers remain in ignored/private storage.
 
 ## Next actions
 
-1. Lead reviews PR #67 and its CI.
-2. Open the separate P3 research PR and inspect CI on its actual HEAD.
-3. Lead supplies the authorized R02 reviewed-seed batch and evaluator confirms the allowed aggregate handoff.
-4. Implement a separately specified non-adjacent offline reference API before fixed/adaptive tests.
+1. Lead reviews PR #67 and PR #68 and their current CI results.
+2. Lead supplies the authorized R02 reviewed-seed batch and evaluator confirms the allowed aggregate handoff.
+3. Specify a non-adjacent offline reference API before fixed/adaptive tests.
+4. Measure multi-sequence memory growth and any requested additional Q7 internal timers.
 5. Run the still-pending held-out 120-frame and expanded Q7 stress matrix only after a new frozen protocol.

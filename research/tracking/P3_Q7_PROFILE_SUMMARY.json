@@ -1,0 +1,23 @@
+{
+  "schema": "vf046-p3-q7-profile-results-v1",
+  "evidence_class": "synthetic-dev-only",
+  "source_head": "96fd1a63ce87334c96dea450cb0c13056a0cb110",
+  "source_tree": "1312f0ffefe5619e6f925cf9aca4665c6beeaf52",
+  "protocol_sha256": "4c4591a935ae411083b50e52d41d63ffc2b47df4ac0e5dd43a35a723ccfd22b1",
+  "baseline_matrix_sha256": "8d310fb627241f2added388fdffb15145cd6a26a8c66f4ff116ab7b0a6fcd7cb",
+  "warmups": 2,
+  "measured_repeats": 6,
+  "cases": 6,
+  "methods": [
+    "M1",
+    "M2"
+  ],
+  "environment": {
+    "node": "v22.17.1",
+    "platform": "win32",
+    "arch": "x64",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12500H",
+    "logical_cpus": 16
+  },
+  "measurement_semantics": "Stage milliseconds partition tracker wall time; scheduler yield/wait observations are already inside those measurements and are never added again."
+}

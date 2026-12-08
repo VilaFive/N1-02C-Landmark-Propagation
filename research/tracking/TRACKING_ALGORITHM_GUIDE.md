@@ -64,6 +64,8 @@ Lost không có lỗi bằng 0; nó vẫn nằm trong coverage/PCK denominator. 
 
 Dev synthetic R3 không chọn được candidate theo gate đã đăng ký. Held-out synthetic pairwise (7 case × 3 seed; 1,050 eligible slots/method) cho M0/M1/M2 lần lượt coverage 100.0%/71.05%/65.14%; micro NME 18.42%/1.46%/0.43%; PCK@5 66.57%/70.29%/65.14%. Hard-case coverage là 100%/32.44%/18.89%. M2 proposal lỗi thấp hơn trên các điểm còn sống nhưng mất nhiều điểm hard hơn. Đây là kết quả fixture synthetic cụ thể, không phải DMD accuracy hoặc lời khẳng định method tổng thể tốt hơn.
 
+Checkpoint held-out riêng gồm 120 frame/119 bước, seed synthetic 92003, cho M0/M1/M2 coverage 100.00%/82.02%/82.00%, micro NME 16.7549%/0.8219%/0.8219%, PCK@5 20.86%/81.48%/81.46%. M1 và M2 mất 10 slot ngay transition đầu; M2 mất thêm một slot. Đây là baseline-only drift check, không có candidate để xác minh. Xem `P3_HELDOUT120_REPORT.md` và `P3_PROFILING_REPORT.md` để biết config, runtime và giới hạn.
+
 Historical evaluator dev numbers trong prompt là kết quả do Lead cung cấp, không được đo lại ở sprint này. Q2 P2 audit là chẩn đoán từ diagnostics; không có image review nên không kết luận blur, occlusion, lighting hay head pose là nguyên nhân.
 
 ## Hướng nghiên cứu tương lai
