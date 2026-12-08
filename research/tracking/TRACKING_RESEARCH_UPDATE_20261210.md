@@ -64,7 +64,7 @@ The original bounded Q7 study ran one warmup plus four 12-frame synthetic sequen
 
 ## Checkpoint update — 08/12/2026: Q6 manifest execution
 
-The earlier statement that generalized execution was unimplemented is superseded. `run-manifest-tracking.mjs` executed actual M0/M1/M2 tracking from synthetic manifests and atomically published 15 checksummed freezes for S01–S05 (120 frames each). Each method produced 29,750 nominal slots across five sequences. Lost outputs remained null/unknown. The machine-local acceptance report and freeze artifacts are in `%TEMP%\vf046-q6-acceptance-20261208-final`; report SHA-256 `352E8E8454799902E12A0C016A70EE09ABFBE5F9248B36D7DCB3620DBC39ACF8`.
+The earlier statement that generalized execution was unimplemented is superseded. `run-manifest-tracking.mjs` executed actual M0/M1/M2 tracking from synthetic manifests and atomically published 15 checksummed freezes for S01–S05 (120 frames each). Each method produced 29,750 nominal slots across five sequences. Lost outputs remained null/unknown. The machine-local acceptance report and freeze artifacts are in `%TEMP%\vf046-q6-acceptance-20261208-head0b4cd20`; report SHA-256 `CD711AA31F25274A4B569E2260FAE0D3CB779D28EFB1345E138E801B38DCAC2B`.
 
 This only establishes synthetic runner execution and output integrity. Exact M1/M2 output parity was also verified using identical synthetic S01 PNGs and seed through the legacy and manifest paths. No R02 package or real-data run was available; Q6.1/Q6.5 remain blocked on authorized handoff. Q7 internal-stage timing remains outstanding; no new accuracy research was started before closing the runner acceptance gate.
 
