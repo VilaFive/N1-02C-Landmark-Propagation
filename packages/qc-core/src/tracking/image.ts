@@ -404,11 +404,11 @@ export async function trackPointLK(
     sampledBilinearCalls++;
     return value;
   };
-  const emitBilinearEstimate = (fromCalls: number, fromSamples: number, fromMs: number) => {
+  const bilinearEstimate = (fromCalls: number, fromSamples: number, fromMs: number, regionMs: number): number => {
     const samples = sampledBilinearCalls - fromSamples;
     const calls = bilinearCalls - fromCalls;
     const measuredMs = sampledBilinearMs - fromMs;
-    if (samples > 0 && calls > 0) onStageTime?.("lk_bilinear_interpolation_estimated_ms", measuredMs * calls / samples);
+    return samples > 0 && calls > 0 ? Math.min(regionMs, measuredMs * calls / samples) : 0;
   };
 
   for (let level = startLevel; level >= 0; level--) {
@@ -455,10 +455,8 @@ export async function trackPointLK(
     }
     if (onStageTime) {
       const elapsed = performance.now() - gradientStarted;
-      const beforeEstimate = sampledBilinearMs - gradientSampleMs;
-      emitBilinearEstimate(gradientCalls, gradientSamples, gradientSampleMs);
-      const estimate = sampledBilinearCalls > gradientSamples
-        ? beforeEstimate * (bilinearCalls - gradientCalls) / (sampledBilinearCalls - gradientSamples) : 0;
+      const estimate = bilinearEstimate(gradientCalls, gradientSamples, gradientSampleMs, elapsed);
+      onStageTime("lk_bilinear_interpolation_estimated_ms", estimate);
       onStageTime("lk_gradient_calculation_exclusive_ms", Math.max(0, elapsed - estimate));
     }
 
@@ -503,10 +501,8 @@ export async function trackPointLK(
       }
       if (onStageTime) {
         const elapsed = performance.now() - residualStarted;
-        const sampleCount = sampledBilinearCalls - residualSamples;
-        const estimate = sampleCount > 0
-          ? (sampledBilinearMs - residualSampleMs) * (bilinearCalls - residualCalls) / sampleCount : 0;
-        emitBilinearEstimate(residualCalls, residualSamples, residualSampleMs);
+        const estimate = bilinearEstimate(residualCalls, residualSamples, residualSampleMs, elapsed);
+        onStageTime("lk_bilinear_interpolation_estimated_ms", estimate);
         onStageTime("lk_residual_calculation_exclusive_ms", Math.max(0, elapsed - estimate));
       }
 

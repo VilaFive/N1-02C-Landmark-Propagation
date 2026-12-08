@@ -1191,6 +1191,8 @@ test("opt-in step diagnostics classify stages and preserve exact output", async 
   assert.ok("lk_residual_calculation_exclusive_ms" in stages[0].stagesMs);
   assert.ok("lk_forward_exclusive_ms" in stages[0].stagesMs);
   assert.ok("lk_backward_exclusive_ms" in stages[0].stagesMs);
+  assert.ok(stages[0].stagesMs.lk_forward_exclusive_ms > 0);
+  assert.ok(stages[0].stagesMs.lk_backward_exclusive_ms > 0);
   assert.ok("fb_check" in stages[0].stagesMs);
   assert.ok("output_validation" in stages[0].stagesMs);
   for (const duration of Object.values(stages[0].stagesMs)) assert.ok(Number.isFinite(duration) && duration >= 0);
