@@ -5,7 +5,7 @@ Extension Chrome/Edge hỗ trợ lan truyền 50 landmark khuôn mặt giữa c�
 ## MVP
 Một job CVAT local được phép: seed đã duyệt → tracking qua các frame liên tiếp → xem và áp dụng đề xuất có xác nhận → sửa/lưu bằng CVAT. Kiểm chứng bằng NME, coverage, số điểm sửa và thời gian so với gán tay. Không cần model mới, server hay dashboard. M3/M4 bổ sung sau nếu có lợi.
 
-- [Việc của từng người](docs/PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp) · [Trạng thái](docs/CHAT_HANDOFF.md) · [Nhận việc](docs/START_HERE.md)
+- [Việc hiện hành của từng người](docs/PLAN.md) · [Trạng thái](docs/CHAT_HANDOFF.md) · [Nhận việc](docs/START_HERE.md)
 - [MVP và nghiệm thu](docs/PRODUCT_SPEC.md) · [Đánh giá](docs/BENCHMARK.md) · [Dữ liệu](docs/DATA_HANDOFF.md)
 
 ## Cài và chạy
