@@ -1,6 +1,6 @@
 # Checkpoint hiện hành — 09/12/2026
 
-Đọc [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md) trước khi nhận việc. Main nền 1b2dae5, CI main PASS tại audit; #65–#69 đã merge. 60 gold đã gán theo báo cáo (8 đã nghiệm thu, 52 mới đã kiểm inventory, QC release còn pending); Hải đã gán 3 seed, review được báo hoàn thành nhưng package/reviewer provenance cần xác minh. Codex đang chuẩn bị handoff; Claude đang xử lý pilot tooling/runtime; Dương chuẩn bị CVAT 2.83.0 an toàn; Hạ tiếp tục QC. Quang giữ branch tracking duy nhất, real evaluation chờ handoff hợp lệ. Không có số time/correction pilot mới; DMD Apply không được cấp. Không giao trùng việc đang chạy. 
+Đọc [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md) trước khi nhận việc. Main nền 1b2dae5, CI main PASS tại audit; #65–#69 đã merge. 60 gold đã gán theo báo cáo (8 đã nghiệm thu, 52 mới đã kiểm inventory, QC release còn pending); Hải đã gán 3 seed, review được báo hoàn thành nhưng package/reviewer provenance cần xác minh. Codex đang chuẩn bị handoff; Claude đang xử lý pilot tooling/runtime; Dương chuẩn bị CVAT 2.83.0 an toàn; Hạ tiếp tục QC. Quang giữ branch tracking duy nhất, real evaluation chờ handoff hợp lệ. Không có số time/correction pilot mới; DMD Apply không được cấp. Không giao trùng việc đang chạy.
 
 Ưu tiên trước 10/12: reviewed seed/config/permission → freeze tracking → evaluation; song song nghiệm thu/pilot nếu đủ gate. Xem checklist, nguồn bằng chứng và giới hạn trong checkpoint mới. Không ghi dữ liệu riêng, không giả approval, không đổi frozen results/defaults.
 
