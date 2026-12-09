@@ -1,0 +1,547 @@
+"""Synthetic positive, negative, and P0-regression tests for R02 evaluator intake."""
+import copy
+import csv
+import hashlib
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import dmd_intake as intake
+import evaluator as ev
+import gold_xml as gx
+from synthetic import gold_object, prediction, write_json
+from test_gold_xml import sources
+
+
+def _py_js_norm(value):
+    if isinstance(value, bool) or value is None or isinstance(value, (str, int)):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else value
+    if isinstance(value, list):
+        return [_py_js_norm(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _py_js_norm(v) for k, v in value.items()}
+    return value
+
+
+def _py_js_hash(value):
+    raw = json.dumps(_py_js_norm(value), ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _ref(root, path):
+    return {"file": path.relative_to(root).as_posix(), "sha256": ev.sha256(path.read_bytes())}
+
+
+def _make_manifest_freeze(root, seq, frames_meta, seed_obj, seed_sha, seed_hash, method,
+                          evidence_class="synthetic-fixture", lose_id0=False):
+    folder = root / "freezes" / seq / method
+    folder.mkdir(parents=True, exist_ok=True)
+    source_head = "a" * 40
+    source_hashes = {"packages/qc-core/src/tracking/pairwise.ts": "1" * 64}
+    runtime_hashes = {"dist/packages/qc-core/src/tracking/pairwise.js": "2" * 64}
+    eff_cfg = {"method": method, "algorithm": f"{method.lower()}-v1", "options": {"winSize": 21}}
+    cfg_sha = intake.js_hash(eff_cfg)
+    approval = {
+        "schema": "vf046-approved-config-v1",
+        "method": method,
+        "candidate_id": f"baseline-{method.lower()}",
+        "algorithm_id": f"{method.lower()}-v1",
+        "effective_config": eff_cfg,
+        "config_sha256": cfg_sha,
+        "source_head": source_head,
+        "source_sha256": source_hashes,
+        "runtime_sha256": runtime_hashes,
+        "synthetic_only": evidence_class == "synthetic-fixture",
+    }
+    if evidence_class != "synthetic-fixture":
+        approval.update(approval_id="APP-01", approved_by="PHai237", approved_at="2026-12-09T10:00:00+07:00")
+    approval_path = root / "approvals" / f"{seq}_{method}_approved.json"
+    approval_path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(approval_path, approval)
+    approval_ref = _ref(root, approval_path)
+
+    preds, lineage = [], []
+    for idx in range(1, len(frames_meta)):
+        fmeta = frames_meta[idx]
+        pts = []
+        loss_reasons = []
+        for sid in range(50):
+            sp = seed_obj["points"][sid]
+            if method == "M0":
+                x, y = sp["x"], sp["y"]
+                state = "lost" if x is None else "proposed"
+            elif lose_id0 and sid == 0:
+                x, y, state = None, None, "lost"
+            else:
+                dx = 0.0 if method == "M1" else 1.0
+                dy = 2.0 if method == "M1" else 0.0
+                if sp["x"] is None:
+                    x, y, state = None, None, "lost"
+                else:
+                    x, y, state = sp["x"] + dx, sp["y"] + dy, "proposed"
+            if state == "lost":
+                loss_reasons.append({"faceId": seed_obj["object_id"], "semanticId": sid, "reason": "tracker-lost"})
+            pts.append({"semantic_id": sid, "x": x, "y": y, "visibility": "unknown", "state": state})
+        preds.append({
+            "sequence_id": seq, "frame_id": fmeta["frame_id"], "frame_index": idx,
+            "original_frame": fmeta["original_frame"], "face_id": seed_obj["object_id"],
+            "width": 1000, "height": 800, "points": pts,
+        })
+        lineage.append({
+            "target": {"sequenceId": seq, "frameIndex": idx, "revision": seed_obj["revision"]},
+            "target_original_frame": fmeta["original_frame"],
+            "source_draft_key": {"sequenceId": seq, "frameIndex": idx - 1, "revision": seed_obj["revision"]},
+            "source_frame_index": frames_meta[idx - 1]["original_frame"],
+            "image_id": fmeta["frame_id"],
+            "runtime_ms": 1.25,
+            "lineage": {
+                "humanSeed": {"sequenceId": seq, "originalFrame": frames_meta[0]["original_frame"],
+                              "cvatFrame": 0, "contentHash": seed_hash},
+                "hops": idx, "generation": 1, "method": method,
+                "algorithm": f"{method.lower()}-v1", "configHash": cfg_sha,
+                "parentOriginalFrame": frames_meta[idx - 1]["original_frame"],
+            },
+            "loss_reasons": loss_reasons,
+        })
+    proposed = sum(p["state"] == "proposed" for o in preds for p in o["points"])
+    nominal = len(preds) * 50
+    summary = {
+        "schema": "vf046-manifest-run-summary-v1", "status": "complete",
+        "evidence_class": evidence_class, "sequence_id": seq,
+        "frame_count": len(frames_meta), "target_steps": len(preds),
+        "nominal_slots": nominal, "proposed": proposed, "lost": nominal - proposed,
+        "method": method, "algorithm_id": f"{method.lower()}-v1",
+        "config_sha256": cfg_sha, "output_revision": f"{seq}-{method}-r02",
+    }
+    freeze = {
+        "schema": "vf046-manifest-freeze-v1", "manifest_sha256": "3" * 64,
+        "round_id": "R02_20261208", "sequence_id": seq, "evidence_class": evidence_class,
+        "original_frame_range": [frames_meta[0]["original_frame"], frames_meta[-1]["original_frame"]],
+        "seed": {"revision": seed_obj["revision"], "review_status": seed_obj["review_status"],
+                 "reviewer": None if evidence_class == "synthetic-fixture" else "hanguyen1406",
+                 "sha256": seed_sha},
+        "taxonomy": {"guideline": "VF50-BP1"},
+        "algorithm": {"candidate_id": f"baseline-{method.lower()}", "method": method,
+                      "algorithm_id": f"{method.lower()}-v1", "effective_config": eff_cfg,
+                      "config_sha256": cfg_sha},
+        "source_head": source_head, "source_provenance": source_hashes,
+        "runtime_provenance": runtime_hashes, "approved_config_sha256": approval_ref["sha256"],
+        "input_frames": frames_meta,
+        "summary_file": f"run_{seq}.json", "checksums_file": "checksums.sha256",
+    }
+    write_json(folder / f"pred_{seq}_{method}.json", preds)
+    write_json(folder / f"pred_{seq}_{method}.lineage.json", lineage)
+    write_json(folder / f"run_{seq}.json", summary)
+    write_json(folder / "freeze.json", freeze)
+    names = sorted(p.name for p in folder.iterdir())
+    checks = "\n".join(f"{ev.sha256((folder / n).read_bytes())}  {n}" for n in names) + "\n"
+    (folder / "checksums.sha256").write_text(checks, encoding="utf-8")
+    return {
+        "directory": folder.relative_to(root).as_posix(),
+        "sha256": ev.sha256((folder / "freeze.json").read_bytes()),
+        "checksums_sha256": ev.sha256((folder / "checksums.sha256").read_bytes()),
+        "approved_config": approval_ref,
+    }
+
+
+class TestR02Metrics(unittest.TestCase):
+    def test_p95_and_pck_5px_exact_visible_eligible_and_lost_counts_as_fail(self):
+        gold = gold_object(101)
+        # gold_object has 47 visible (0..47 except ID1 occluded), 1 occluded (ID1), 2 outside (48, 49)
+        preds = {m: [prediction(gold, 1, m)] for m in ev.METHODS}
+        # Set M0 error on ID0 (visible) to 5.0 px (boundary PASS), ID2 (visible) to 5.1 px (FAIL), others 3.0 px
+        for p in preds["M0"][0]["points"]:
+            sid = p["semantic_id"]
+            if p["state"] == "proposed":
+                g = gold["points"][sid]
+                if sid == 0:
+                    p.update(x=g["x"] + 3.0, y=g["y"] + 4.0)  # exact 5.0 px -> PASS
+                elif sid == 2:
+                    p.update(x=g["x"] + 5.1, y=g["y"])  # 5.1 px -> FAIL
+                else:
+                    p.update(x=g["x"] + 3.0, y=g["y"])  # 3.0 px -> PASS
+        # M2 has ID0 lost (visible eligible) and all other 46 visible eligible at 1.0 px
+        summary = ev.evaluate([gold], preds, {"SYN01": 100})["summary"]
+        m0, m1, m2 = summary
+        self.assertEqual(m0["pck_5px_eligible_points"], 47)
+        self.assertEqual(m0["pck_5px_hits"], 46)  # only ID2 failed; ID0=5.0 passed; ID1 occluded excluded
+        self.assertAlmostEqual(m0["pck_5px"], 46 / 47)
+        self.assertAlmostEqual(m0["error_px_p95"], 3.0)  # 46 values of 3.0, 1 of 5.0, 1 of 5.1 -> 95% idx=44.65 -> 3.0
+        # M2 lost ID0 (visible) counts as FAIL in PCK@5px denominator (46/47, NOT 46/46)
+        self.assertEqual(m2["pck_5px_eligible_points"], 47)
+        self.assertEqual(m2["pck_5px_hits"], 46)
+        self.assertAlmostEqual(m2["pck_5px"], 46 / 47)
+        # Occluded group has pck_5px_eligible_points == 0 and pck_5px is None
+        vis_tables = ev.evaluate([gold], preds, {"SYN01": 100})["visibility"]
+        occ_row = next(r for r in vis_tables if r["method"] == "M0" and r["gold_visibility"] == "occluded")
+        self.assertEqual(occ_row["pck_5px_eligible_points"], 0)
+        self.assertIsNone(occ_row["pck_5px"])
+
+    def test_s03_invalid_normalizer_reports_nme_none_but_retains_coverage_p95_pck(self):
+        gold = gold_object(1266, "S03")
+        # Mirror S03: mattrai (14..21) all occluded, matphai (22..29) all outside
+        for sid in range(14, 22):
+            gold["points"][sid]["visibility"] = "occluded"
+        for sid in range(22, 30):
+            gold["points"][sid].update(x=None, y=None, visibility="outside")
+        preds = {m: [prediction(gold, 6, m)] for m in ev.METHODS}
+        tables = ev.evaluate([gold], preds, {"S03": 1260}, splits={"S03": "locked_eval"})
+        m1 = next(r for r in tables["summary"] if r["method"] == "M1")
+        self.assertIsNone(m1["nme_micro"])
+        self.assertIsNone(m1["nme_macro"])
+        self.assertIsNone(m1["common_nme_micro"])
+        self.assertEqual(m1["invalid_normalizer_frame_faces"], 1)
+        self.assertGreater(m1["coverage"], 0.9)
+        self.assertAlmostEqual(m1["error_px_p95"], 2.0)
+        self.assertEqual(m1["pck_5px_eligible_points"], 31)  # 47 - 8(mattrai) - 8(matphai) = 31
+        self.assertEqual(m1["pck_5px"], 1.0)
+        # Points record anchor_not_visible
+        self.assertTrue(all(r["normalizer_status"] == "anchor_not_visible" for r in tables["points"]))
+
+
+class TestR02GoldXml(unittest.TestCase):
+    def test_accepts_r02_revision_and_s01_s02_manifest_shapes(self):
+        objects = [gold_object(3906, "S01"), gold_object(3912, "S01")]
+        xml_bytes, mapping_bytes = sources(objects)
+        rows = list(csv.DictReader(io.StringIO(mapping_bytes.decode())))
+        # Shape 1: S01/S03 annotation_source_manifest.json
+        s01_manifest = {
+            "round": "R02_20261208", "revision": "S01-BP1-20261208-r01",
+            "guideline_version": "VF50-BP1", "sequence_id": "S01",
+            "review_status": "pending_review",
+            "annotations_xml_sha256": ev.sha256(xml_bytes),
+            "mapping_sha256": ev.sha256(mapping_bytes),
+            "frames": [{"cvat_frame_index": int(r["cvat_frame_index"]),
+                        "original_frame": int(r["original_frame"]),
+                        "filename": r["filename"], "png_sha256": r["png_sha256"]} for r in rows],
+        }
+        gx.check_source_manifest(json.dumps(s01_manifest).encode(), xml_bytes, mapping_bytes,
+                                 "S01", "S01-BP1-20261208-r01")
+        converted = gx.convert(xml_bytes, mapping_bytes, "S01", [3906, 3912],
+                               "S01-BP1-20261208-r01", "driver")
+        self.assertEqual(converted[0]["source_annotation_revision"], "S01-BP1-20261208-r01")
+
+        # Shape 2: S02 manifest.json (native_xml_sha256, input_sha256)
+        objects_s02 = [gold_object(696, "S02")]
+        xml2, map2 = sources(objects_s02)
+        rows2 = list(csv.DictReader(io.StringIO(map2.decode())))
+        s02_manifest = {
+            "revision": "S02-BP1-20261208-r01", "sequence": "S02", "guideline": "VF50-BP1",
+            "status": "pending_review", "native_xml_sha256": ev.sha256(xml2),
+            "frames": [{"cvat_frame_index": int(r["cvat_frame_index"]),
+                        "original_frame": int(r["original_frame"]),
+                        "filename": r["filename"], "width": int(r["width"]),
+                        "height": int(r["height"]), "input_sha256": r["png_sha256"]} for r in rows2],
+        }
+        gx.check_source_manifest(json.dumps(s02_manifest).encode(), xml2, map2,
+                                 "S02", "S02-BP1-20261208-r01")
+
+    def test_rejects_wrong_sequence_prefix_or_malformed_revision(self):
+        objects = [gold_object(3906, "S01")]
+        xml_bytes, mapping_bytes = sources(objects)
+        with self.assertRaises(ValueError):
+            gx.convert(xml_bytes, mapping_bytes, "S01", [3906], "S02-BP1-20261208-r01", "driver")
+        with self.assertRaises(ValueError):
+            gx.convert(xml_bytes, mapping_bytes, "S01", [3906], "S01-final", "driver")
+
+
+class TestR02ManifestFreezeIntake(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "r02_fixture"
+        self.root.mkdir(parents=True)
+        if shutil.which("node") is None:
+            patcher = patch.object(intake, "js_hash", side_effect=_py_js_hash)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _build_fixture(self, include_60_gold=False):
+        """Build synthetic 5-sequence R02 fixture: S01/S02 dev, S03/S04 locked_eval, S05 eval_only."""
+        seq_specs = [
+            ("S01", "dev", 3900, 21 if include_60_gold else 4, "pvd2201"),
+            ("S02", "dev", 690, 21 if include_60_gold else 4, "hung-1503"),
+            ("S03", "locked_eval", 1260, 21 if include_60_gold else 4, "pvd2201"),
+            ("S04", "locked_eval", 2000, 3, None),  # no gold
+            ("S05", "eval_only", 3000, 3, None),    # no gold
+        ]
+        manifest = {
+            "schema": "vf047-evaluation-r02-v1",
+            "round_id": "R02_20261208",
+            "evidence_class": "synthetic-fixture",
+            "normalizer": intake.DEV_NORMALIZER,
+            "sequences": [],
+            "seeds": [],
+            "gold": {"review_status": "reviewed", "files": [], "expected_frame_set": []},
+        }
+        for seq, split, start_f, count, annotator in seq_specs:
+            frames_meta = []
+            map_rows = []
+            for idx in range(count):
+                orig = start_f + idx
+                fid = f"{seq}_f{orig:06d}.original.png"
+                img_sha = hashlib.sha256(f"{seq}-{orig}".encode()).hexdigest()
+                frames_meta.append({"frame_id": fid, "frame_index": idx, "original_frame": orig, "sha256": img_sha})
+                map_rows.append({"sequence_id": seq, "cvat_frame_index": str(idx), "original_frame": str(orig),
+                                 "filename": fid, "width": "1000", "height": "800", "png_sha256": img_sha})
+            map_path = self.root / "mappings" / f"{seq}_mapping.csv"
+            map_path.parent.mkdir(parents=True, exist_ok=True)
+            with map_path.open("w", encoding="utf-8", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(map_rows[0]))
+                w.writeheader()
+                w.writerows(map_rows)
+
+            seed_obj = gold_object(start_f, seq)
+            seed_obj.update(image_id=frames_meta[0]["frame_id"], object_id="driver",
+                            revision=f"seed-{seq}-r01", review_status="synthetic_fixture", guideline="VF50-BP1")
+            seed_path = self.root / "seeds" / f"{seq}_seed.json"
+            seed_path.parent.mkdir(parents=True, exist_ok=True)
+            write_json(seed_path, seed_obj)
+            seed_sha = ev.sha256(seed_path.read_bytes())
+            seed_hash = intake.semantic_hash(next(iter(ev.index_objects([seed_obj]).values())))
+
+            mfreezes = {}
+            for m in ev.METHODS:
+                mfreezes[m] = _make_manifest_freeze(self.root, seq, frames_meta, seed_obj,
+                                                    seed_sha, seed_hash, m, lose_id0=(m == "M2"))
+            manifest["sequences"].append({
+                "sequence_id": seq, "split": split, "freeze_format": "vf046-manifest-freeze-v1",
+                "expected_frames": count, "width": 1000, "height": 800,
+                "seed_content_hash": seed_hash,
+                "mapping": _ref(self.root, map_path),
+                "method_freezes": mfreezes,
+            })
+            manifest["seeds"].append({
+                "sequence_id": seq, "review_status": "synthetic_fixture",
+                "runner_seed": _ref(self.root, seed_path),
+            })
+
+            if annotator is None:
+                continue
+
+            # Create gold batches: for S01/S02 mix legacy r02 (4 frames when 60-gold, else 1) + R02_20261208 (16 or 1)
+            if seq in ("S01", "S02"):
+                legacy_n = 4 if include_60_gold else 1
+                new_n = 16 if include_60_gold else 1
+                batches = [
+                    ("r02", "r3", list(range(start_f + 1, start_f + 1 + legacy_n))),
+                    ("R02_20261208", f"{seq}-BP1-20261208-r01",
+                     list(range(start_f + 1 + legacy_n, start_f + 1 + legacy_n + new_n))),
+                ]
+            else:
+                new_n = 20 if include_60_gold else 2
+                batches = [("R02_20261208", f"{seq}-BP1-20261208-r01", list(range(start_f + 1, start_f + 1 + new_n)))]
+
+            for batch_rev, src_rev, target_frames in batches:
+                g_objs = []
+                for tf in target_frames:
+                    o = gold_object(tf, seq)
+                    o["object_id"] = "driver"
+                    o["image_id"] = f"{seq}_f{tf:06d}.original.png"
+                    if seq == "S03":
+                        for sid in range(14, 22):
+                            o["points"][sid]["visibility"] = "occluded"
+                        for sid in range(22, 30):
+                            o["points"][sid].update(x=None, y=None, visibility="outside")
+                    g_objs.append(o)
+                xml_bytes, _ = sources(g_objs)
+                # Build exact mapping matching frozen image SHA256
+                s_map = io.StringIO(newline="")
+                fields = ["sequence_id", "cvat_frame_index", "original_frame", "filename", "width", "height", "png_sha256"]
+                w = csv.DictWriter(s_map, fieldnames=fields)
+                w.writeheader()
+                g_rows = []
+                for local_idx, o in enumerate(g_objs):
+                    f_row = next(r for r in map_rows if int(r["original_frame"]) == o["frame_index"])
+                    row = {**f_row, "cvat_frame_index": str(local_idx)}
+                    w.writerow(row)
+                    g_rows.append(row)
+                g_map_bytes = s_map.getvalue().encode("utf-8")
+                src_dir = self.root / "gold_src" / f"{seq}_{src_rev}"
+                src_dir.mkdir(parents=True, exist_ok=True)
+                (src_dir / "annotations.xml").write_bytes(xml_bytes)
+                (src_dir / "mapping.csv").write_bytes(g_map_bytes)
+                src_manifest = {
+                    "revision": src_rev, "sequence_id": seq, "guideline_version": "VF50-BP1",
+                    "review_status": "pending_review",
+                    "annotations_xml_sha256": ev.sha256(xml_bytes),
+                    "mapping_sha256": ev.sha256(g_map_bytes),
+                    "frames": [{"cvat_frame_index": int(r["cvat_frame_index"]),
+                                "original_frame": int(r["original_frame"]),
+                                "filename": r["filename"], "png_sha256": r["png_sha256"]} for r in g_rows],
+                }
+                write_json(src_dir / "source_manifest.json", src_manifest)
+                req_dir = self.root / "gold" / f"{seq}_{src_rev}"
+                req = gx.prepare(src_dir / "annotations.xml", src_dir / "mapping.csv",
+                                 src_dir / "source_manifest.json", seq, target_frames, src_rev,
+                                 annotator, "hanguyen1406", req_dir, face_id="driver",
+                                 batch_revision=batch_rev)
+                dec = json.loads((req_dir / "decision.PENDING.template.json").read_bytes())
+                dec.update(decision="reviewed", checked_twice=True, reviewed_at="2026-12-09T17:03:28+07:00")
+                write_json(req_dir / "decision.json", dec)
+                entry = {k: req[k] for k in ("sequence_id", "original_frames", "source_format",
+                                             "source_annotation_revision", "annotation_revision",
+                                             "annotator_id", "reviewer_id", "frame_index_kind")}
+                entry.update(revision=batch_rev, review_status="reviewed",
+                             review_request=_ref(self.root, req_dir / "review_request.json"),
+                             decision=_ref(self.root, req_dir / "decision.json"))
+                manifest["gold"]["files"].append(entry)
+                manifest["gold"]["expected_frame_set"].extend([[seq, f] for f in target_frames])
+
+        mpath = self.root / "manifest.r02.json"
+        write_json(mpath, manifest)
+        return mpath, manifest
+
+    def test_60_gold_mixed_legacy_and_r02_with_splits_and_no_gold_sequences(self):
+        mpath, _ = self._build_fixture(include_60_gold=True)
+        gold, preds, seeds, meta = ev.load_inputs(mpath)
+        self.assertEqual(meta["gold_count"], 60)
+        self.assertEqual(meta["sequence_splits"], intake.LOCKED_SEQUENCE_SPLITS)
+        self.assertEqual(meta["sequences_without_gold"],
+                         [{"sequence_id": "S04", "split": "locked_eval"},
+                          {"sequence_id": "S05", "split": "eval_only"}])
+        tables = ev.evaluate(gold, preds, seeds, splits=meta["sequence_splits"])
+        self.assertIn("splits", tables)
+        # dev (S01+S02 = 40 frames) has valid NME; locked_eval (S03 = 20 frames) has NME None + valid coverage/p95/PCK
+        dev_m1 = next(r for r in tables["splits"] if r["method"] == "M1" and r["split"] == "dev")
+        locked_m1 = next(r for r in tables["splits"] if r["method"] == "M1" and r["split"] == "locked_eval")
+        self.assertEqual(dev_m1["frame_faces"], 40)
+        self.assertIsNotNone(dev_m1["nme_micro"])
+        self.assertEqual(locked_m1["frame_faces"], 20)
+        self.assertIsNone(locked_m1["nme_micro"])
+        self.assertEqual(locked_m1["invalid_normalizer_frame_faces"], 20)
+        self.assertIsNotNone(locked_m1["error_px_p95"])
+        self.assertIsNotNone(locked_m1["pck_5px"])
+        out_dir = self.root / "report_out"
+        ev.export_report(tables, meta, out_dir, plots=False)
+        self.assertTrue((out_dir / "splits.csv").is_file())
+        md = (out_dir / "summary.md").read_text(encoding="utf-8")
+        self.assertIn("S04 (locked_eval)", md)
+        self.assertIn("S05 (eval_only)", md)
+        self.assertIn("PCK@5px", md)
+
+    def test_reject_wrong_split_mapping_for_locked_sequences(self):
+        mpath, manifest = self._build_fixture()
+        manifest["sequences"][2]["split"] = "dev"  # S03 cannot be dev
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_reject_missing_method_freeze_or_cross_method_source_mismatch(self):
+        mpath, manifest = self._build_fixture()
+        del manifest["sequences"][0]["method_freezes"]["M2"]
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_reject_pending_gold_without_opening_xml(self):
+        mpath, manifest = self._build_fixture()
+        manifest["gold"]["files"][0]["review_status"] = "pending_review"
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.load_r02_inputs(mpath)
+
+    def test_reject_lost_point_with_coordinates(self):
+        mpath, manifest = self._build_fixture()
+        s01_m2 = self.root / manifest["sequences"][0]["method_freezes"]["M2"]["directory"]
+        pred_path = s01_m2 / "pred_S01_M2.json"
+        preds = json.loads(pred_path.read_bytes())
+        preds[0]["points"][0]["x"] = 10.0
+        preds[0]["points"][0]["y"] = 20.0  # lost cannot have coordinates
+        write_json(pred_path, preds)
+        # Recompute checksums so only lost/null semantics triggers rejection
+        names = sorted(p.name for p in s01_m2.iterdir() if p.name != "checksums.sha256")
+        checks = "\n".join(f"{ev.sha256((s01_m2 / n).read_bytes())}  {n}" for n in names) + "\n"
+        (s01_m2 / "checksums.sha256").write_text(checks, encoding="utf-8")
+        manifest["sequences"][0]["method_freezes"]["M2"]["checksums_sha256"] = ev.sha256((s01_m2 / "checksums.sha256").read_bytes())
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_reject_real_r02_cli_without_score_r02_flag(self):
+        mpath, manifest = self._build_fixture()
+        manifest["evidence_class"] = "authorized-local-dmd"
+        write_json(mpath, manifest)
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).parent / "evaluator.py"),
+             "--manifest", str(mpath), "--output", str(self.root / "cli_out")],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("--score-r02", proc.stderr)
+
+    def test_r02_prediction_only_validation_never_opens_pending_gold(self):
+        mpath, manifest = self._build_fixture()
+        manifest["gold"]["review_status"] = "pending_review"
+        write_json(mpath, manifest)
+        _, _, _, _, _, _, splits, _, audit = intake.validate_r02_predictions(mpath)
+        self.assertEqual(len(audit), 5)
+        self.assertEqual(splits["S03"], "locked_eval")
+
+    def test_reject_cross_method_source_head_mismatch(self):
+        mpath, manifest = self._build_fixture()
+        s01_m2 = self.root / manifest["sequences"][0]["method_freezes"]["M2"]["directory"]
+        ap_path = self.root / manifest["sequences"][0]["method_freezes"]["M2"]["approved_config"]["file"]
+        ap = json.loads(ap_path.read_bytes())
+        ap["source_head"] = "b" * 40
+        write_json(ap_path, ap)
+        ap_sha = ev.sha256(ap_path.read_bytes())
+        freeze = json.loads((s01_m2 / "freeze.json").read_bytes())
+        freeze["source_head"] = "b" * 40
+        freeze["approved_config_sha256"] = ap_sha
+        write_json(s01_m2 / "freeze.json", freeze)
+        names = sorted(p.name for p in s01_m2.iterdir() if p.name != "checksums.sha256")
+        checks = "\n".join(f"{ev.sha256((s01_m2 / n).read_bytes())}  {n}" for n in names) + "\n"
+        (s01_m2 / "checksums.sha256").write_text(checks, encoding="utf-8")
+        mf = manifest["sequences"][0]["method_freezes"]["M2"]
+        mf["sha256"] = ev.sha256((s01_m2 / "freeze.json").read_bytes())
+        mf["checksums_sha256"] = ev.sha256((s01_m2 / "checksums.sha256").read_bytes())
+        mf["approved_config"]["sha256"] = ap_sha
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_reject_lost_point_recovery_in_lineage(self):
+        mpath, manifest = self._build_fixture()
+        s01_m2 = self.root / manifest["sequences"][0]["method_freezes"]["M2"]["directory"]
+        pred_path = s01_m2 / "pred_S01_M2.json"
+        lin_path = s01_m2 / "pred_S01_M2.lineage.json"
+        preds = json.loads(pred_path.read_bytes())
+        lin = json.loads(lin_path.read_bytes())
+        # Recover ID0 (lost at frame 1) at frame 2 -> violates open-loop monotonic lost invariant
+        preds[1]["points"][0].update(x=201.0, y=200.0, state="proposed")
+        lin[1]["loss_reasons"] = [r for r in lin[1]["loss_reasons"] if r["semanticId"] != 0]
+        write_json(pred_path, preds)
+        write_json(lin_path, lin)
+        run = json.loads((s01_m2 / "run_S01.json").read_bytes())
+        run["proposed"] += 1
+        run["lost"] -= 1
+        write_json(s01_m2 / "run_S01.json", run)
+        names = sorted(p.name for p in s01_m2.iterdir() if p.name != "checksums.sha256")
+        checks = "\n".join(f"{ev.sha256((s01_m2 / n).read_bytes())}  {n}" for n in names) + "\n"
+        (s01_m2 / "checksums.sha256").write_text(checks, encoding="utf-8")
+        manifest["sequences"][0]["method_freezes"]["M2"]["checksums_sha256"] = ev.sha256((s01_m2 / "checksums.sha256").read_bytes())
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_reject_tampered_approval_config(self):
+        mpath, manifest = self._build_fixture()
+        ap_path = self.root / manifest["sequences"][0]["method_freezes"]["M1"]["approved_config"]["file"]
+        ap = json.loads(ap_path.read_bytes())
+        ap["synthetic_only"] = False
+        write_json(ap_path, ap)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+
+if __name__ == "__main__":
+    unittest.main()
