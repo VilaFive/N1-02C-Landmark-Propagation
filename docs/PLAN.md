@@ -1,6 +1,8 @@
 # Phân công và kế hoạch 21 ngày
 
-Mục tiêu chung: MVP hoạt động trên CVAT và có số liệu thực. Công việc hiện hành ở mục 6. Mã VF chỉ để kiểm branch; không dùng làm tên công việc.
+Mục tiêu chung: MVP hoạt động trên CVAT và có số liệu thực. Mã VF chỉ để kiểm branch; không dùng làm tên công việc.
+
+**Công việc hiện hành (09/12):** [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md) là mốc điều phối mới nhất, tiếp nối [Sprint 08–10/12](EXPERIMENT_SPRINT_2026-12-08.md). Mục 6 dưới đây là kế hoạch lịch sử; không giao lại nhiệm vụ đã hoàn thành hoặc đang chạy.
 
 ## 1. Thành viên
 | TV | Họ tên | MSSV | Vai trò kỹ thuật | GitHub username | Công việc chính | Branch làm việc |

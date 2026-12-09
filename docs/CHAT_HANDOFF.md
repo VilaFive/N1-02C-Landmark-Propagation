@@ -1,4 +1,14 @@
-# Checkpoint hiện hành — 08/12/2026
+# Checkpoint hiện hành — 09/12/2026
+
+Đọc [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md) trước khi nhận việc. Main nền 1b2dae5, CI main PASS tại audit; #65–#69 đã merge. 60 gold đã gán theo báo cáo (8 đã nghiệm thu, 52 mới đã kiểm inventory, QC release còn pending); Hải đã gán 3 seed, review được báo hoàn thành nhưng package/reviewer provenance cần xác minh. Codex đang chuẩn bị handoff; Claude đang xử lý pilot tooling/runtime; Dương chuẩn bị CVAT 2.83.0 an toàn; Hạ tiếp tục QC. Quang giữ branch tracking duy nhất, real evaluation chờ handoff hợp lệ. Không có số time/correction pilot mới; DMD Apply không được cấp. Không giao trùng việc đang chạy.
+
+Ưu tiên trước 10/12: reviewed seed/config/permission → freeze tracking → evaluation; song song nghiệm thu/pilot nếu đủ gate. Xem checklist, nguồn bằng chứng và giới hạn trong checkpoint mới. Không ghi dữ liệu riêng, không giả approval, không đổi frozen results/defaults.
+
+Các snapshot dưới đây là lịch sử, không phải hiện trạng.
+
+---
+
+# Snapshot lịch sử — 08/12/2026
 
 Main tại audit 6d13858, QC PASS (run 47883335918). PR #55–#62 đã merge; tại audit không còn PR mở. #55 HEAD runtime 7b42c5d được Claude APPROVE cho MVP synthetic theo báo cáo Lead nhận qua chat, không phải review GitHub; package identity và 42 entry được Claude đối chiếu, Node 323/323, Apply 22/22, review hai tài khoản 10/10. Chưa nghiệm thu DMD pilot; Chrome thông thường còn thiếu manual smoke. Không bật M3/M4/P2/cache hoặc cấp grant DMD.
 
