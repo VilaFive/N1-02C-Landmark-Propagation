@@ -292,6 +292,14 @@ def evaluate(gold_objects, predictions, seeds, splits=None):
         groups = defaultdict(list)
         for row in rows:
             groups[tuple(row[f] for f in fields)].append(row)
+        if splits is not None and name == "splits":
+            for method in METHODS:
+                for split_name in sorted(set(splits.values())):
+                    groups.setdefault((method, split_name), [])
+        if splits is not None and name == "sequences":
+            for method in METHODS:
+                for seq in sorted(splits):
+                    groups.setdefault((method, seq), [])
         tables[name] = [{**dict(zip(fields, key)), **aggregate(rs)} for key, rs in sorted(groups.items())]
     return tables
 
@@ -406,7 +414,7 @@ def load_inputs(manifest_path):
     return gold, predictions, seeds, metadata
 
 
-def write_plots(tables, output, evidence_class="synthetic-fixture"):
+def write_plots(tables, output, evidence_class="synthetic-fixture", r02=False):
     # Optional local dependency, never installed by this evaluator.
     import matplotlib
     matplotlib.use("Agg")
@@ -427,7 +435,12 @@ def write_plots(tables, output, evidence_class="synthetic-fixture"):
         ax.set_ylim(bottom=0)
         if field == "coverage":
             ax.set_ylim(0, 105)
-    title = "SYNTHETIC ONLY" if evidence_class == "synthetic-fixture" else "DMD DEV - internal protocol, not mentor confirmed"
+    if evidence_class == "synthetic-fixture":
+        title = "SYNTHETIC ONLY"
+    elif r02:
+        title = "DMD R02 - split-separated protocol, not mentor confirmed"
+    else:
+        title = "DMD DEV - internal protocol, not mentor confirmed"
     fig.suptitle(title)
     fig.tight_layout()
     fig.savefig(output / "comparison.svg")
@@ -469,32 +482,50 @@ def export_report(tables, metadata, output, plots=False):
             writer.writeheader()
             writer.writerows(rows)
     report = {**metadata, "summary": tables["summary"]}
+    if "splits" in tables:
+        report["splits"] = tables["splits"]
+        report["sequences"] = tables["sequences"]
     (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     synthetic = metadata["evidence_class"] == "synthetic-fixture"
-    title = "Synthetic evaluator check" if synthetic else "DMD dev evaluation"
-    note = "Synthetic only; no real accuracy or pilot results." if synthetic else "Lead-approved internal dev protocol; not mentor confirmed. Not a pilot result."
-    lines = ["# " + title, "", note, "",
-             "| Method | eligible | valid | coverage | NME micro | common NME micro | P95 (px) | PCK@5px |",
-             "|---|---:|---:|---:|---:|---:|---:|---:|"]
-    for r in tables["summary"]:
-        values = [r[k] for k in ("eligible_points", "valid_points", "coverage", "nme_micro",
-                                 "common_nme_micro", "error_px_p95", "pck_5px")]
-        lines.append("| " + r["method"] + " | " + " | ".join("N/A" if v is None else f"{v:.6g}" for v in values) + " |")
-    if "splits" in tables:
-        lines.extend(["", "## Split breakdown", "",
-                      "| Method | Split | eligible | valid | coverage | NME micro | P95 (px) | PCK@5px | invalid normalizer |",
-                      "|---|---|---:|---:|---:|---:|---:|---:|---:|"])
+    is_r02 = metadata.get("schema") == "vf047-report-r02-v1"
+    if is_r02:
+        title = "Synthetic R02 evaluation — split-separated" if synthetic else "DMD R02 evaluation — split-separated"
+        note = ("Synthetic R02 split-separated check only; no real accuracy or pilot results. Do not pool splits."
+                if synthetic else
+                "Lead-approved R02 protocol (S01/S02 dev, S03/S04 locked_eval, S05 eval_only); not mentor confirmed. Do not pool splits.")
+        lines = ["# " + title, "", note, "",
+                 "## Split breakdown (primary — never pool across splits)", "",
+                 "| Method | Split | eligible | valid | coverage | NME micro | common NME micro | P95 (px) | PCK@5px | invalid normalizer |",
+                 "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for r in tables["splits"]:
             values = [r[k] for k in ("eligible_points", "valid_points", "coverage", "nme_micro",
-                                     "error_px_p95", "pck_5px", "invalid_normalizer_frame_faces")]
+                                     "common_nme_micro", "error_px_p95", "pck_5px", "invalid_normalizer_frame_faces")]
             lines.append(f"| {r['method']} | {r['split']} | " +
                          " | ".join("N/A" if v is None else f"{v:.6g}" for v in values) + " |")
-    if metadata.get("sequences_without_gold"):
-        lines.extend(["", "Sequences without gold targets (no gold-based metrics computed): " +
-                      ", ".join(f"{item['sequence_id']} ({item['split']})" for item in metadata["sequences_without_gold"])])
+        seq_splits = metadata.get("sequence_splits", {})
+        lines.extend(["", "## Sequence breakdown", "",
+                      "| Method | Sequence | Split | gold frames | eligible | coverage | NME micro | P95 (px) | PCK@5px |",
+                      "|---|---|---|---:|---:|---:|---:|---:|---:|"])
+        for r in tables["sequences"]:
+            values = [r[k] for k in ("frame_faces", "eligible_points", "coverage", "nme_micro", "error_px_p95", "pck_5px")]
+            lines.append(f"| {r['method']} | {r['sequence_id']} | {seq_splits.get(r['sequence_id'], '')} | " +
+                         " | ".join("N/A" if v is None else f"{v:.6g}" for v in values) + " |")
+        if metadata.get("sequences_without_gold"):
+            lines.extend(["", "Sequences without gold targets (gold-based metrics reported as N/A): " +
+                          ", ".join(f"{item['sequence_id']} ({item['split']})" for item in metadata["sequences_without_gold"])])
+    else:
+        title = "Synthetic evaluator check" if synthetic else "DMD dev evaluation"
+        note = "Synthetic only; no real accuracy or pilot results." if synthetic else "Lead-approved internal dev protocol; not mentor confirmed. Not a pilot result."
+        lines = ["# " + title, "", note, "",
+                 "| Method | eligible | valid | coverage | NME micro | common NME micro | P95 (px) | PCK@5px |",
+                 "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        for r in tables["summary"]:
+            values = [r[k] for k in ("eligible_points", "valid_points", "coverage", "nme_micro",
+                                     "common_nme_micro", "error_px_p95", "pck_5px")]
+            lines.append("| " + r["method"] + " | " + " | ".join("N/A" if v is None else f"{v:.6g}" for v in values) + " |")
     (output / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if plots:
-        write_plots(tables, output, metadata["evidence_class"])
+        write_plots(tables, output, metadata["evidence_class"], r02=is_r02)
     checksums = [f"{sha256(path.read_bytes())}  {path.name}" for path in sorted(output.iterdir())]
     (output / "checksums.sha256").write_text("\n".join(checksums) + "\n", encoding="utf-8")
 

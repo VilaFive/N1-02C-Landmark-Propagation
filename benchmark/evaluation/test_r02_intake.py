@@ -68,6 +68,35 @@ def _make_manifest_freeze(root, seq, frames_meta, seed_obj, seed_sha, seed_hash,
     write_json(approval_path, approval)
     approval_ref = _ref(root, approval_path)
 
+    output_revision = f"{seq}-{method}-r02"
+    tracking_manifest = {
+        "schema": "vf046-tracking-manifest-v1",
+        "round_id": "R02_20261208",
+        "sequence_id": seq,
+        "evidence_class": evidence_class,
+        "output_revision": output_revision,
+        "taxonomy": {"guideline": "VF50-BP1"},
+        "reviewed_seed": {
+            "revision": seed_obj["revision"],
+            "status": seed_obj["review_status"],
+            "reviewer": None if evidence_class == "synthetic-fixture" else "hanguyen1406",
+            "sha256": seed_sha,
+        },
+        "algorithm": {
+            "candidate_id": f"baseline-{method.lower()}",
+            "method": method,
+            "algorithm_id": f"{method.lower()}-v1",
+            "effective_config": eff_cfg,
+            "config_sha256": cfg_sha,
+            "source_sha256": source_hashes,
+        },
+        "frames": [dict(f, width=1000, height=800) for f in frames_meta],
+    }
+    tm_path = root / "tracking_manifests" / f"{seq}_manifest_{method}.json"
+    tm_path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(tm_path, tracking_manifest)
+    tm_ref = _ref(root, tm_path)
+
     preds, lineage = [], []
     for idx in range(1, len(frames_meta)):
         fmeta = frames_meta[idx]
@@ -119,10 +148,10 @@ def _make_manifest_freeze(root, seq, frames_meta, seed_obj, seed_sha, seed_hash,
         "frame_count": len(frames_meta), "target_steps": len(preds),
         "nominal_slots": nominal, "proposed": proposed, "lost": nominal - proposed,
         "method": method, "algorithm_id": f"{method.lower()}-v1",
-        "config_sha256": cfg_sha, "output_revision": f"{seq}-{method}-r02",
+        "config_sha256": cfg_sha, "output_revision": output_revision,
     }
     freeze = {
-        "schema": "vf046-manifest-freeze-v1", "manifest_sha256": "3" * 64,
+        "schema": "vf046-manifest-freeze-v1", "manifest_sha256": tm_ref["sha256"],
         "round_id": "R02_20261208", "sequence_id": seq, "evidence_class": evidence_class,
         "original_frame_range": [frames_meta[0]["original_frame"], frames_meta[-1]["original_frame"]],
         "seed": {"revision": seed_obj["revision"], "review_status": seed_obj["review_status"],
@@ -148,7 +177,9 @@ def _make_manifest_freeze(root, seq, frames_meta, seed_obj, seed_sha, seed_hash,
         "directory": folder.relative_to(root).as_posix(),
         "sha256": ev.sha256((folder / "freeze.json").read_bytes()),
         "checksums_sha256": ev.sha256((folder / "checksums.sha256").read_bytes()),
+        "tracking_manifest": tm_ref,
         "approved_config": approval_ref,
+        "output_revision": output_revision,
     }
 
 
@@ -278,6 +309,7 @@ class TestR02ManifestFreezeIntake(unittest.TestCase):
             "round_id": "R02_20261208",
             "evidence_class": "synthetic-fixture",
             "normalizer": intake.DEV_NORMALIZER,
+            "protocol": intake.R02_PROTOCOL,
             "sequences": [],
             "seeds": [],
             "gold": {"review_status": "reviewed", "files": [], "expected_frame_set": []},
@@ -541,6 +573,96 @@ class TestR02ManifestFreezeIntake(unittest.TestCase):
         write_json(ap_path, ap)
         with self.assertRaises(ValueError):
             intake.validate_r02_predictions(mpath)
+
+    def _reseal_freeze(self, mpath, manifest, seq_idx, method):
+        mf = manifest["sequences"][seq_idx]["method_freezes"][method]
+        fdir = self.root / mf["directory"]
+        names = sorted(p.name for p in fdir.iterdir() if p.name != "checksums.sha256")
+        checks = "\n".join(f"{ev.sha256((fdir / n).read_bytes())}  {n}" for n in names) + "\n"
+        (fdir / "checksums.sha256").write_text(checks, encoding="utf-8")
+        mf["sha256"] = ev.sha256((fdir / "freeze.json").read_bytes())
+        mf["checksums_sha256"] = ev.sha256((fdir / "checksums.sha256").read_bytes())
+        write_json(mpath, manifest)
+
+    def test_p0_1_reject_missing_s05_12_of_15_freezes(self):
+        mpath, manifest = self._build_fixture()
+        manifest["sequences"] = [s for s in manifest["sequences"] if s["sequence_id"] != "S05"]
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_p0_1_reject_extra_or_duplicate_sequence(self):
+        mpath, manifest = self._build_fixture()
+        extra = copy.deepcopy(manifest["sequences"][0])
+        extra["sequence_id"] = "S06"
+        manifest["sequences"].append(extra)
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_p0_2_reject_mutated_round_id_even_with_recomputed_checksums(self):
+        mpath, manifest = self._build_fixture()
+        fdir = self.root / manifest["sequences"][0]["method_freezes"]["M1"]["directory"]
+        freeze = json.loads((fdir / "freeze.json").read_bytes())
+        freeze["round_id"] = "R99_TAMPERED"
+        write_json(fdir / "freeze.json", freeze)
+        self._reseal_freeze(mpath, manifest, 0, "M1")
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_p0_2_reject_mutated_manifest_sha256_even_with_recomputed_checksums(self):
+        mpath, manifest = self._build_fixture()
+        fdir = self.root / manifest["sequences"][0]["method_freezes"]["M1"]["directory"]
+        freeze = json.loads((fdir / "freeze.json").read_bytes())
+        freeze["manifest_sha256"] = "f" * 64
+        write_json(fdir / "freeze.json", freeze)
+        self._reseal_freeze(mpath, manifest, 0, "M1")
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_p0_2_reject_mutated_output_revision_even_with_recomputed_checksums(self):
+        mpath, manifest = self._build_fixture()
+        fdir = self.root / manifest["sequences"][0]["method_freezes"]["M1"]["directory"]
+        run = json.loads((fdir / "run_S01.json").read_bytes())
+        run["output_revision"] = "S01-M1-tampered"
+        write_json(fdir / "run_S01.json", run)
+        self._reseal_freeze(mpath, manifest, 0, "M1")
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_p1_reject_missing_or_modified_r02_protocol(self):
+        mpath, manifest = self._build_fixture()
+        manifest["protocol"] = dict(intake.R02_PROTOCOL, pck_threshold_px=10.0)
+        write_json(mpath, manifest)
+        with self.assertRaises(ValueError):
+            intake.validate_r02_predictions(mpath)
+
+    def test_p1_split_separated_report_and_na_for_s04_s05(self):
+        mpath, _ = self._build_fixture()
+        gold, preds, seeds, meta = ev.load_inputs(mpath)
+        self.assertTrue(meta["round_complete"])
+        self.assertEqual(meta["freeze_count"], 15)
+        tables = ev.evaluate(gold, preds, seeds, splits=meta["sequence_splits"])
+        # eval_only (S05) and S04 must be present with N/A (None) gold metrics
+        eval_only_m1 = next(r for r in tables["splits"] if r["method"] == "M1" and r["split"] == "eval_only")
+        self.assertEqual(eval_only_m1["eligible_points"], 0)
+        self.assertIsNone(eval_only_m1["coverage"])
+        self.assertIsNone(eval_only_m1["nme_micro"])
+        self.assertIsNone(eval_only_m1["pck_5px"])
+        s04_m1 = next(r for r in tables["sequences"] if r["method"] == "M1" and r["sequence_id"] == "S04")
+        s05_m1 = next(r for r in tables["sequences"] if r["method"] == "M1" and r["sequence_id"] == "S05")
+        self.assertIsNone(s04_m1["nme_micro"])
+        self.assertIsNone(s05_m1["nme_micro"])
+        # Verify real-DMD report headline does not call multi-split R02 "DMD dev evaluation"
+        real_meta = dict(meta, evidence_class="authorized-local-dmd")
+        out_dir = self.root / "r02_report_md"
+        ev.export_report(tables, real_meta, out_dir, plots=False)
+        md = (out_dir / "summary.md").read_text(encoding="utf-8")
+        self.assertIn("# DMD R02 evaluation — split-separated", md)
+        self.assertNotIn("DMD dev evaluation", md)
+        self.assertIn("eval_only", md)
+        self.assertIn("| M1 | S04 | locked_eval | 0 | 0 | N/A | N/A | N/A | N/A |", md)
+        self.assertIn("| M1 | S05 | eval_only | 0 | 0 | N/A | N/A | N/A | N/A |", md)
 
 
 if __name__ == "__main__":

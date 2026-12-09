@@ -23,8 +23,15 @@ DEV_NORMALIZER = {"id": NORMALIZER, "approval_status": "lead_approved_dev",
                   "approved_by": "PHai237", "approved_on": "2026-12-06",
                   "scope": "dev", "mentor_confirmed": False}
 R02_SPLITS = ("dev", "locked_eval", "eval_only")
+R02_REQUIRED_SEQUENCES = ("S01", "S02", "S03", "S04", "S05")
 LOCKED_SEQUENCE_SPLITS = {"S01": "dev", "S02": "dev", "S03": "locked_eval",
                           "S04": "locked_eval", "S05": "eval_only"}
+R02_PROTOCOL = {"id": "vf047-r02-protocol-v1", "normalizer_id": NORMALIZER,
+                "pck_threshold_px": 5.0, "pck_visibility_scope": "visible_eligible",
+                "pck_lost_counts_as_fail": True, "pixel_percentiles": ["median", "p95"],
+                "approval_status": "lead_approved_r02", "approved_by": "PHai237",
+                "approved_on": "2026-12-09", "splits": LOCKED_SEQUENCE_SPLITS,
+                "mentor_confirmed": False}
 
 
 def digest(value, length=64):
@@ -464,9 +471,56 @@ def open_r02_manifest(path):
             "Missing R02 round_id")
     require(manifest.get("normalizer") == DEV_NORMALIZER,
             "Only the locked eye-corner-midpoints-v1 normalizer protocol is authorized")
+    require(manifest.get("protocol") == R02_PROTOCOL,
+            "R02 evaluation requires the exact Lead-approved R02 protocol binding")
     require(isinstance(manifest.get("sequences"), list) and manifest["sequences"],
             "Missing R02 sequences")
     return path.parent, manifest, sha256(raw)
+
+
+def _check_tracking_manifest(root, mf, freeze, summary, approval, round_id, sequence, method, evidence_class, entry):
+    tm_ref = mf.get("tracking_manifest")
+    tm_bytes = artifact(root, tm_ref)
+    require(freeze.get("manifest_sha256") == tm_ref["sha256"],
+            f"{sequence}/{method}: freeze manifest_sha256 differs from pinned tracking_manifest")
+    tm = read_json(tm_bytes)
+    require(isinstance(tm, dict), f"{sequence}/{method}: malformed tracking_manifest")
+    require(tm.get("round_id") == round_id and freeze.get("round_id") == round_id,
+            f"{sequence}/{method}: round_id mismatch with locked R02 handoff")
+    require(tm.get("sequence_id") == sequence and tm.get("evidence_class") == evidence_class,
+            f"{sequence}/{method}: tracking_manifest sequence/evidence mismatch")
+    expected_out_rev = mf.get("output_revision")
+    require(isinstance(expected_out_rev, str) and expected_out_rev.strip()
+            and tm.get("output_revision") == expected_out_rev
+            and summary.get("output_revision") == expected_out_rev,
+            f"{sequence}/{method}: output_revision mismatch with locked R02 handoff")
+    require(tm.get("taxonomy") == freeze.get("taxonomy")
+            and tm.get("taxonomy", {}).get("guideline") == "VF50-BP1",
+            f"{sequence}/{method}: tracking_manifest taxonomy mismatch")
+    tm_algo = tm.get("algorithm", {})
+    require(tm_algo.get("method") == method
+            and tm_algo.get("candidate_id") == approval["candidate_id"]
+            and tm_algo.get("algorithm_id") == approval["algorithm_id"]
+            and tm_algo.get("config_sha256") == approval["config_sha256"]
+            and tm_algo.get("effective_config") == approval["effective_config"]
+            and tm_algo.get("source_sha256") == approval["source_sha256"],
+            f"{sequence}/{method}: tracking_manifest algorithm/source differs from approval")
+    tm_seed = tm.get("reviewed_seed", {})
+    require(tm_seed.get("revision") == freeze["seed"]["revision"]
+            and tm_seed.get("status") == freeze["seed"]["review_status"]
+            and tm_seed.get("sha256") == freeze["seed"]["sha256"],
+            f"{sequence}/{method}: tracking_manifest seed differs from freeze")
+    tm_frames = tm.get("frames")
+    require(isinstance(tm_frames, list) and len(tm_frames) == len(freeze["input_frames"]),
+            f"{sequence}/{method}: tracking_manifest frame count mismatch")
+    for tf, ff in zip(tm_frames, freeze["input_frames"]):
+        require(tf.get("frame_id") == ff["frame_id"]
+                and tf.get("frame_index") == ff["frame_index"]
+                and tf.get("original_frame") == ff["original_frame"]
+                and tf.get("sha256") == ff["sha256"]
+                and tf.get("width") == entry["width"] and tf.get("height") == entry["height"],
+                f"{sequence}/{method}: tracking_manifest frames differ from freeze")
+    return tm
 
 
 def _check_manifest_approval(root, ref, freeze, method, evidence_class):
@@ -631,6 +685,8 @@ def validate_r02_predictions(path):
                     and summary.get("frame_count") == len(frames)
                     and summary.get("target_steps") == len(frames) - 1,
                     f"{sequence}/{method}: incomplete/mismatched run summary")
+            _check_tracking_manifest(root, mf, freeze, summary, approval, manifest["round_id"],
+                                     sequence, method, evidence_class, entry)
             expected_seed_status = "synthetic_fixture" if evidence_class == "synthetic-fixture" else "reviewed"
             require(freeze.get("seed", {}).get("review_status") == expected_seed_status
                     and digest(freeze["seed"].get("sha256")),
@@ -682,7 +738,9 @@ def validate_r02_predictions(path):
             predictions[method].extend(objects)
             method_audit[method] = {
                 "freeze_sha256": mf["sha256"], "checksums_sha256": mf["checksums_sha256"],
+                "tracking_manifest_sha256": mf["tracking_manifest"]["sha256"],
                 "approved_config_sha256": mf["approved_config"]["sha256"],
+                "output_revision": mf["output_revision"],
                 "candidate_id": approval["candidate_id"], "algorithm_id": approval["algorithm_id"],
                 "config_sha256": approval["config_sha256"],
             }
@@ -699,6 +757,8 @@ def validate_r02_predictions(path):
             "target_count_per_method": len(shared_identity[0]) - 1,
             "source_head": shared_identity[4], "methods": method_audit,
         })
+    require(set(seeds) == set(R02_REQUIRED_SEQUENCES) and len(audit) == len(R02_REQUIRED_SEQUENCES),
+            "Incomplete/unexpected R02 sequence set; complete round requires exact S01-S05 (15/15 freezes)")
     return root, manifest, manifest_sha, predictions, seeds, mappings, splits, seed_meta, audit
 
 
@@ -806,12 +866,14 @@ def load_r02_inputs(path):
     metadata = {
         "schema": "vf047-report-r02-v1", "round_id": round_id,
         "evidence_class": manifest["evidence_class"],
+        "protocol": R02_PROTOCOL,
         "sequence_splits": splits,
         "sequences_without_gold": sequences_without_gold,
         "normalizer": DEV_NORMALIZER, "manifest_sha256": manifest_sha,
+        "round_complete": True, "freeze_count": len(audit) * len(METHODS),
         "gold_count": len(actual), "gold_artifacts": hashes,
         "freezes": audit,
-        "note": "R02 evaluation under locked eye-corner-midpoints-v1 normalizer with P95 pixel error and PCK@5px.",
+        "note": "R02 split-separated evaluation (S01/S02 dev, S03/S04 locked_eval, S05 eval_only); do not pool splits.",
     }
     return gold, predictions, seeds, metadata
 
@@ -827,8 +889,11 @@ def main():
         if isinstance(header, dict) and header.get("schema") == "vf047-evaluation-r02-v1":
             root, manifest, _, predictions, seeds, _, splits, seed_meta, audit = validate_r02_predictions(args.manifest)
             result = {"status": "predictions_validated_only", "schema": "vf047-evaluation-r02-v1",
-                      "round_id": manifest["round_id"], "gold_opened": False, "scoring_performed": False,
-                      "normalizer": DEV_NORMALIZER, "sequence_splits": splits, "freezes": audit}
+                      "round_id": manifest["round_id"], "round_complete": True,
+                      "freeze_count": len(audit) * len(METHODS),
+                      "gold_opened": False, "scoring_performed": False,
+                      "protocol": R02_PROTOCOL, "normalizer": DEV_NORMALIZER,
+                      "sequence_splits": splits, "freezes": audit}
             if args.check_seeds:
                 result["seed_checks"] = check_r02_seeds(root, manifest, predictions, seeds, seed_meta)
         else:
