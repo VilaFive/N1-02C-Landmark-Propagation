@@ -16,6 +16,10 @@ async function run(input, photometricMode = "none") {
   return trackPairWithDiagnostics(input, new AbortController().signal, "m2", {...CONFIG, photometricMode});
 }
 
+async function runFbRetry(input, enabled) {
+  return trackPairWithDiagnostics(input, new AbortController().signal, "m2", {...CONFIG, fbRefinementEnabled: enabled});
+}
+
 function pointSignature(frame) {
   return frame.faces.map(face => ({faceId: face.faceId, points: face.points.map(point => ({
     semanticId: point.semanticId, position: point.position, visibility: point.visibility, state: point.state,
@@ -89,4 +93,30 @@ test("a prior lost landmark remains null and is never reactivated", async () => 
   assert.equal(lost.visibility,"unknown");
   assert.equal(candidate.diagnostics.find(item=>item.semanticId===17).reason,"seed-point-missing");
   assert.equal(candidate.diagnostics.find(item=>item.semanticId===17).photometricDecision,undefined);
+});
+
+test("opt-in FB retry preserves baseline output and config identity when no retry is needed", async () => {
+  const {input}=fixture("fb-clean");
+  const baseline=await runFbRetry(input,false),candidate=await runFbRetry(input,true);
+  assert.equal(candidate.result.status,"available");
+  assert.match(candidate.result.frame.algorithm,/fb-refinement-v1/);
+  assert.ok(candidate.diagnostics.every(item=>item.retryAttempted===false));
+  assert.deepEqual(pointSignature(candidate.result.frame),pointSignature(baseline.result.frame));
+  const baselineConfig=await createStepTracker("m2",CONFIG);
+  const candidateConfig=await createStepTracker("m2",{...CONFIG,fbRefinementEnabled:true});
+  assert.notEqual(candidateConfig.algorithm,baselineConfig.algorithm);
+  assert.notEqual(candidateConfig.configHash,baselineConfig.configHash);
+  assert.equal(candidateConfig.effectiveConfig.fbRefinementEnabled,true);
+});
+
+test("FB correction retry stays bounded and accepted retries pass the unchanged consistency gate", async () => {
+  const {input}=fixture("fb-large-displacement",{}, {transform:{dx:18,dy:6}});
+  const candidate=await runFbRetry(input,true);
+  for(const item of candidate.diagnostics){
+    assert.ok(item.retryCorrectionPx===undefined||item.retryCorrectionPx<=CONFIG.coarseSearchRadius*2**CONFIG.maxLevel);
+    if(item.retryAccepted){
+      assert.equal(item.retryAttempted,true);
+      assert.ok(item.fbError<=CONFIG.fbThreshold);
+    }
+  }
 });
