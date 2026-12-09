@@ -311,6 +311,7 @@ function applyEffects(image, width, height, effects, seed) {
     }
   }
   const noise = effects.noiseSigma ?? 0;
+  const illuminationGradient = effects.gradient ?? 0;
   const random = randomGenerator(seed ^ 0x9e3779b9);
   for (let i = 0; i < output.length; i += 4) {
     let gaussian = 0;
@@ -319,10 +320,11 @@ function applyEffects(image, width, height, effects, seed) {
       const u2 = random();
       gaussian = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2) * noise;
     }
+    const spatialBias = illuminationGradient * 255 * ((i / 4 % width) / Math.max(1, width - 1) - 0.5);
     for (let channel = 0; channel < 3; channel++) {
       const value = output[i + channel] * (effects.exposure ?? 1);
       output[i + channel] = clamp((value - 127.5) * (effects.contrast ?? 1) + 127.5 +
-        (effects.brightness ?? 0) + gaussian);
+        (effects.brightness ?? 0) + spatialBias + gaussian);
     }
   }
   if (effects.occlusion) {

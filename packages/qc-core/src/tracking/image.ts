@@ -5,16 +5,46 @@ export type GrayImage = Readonly<{
 }>;
 
 export type Point = Readonly<{x: number; y: number}>;
+export type ConditionalPhotometricDecision = Readonly<{
+  activated: boolean;
+  reason: string;
+  gain: number | null;
+  bias: number | null;
+  correlation: number | null;
+  rawResidual: number | null;
+  affineResidual: number | null;
+  gradientEnergyRatio: number | null;
+  clippedFraction: number | null;
+}>;
+
+export const CONDITIONAL_PHOTOMETRIC_V2 = Object.freeze({
+  minVariance: 0.0001,
+  maxClippedFraction: 0.02,
+  minGainDelta: 0.08,
+  maxGainDelta: 0.5,
+  minBiasMagnitude: 0.04,
+  maxBiasMagnitude: 0.25,
+  minCorrelation: 0.9,
+  maxResidualRatio: 0.55,
+  minGradientEnergyRatio: 0.5,
+  maxGradientEnergyRatio: 2,
+  minGain: 0.5,
+  maxGain: 2,
+});
+
 export type LKResearchOptions = Readonly<{
   /** Multiplicative bound applied to each LK update; 1 preserves the default solver. */
   dampingFactor?: number;
   /** Estimate and remove a bounded local gain/bias mismatch in the target patch. */
-  photometricMode?: "none" | "affine-gain-bias";
+  photometricMode?: "none" | "affine-gain-bias" | "conditional-affine-gain-bias-v2";
+  maxPhotometricGainDelta?: number;
+  maxPhotometricBias?: number;
 }>;
 
 export type FlowResult =
   | Readonly<{ok: true; position: Point; levelsUsed: number; iterations: number; iterationsByLevel: readonly number[];
-      minEigenvalue?: number | null; updateStepMagnitude?: number | null}>
+      minEigenvalue?: number | null; updateStepMagnitude?: number | null;
+      photometricDecision?: ConditionalPhotometricDecision}>
   | Readonly<{
       ok: false;
       reason: string;
@@ -24,6 +54,7 @@ export type FlowResult =
       iterationsByLevel: readonly number[];
       minEigenvalue?: number | null;
       updateStepMagnitude?: number | null;
+      photometricDecision?: ConditionalPhotometricDecision;
     }>;
 
 export type Gradient = Readonly<{x: number; y: number}>;
@@ -197,6 +228,114 @@ function patchFits(image: GrayImage, x: number, y: number, radius: number, gradi
     x + margin <= image.width - 1 && y + margin <= image.height - 1;
 }
 
+function assessConditionalPhotometricPatch(
+  source: GrayImage,
+  target: GrayImage,
+  point: Point,
+  displacement: Point,
+  windowSize: number,
+  signal: AbortSignal,
+): ConditionalPhotometricDecision {
+  const reject = (reason: string): ConditionalPhotometricDecision => ({
+    activated: false, reason, gain: null, bias: null, correlation: null,
+    rawResidual: null, affineResidual: null, gradientEnergyRatio: null, clippedFraction: null,
+  });
+  if (source.width !== target.width || source.height !== target.height ||
+      !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+      !Number.isFinite(displacement.x) || !Number.isFinite(displacement.y)) return reject("invalid-patch-or-displacement");
+  const radius = Math.floor(windowSize / 2);
+  const cx = point.x + displacement.x;
+  const cy = point.y + displacement.y;
+  if (!patchFits(source, point.x, point.y, radius, true) || !patchFits(target, cx, cy, radius, true)) {
+    return reject("patch-out-of-bounds");
+  }
+  const sourceValues: number[] = [];
+  const targetValues: number[] = [];
+  let clipped = 0;
+  let sourceGradientEnergy = 0;
+  let targetGradientEnergy = 0;
+  let index = 0;
+  for (let oy = -radius; oy <= radius; oy++) {
+    for (let ox = -radius; ox <= radius; ox++, index++) {
+      if ((index & 63) === 0 && signal.aborted) return reject("cancelled");
+      const sx = point.x + ox, sy = point.y + oy;
+      const tx = cx + ox, ty = cy + oy;
+      const sourceValue = sampleBilinearUnchecked(source, sx, sy);
+      const targetValue = sampleBilinearUnchecked(target, tx, ty);
+      if (!Number.isFinite(sourceValue) || !Number.isFinite(targetValue)) return reject("non-finite-patch");
+      sourceValues.push(sourceValue);
+      targetValues.push(targetValue);
+      if (sourceValue <= 0.01 || sourceValue >= 0.99 || targetValue <= 0.01 || targetValue >= 0.99) clipped++;
+      const sgx = (sampleBilinearUnchecked(source, sx + 1, sy) - sampleBilinearUnchecked(source, sx - 1, sy)) / 2;
+      const sgy = (sampleBilinearUnchecked(source, sx, sy + 1) - sampleBilinearUnchecked(source, sx, sy - 1)) / 2;
+      const tgx = (sampleBilinearUnchecked(target, tx + 1, ty) - sampleBilinearUnchecked(target, tx - 1, ty)) / 2;
+      const tgy = (sampleBilinearUnchecked(target, tx, ty + 1) - sampleBilinearUnchecked(target, tx, ty - 1)) / 2;
+      sourceGradientEnergy += sgx * sgx + sgy * sgy;
+      targetGradientEnergy += tgx * tgx + tgy * tgy;
+    }
+  }
+  const area = sourceValues.length;
+  const clippedFraction = clipped / (2 * area);
+  if (clippedFraction > CONDITIONAL_PHOTOMETRIC_V2.maxClippedFraction) {
+    return {...reject("excessive-clipping"), clippedFraction};
+  }
+  const sourceMean = sourceValues.reduce((sum, value) => sum + value, 0) / area;
+  const targetMean = targetValues.reduce((sum, value) => sum + value, 0) / area;
+  let sourceVariance = 0, targetVariance = 0, covariance = 0, rawResidual = 0;
+  for (let i = 0; i < area; i++) {
+    const ds = sourceValues[i] - sourceMean;
+    const dt = targetValues[i] - targetMean;
+    sourceVariance += ds * ds;
+    targetVariance += dt * dt;
+    covariance += ds * dt;
+    const residual = targetValues[i] - sourceValues[i];
+    rawResidual += residual * residual;
+  }
+  sourceVariance /= area;
+  targetVariance /= area;
+  rawResidual /= area;
+  if (sourceVariance < CONDITIONAL_PHOTOMETRIC_V2.minVariance || targetVariance < CONDITIONAL_PHOTOMETRIC_V2.minVariance) {
+    return {...reject("low-variance"), clippedFraction};
+  }
+  const estimatedGain = covariance / (sourceVariance * area);
+  const gain = Math.max(CONDITIONAL_PHOTOMETRIC_V2.minGain, Math.min(CONDITIONAL_PHOTOMETRIC_V2.maxGain, estimatedGain));
+  const bias = targetMean - gain * sourceMean;
+  let affineResidual = 0;
+  for (let i = 0; i < area; i++) {
+    const residual = targetValues[i] - (gain * sourceValues[i] + bias);
+    affineResidual += residual * residual;
+  }
+  affineResidual /= area;
+  const correlation = covariance / Math.sqrt(sourceVariance * targetVariance * area * area);
+  const gradientEnergyRatio = sourceGradientEnergy > Number.EPSILON
+    ? targetGradientEnergy / sourceGradientEnergy
+    : Number.POSITIVE_INFINITY;
+  const details = {gain, bias, correlation, rawResidual, affineResidual, gradientEnergyRatio, clippedFraction};
+  if (!Number.isFinite(gain) || !Number.isFinite(bias) || !Number.isFinite(correlation) ||
+      !Number.isFinite(affineResidual) || !Number.isFinite(gradientEnergyRatio)) {
+    return {...reject("invalid-photometric-fit"), ...details};
+  }
+  if (gradientEnergyRatio < CONDITIONAL_PHOTOMETRIC_V2.minGradientEnergyRatio ||
+      gradientEnergyRatio > CONDITIONAL_PHOTOMETRIC_V2.maxGradientEnergyRatio) {
+    return {...reject("gradient-energy-mismatch"), ...details};
+  }
+  if (correlation < CONDITIONAL_PHOTOMETRIC_V2.minCorrelation || rawResidual <= Number.EPSILON ||
+      affineResidual / rawResidual > CONDITIONAL_PHOTOMETRIC_V2.maxResidualRatio) {
+    return {...reject("affine-fit-not-coherent"), ...details};
+  }
+  const gainDelta = Math.abs(gain - 1);
+  const biasMagnitude = Math.abs(bias);
+  if (gainDelta < CONDITIONAL_PHOTOMETRIC_V2.minGainDelta &&
+      biasMagnitude < CONDITIONAL_PHOTOMETRIC_V2.minBiasMagnitude) {
+    return {...reject("photometric-change-below-threshold"), ...details};
+  }
+  if (gainDelta > CONDITIONAL_PHOTOMETRIC_V2.maxGainDelta ||
+      biasMagnitude > CONDITIONAL_PHOTOMETRIC_V2.maxBiasMagnitude) {
+    return {...reject("photometric-fit-out-of-bounds"), ...details};
+  }
+  return {activated: true, reason: "coherent-photometric-change", ...details};
+}
+
 export async function estimateCoarseDisplacement(
   sourcePyramid: readonly GrayImage[],
   targetPyramid: readonly GrayImage[],
@@ -350,7 +489,7 @@ export async function estimateCoarseDisplacement(
   return {ok: false, reason: "coarse-window-out-of-bounds", failedLevel: 0};
 }
 
-export async function trackPointLK(
+async function trackPointLKCore(
   source: readonly GrayImage[],
   target: readonly GrayImage[],
   point: Point,
@@ -367,7 +506,7 @@ export async function trackPointLK(
   researchOptions: LKResearchOptions = {},
 ): Promise<FlowResult> {
   const dampingFactor = researchOptions.dampingFactor ?? 1;
-  const photometricMode = researchOptions.photometricMode ?? "none";
+  const photometricMode = researchOptions.photometricMode === "affine-gain-bias" ? "affine-gain-bias" : "none";
   if (!Number.isFinite(dampingFactor) || dampingFactor <= 0 || dampingFactor > 1) {
     throw new RangeError("LK damping factor must be in (0, 1]");
   }
@@ -534,8 +673,13 @@ export async function trackPointLK(
           return {ok: false, reason: "photometric-patch-low-variance", levelsUsed, iterations, failedLevel: level, iterationsByLevel};
         }
         const estimatedGain = sourceTargetCovariance / sourceVariance;
-        const gain = Math.max(0.5, Math.min(2, estimatedGain));
-        const bias = targetMean - gain * sourceMean;
+        const maxGainDelta = researchOptions.maxPhotometricGainDelta;
+        const gain = maxGainDelta === undefined
+          ? Math.max(0.5, Math.min(2, estimatedGain))
+          : Math.max(1 - maxGainDelta, Math.min(1 + maxGainDelta, estimatedGain));
+        const fittedBias = targetMean - gain * sourceMean;
+        const bias = researchOptions.maxPhotometricBias === undefined ? fittedBias
+          : Math.max(-researchOptions.maxPhotometricBias, Math.min(researchOptions.maxPhotometricBias, fittedBias));
         for (let index = 0; index < area; index++) {
           const gx = gradientX[index];
           const gy = gradientY[index];
@@ -588,4 +732,40 @@ export async function trackPointLK(
   }
   return {ok: true, position, levelsUsed, iterations, iterationsByLevel,
     minEigenvalue: lastMinEigenvalue, updateStepMagnitude: lastUpdateStepMagnitude};
+}
+
+export async function trackPointLK(
+  source: readonly GrayImage[],
+  target: readonly GrayImage[],
+  point: Point,
+  windowSize: number,
+  maxIterations: number,
+  epsilon: number,
+  minEigenvalue: number,
+  signal: AbortSignal,
+  initialDisplacement: Point = {x: 0, y: 0},
+  initialLevel?: number,
+  allowLevelFallback = false,
+  onSchedulerYield?: SchedulerYieldObserver,
+  onStageTime?: (stage: string, durationMs: number) => void,
+  researchOptions: LKResearchOptions = {},
+): Promise<FlowResult> {
+  if (researchOptions.photometricMode !== "conditional-affine-gain-bias-v2") {
+    return trackPointLKCore(source, target, point, windowSize, maxIterations, epsilon, minEigenvalue,
+      signal, initialDisplacement, initialLevel, allowLevelFallback, onSchedulerYield, onStageTime, researchOptions);
+  }
+  const levels = Math.min(source.length, target.length);
+  const level = Math.max(0, Math.min(initialLevel ?? levels - 1, levels - 1));
+  const decision = assessConditionalPhotometricPatch(
+    source[level], target[level], {x: point.x / (2 ** level), y: point.y / (2 ** level)},
+    initialDisplacement, windowSize, signal,
+  );
+  const result = await trackPointLKCore(source, target, point, windowSize, maxIterations, epsilon, minEigenvalue,
+    signal, initialDisplacement, initialLevel, allowLevelFallback, onSchedulerYield, onStageTime,
+    {...researchOptions, photometricMode: decision.activated ? "affine-gain-bias" : "none",
+      ...(decision.activated ? {
+        maxPhotometricGainDelta: CONDITIONAL_PHOTOMETRIC_V2.maxGainDelta,
+        maxPhotometricBias: CONDITIONAL_PHOTOMETRIC_V2.maxBiasMagnitude,
+      } : {})});
+  return {...result, photometricDecision: decision};
 }
