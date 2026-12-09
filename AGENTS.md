@@ -8,7 +8,7 @@
 - Scope theo `.github/scope.json` và `scripts/check_scope.py`; branch mới do Lead duyệt. Codex chỉ tích hợp; Claude review read-only trừ task riêng được duyệt. Không tự sửa module khác, contract chung, dependency, settings/CI/publisher.
 
 ## Thực thi và bàn giao
-- Làm đúng việc PLAN §6, ưu tiên MVP. Không push main, force push, auto-merge, ghi extension-build, tạo repo lồng hoặc cài tool không được phép.
+- Làm đúng việc hiện hành được dẫn ở đầu PLAN và CHAT_HANDOFF, ưu tiên MVP; không giao lại task từ snapshot lịch sử. Không push main, force push, auto-merge, ghi extension-build, tạo repo lồng hoặc cài tool không được phép.
 - Kiểm diff, test thật, `python scripts/check_scope.py --layout`; sau commit kiểm `python scripts/check_scope.py --base origin/main --head HEAD --branch <branch>`. PR ngắn: thay đổi, test, kết quả, giới hạn/blocker. Lead review và squash merge sau kiểm tra; mã VF chỉ ở branch/scope, tiêu đề commit tự nhiên.
 - Không bịa kết quả, giả capability, giả human approval hoặc tune trên gold ẩn. Giữ seed/ID/revision, tọa độ ảnh gốc, lost=null/unknown; native label luôn thắng. Chỉ apply có quyền và xác nhận, không tự save. Không private hook/bypass/network ngoài quyền.
 
