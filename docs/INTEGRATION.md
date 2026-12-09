@@ -1,5 +1,24 @@
 # Tích hợp extension CVAT
 
+## Workflow một annotator (`seedMode: "self"`) — `lead/VF-048-single-annotator`
+
+Lead duyệt 09/12/2026: đây là workflow sản phẩm chính; independent review là chế độ tùy chọn, giữ nguyên.
+
+**Luồng:** gán seed trực tiếp trên CVAT → bấm **Bắt đầu tracking** (hành động này chính là xác nhận dùng nhãn hiện tại làm seed) → xem đề xuất → Apply nếu có quyền synthetic → sửa điểm lệch bằng CVAT native → đứng tại frame đã chỉnh đủ 50 điểm, bấm Bắt đầu để tiếp tục từ đó → Save bằng CVAT. Không có reviewer thứ hai, grant review, receipt, issue, export XML, gói seed hay workspace Review; không có nút xác nhận riêng.
+
+**Chọn chế độ:** theo cấu hình từng job trong tệp quyền do Lead cấp, không hỏi người dùng. Thêm `"seedMode": "self"` vào job (bắt buộc kèm `readPixels: true`); thiếu hoặc `"independent"` là chế độ review độc lập như trước. Chế độ self chạy được trên job DMD đã có quyền đọc; **không** mở thêm quyền ghi/Apply DMD (Apply vẫn chỉ cho fixture synthetic với grant riêng).
+
+**Ranh giới giữa hai chế độ:**
+- Seed self mang `approvedBy` bắt đầu bằng `self:` và chỉ tồn tại trong RAM của phiên. Không bao giờ là bằng chứng review độc lập: gói reviewed/benchmark/seed freeze vẫn đi qua `dmd_intake` và quy trình độc lập. `parseApprovals` từ chối `self:`; `NativeReviewProvider` từ chối seed không có receipt; `StepControls` từ chối seed self ở job independent và seed `reviewer:` ở job self.
+- Không fallback: job independent không bao giờ rơi về self khi review/authority lỗi; job self không chạm tới receipt.
+- Hợp đồng `HumanSeed` giữ nguyên, không thêm trường `assurance`.
+
+**Kiểm cục bộ thay cho audit server:** trước Start/Resume/Apply, provider so hash nội dung nhãn native của frame seed với hash lúc xác nhận (đọc qua API công khai nếu frame seed không đang hiển thị). Đổi nhãn seed, đổi job, mất quyền hoặc reload thì seed mất hiệu lực. Reload không khôi phục approval cũ: frame có nhãn đủ chỉ là ứng viên cho tới khi bấm Bắt đầu. Các kiểm tra khác giữ nguyên: quyền job/pixel, định danh job/frame/driver, taxonomy, content hash, generation, sửa native hủy draft phía sau, Stop/cancellation/stale, không ghi đè nhãn, không tự Save, lost không bịa tọa độ, guard Apply (đọc lại nhãn seed và target trước khi ghi).
+
+**Hành vi:** sửa native một frame sau seed hủy draft phía sau nhưng giữ dấu `+` tham chiếu chỉ đọc cho tới khi bấm Bắt đầu ở frame đã chỉnh. Frame ở phía trước có nhãn native chặn Start từ seed cũ ("Frame n có nhãn native; cần seed được duyệt tại đó") và là ứng viên seed của chính nó.
+
+**Nghiệm thu:** `npm test` 388/388 (11 test mới `self-seed.test.mjs`); harness một tài khoản `verify_single_annotator_runtime.mjs` 7/7 trên fixture synthetic riêng (Start, Stop/Resume, Apply, sửa native, tiếp tục từ frame đã chỉnh, Save, reload, sửa seed, không ghi issue, 1 Save); lifecycle 10/10, combined 13/13, apply 22/22 không hồi quy. Chạy chỉ đọc cỡ pilot (1280×720, 11 frame) trên ảnh synthetic: 10/10, 0 ghi. Chưa chạy trên ảnh DMD thật. Đây là kịch bản tự động trên fixture, không phải quyết định của người.
+
 ## Pilot readiness — 08/12/2026 (`lead/VF-048-pilot-readiness`)
 
 Claude triển khai theo phân công của Lead; Codex hoặc Lead review, Claude không tự duyệt/merge. Gói #55 và evidence cũ giữ làm demo dự phòng. Không đổi tracking, M0–M4, P2, contract chung, dependency, CI/policy hoặc ACL. M1/M2 giữ mặc định, pyramid reuse vẫn tắt, không cấp writer/grant DMD.

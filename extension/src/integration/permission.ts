@@ -13,7 +13,9 @@ export function parsePermission(value:unknown):LivePermission {
   const jobs:Record<number,JobPermission>={};
   const entries=Object.entries(value.jobs);check(entries.length<=200);
   for(const [id,job] of entries){
-    check(index(id)&&Number(id)>0&&record(job));keys(job,["sequenceId","ungroupedDriverId","groupFaces","originalFrames","readPixels"]);
+    check(index(id)&&Number(id)>0&&record(job));keys(job,["sequenceId","ungroupedDriverId","groupFaces","originalFrames","readPixels","seedMode"]);
+    check(job.seedMode===undefined||job.seedMode==="self"||job.seedMode==="independent");
+    check(job.seedMode!=="self"||job.readPixels===true);
     check(job.readPixels===undefined||typeof job.readPixels==="boolean");
     check(name(job.sequenceId));check(job.ungroupedDriverId===undefined||name(job.ungroupedDriverId));
     const groupFaces:Record<number,string>={};
@@ -25,7 +27,7 @@ export function parsePermission(value:unknown):LivePermission {
       check(index(cv)&&Number.isSafeInteger(original)&&Number(original)>=0&&Number(original)>previous);
       originalFrames[Number(cv)]=Number(original);previous=Number(original);
     }
-    jobs[Number(id)]={sequenceId:job.sequenceId,originalFrames,...(job.ungroupedDriverId?{ungroupedDriverId:job.ungroupedDriverId}:{}),...(Object.keys(groupFaces).length?{groupFaces}:{}),...(job.readPixels!==undefined?{readPixels:job.readPixels}:{})};
+    jobs[Number(id)]={sequenceId:job.sequenceId,originalFrames,...(job.ungroupedDriverId?{ungroupedDriverId:job.ungroupedDriverId}:{}),...(Object.keys(groupFaces).length?{groupFaces}:{}),...(job.readPixels!==undefined?{readPixels:job.readPixels}:{}),...(job.seedMode!==undefined?{seedMode:job.seedMode as "self"|"independent"}:{})};
   }
   return {origin:value.origin as LivePermission["origin"],version:"2.83.0",jobs};
 }

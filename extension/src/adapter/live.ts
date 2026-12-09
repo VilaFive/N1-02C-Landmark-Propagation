@@ -26,6 +26,9 @@ export interface JobPermission {
   /** Explicitly confirmed single driver for ungrouped skeletons, never largest face. */
   ungroupedDriverId?: string;
   groupFaces?: Readonly<Record<number, string>>;
+  /** Operator-chosen seed workflow for this job. Absent = "independent" (reviewed seed required).
+   * "self": the annotator's own current native labels become the seed when Start is pressed. */
+  seedMode?: "self" | "independent";
   /** Exact CVAT-frame -> original-frame table, supplied during approved preparation. */
   originalFrames: Readonly<Record<number, number>>;
 }
