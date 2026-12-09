@@ -1,8 +1,8 @@
 # Frozen M0/M1/M2 evaluation handoff for S01–S05
 
-## Status update — 2026-12-09
+## Cập nhật trạng thái — 09/12/2026
 
-R02 execution has completed under Lead approval. Detailed reports and prediction freezes remain private; no upload/recipient has been designated, the evaluator has not received the package, and Lead acceptance is pending. Publication permission for R02 aggregates is not confirmed, so this repository does not publish per-sequence/method results, coverage, runtime, or checksums. Gold was not opened, the locked evaluation split was not tuned, defaults were not changed, and no run was repeated. See `VF046_R02_REAL_DATA_REPORT.md` for the publication boundary; the full report is held in the private handoff area.
+Lượt R02 đã hoàn tất theo phê duyệt Lead. Báo cáo chi tiết và prediction freeze tiếp tục được giữ private; chưa chỉ định nơi nhận/upload, evaluator chưa nhận package và Lead chưa nghiệm thu. Chưa xác nhận quyền công bố aggregate R02 nên repository không đưa kết quả theo sequence/method, coverage, runtime hoặc checksum. Không mở gold, không tune tập đánh giá khóa, không đổi defaults và không chạy lại. Xem `VF046_R02_REAL_DATA_REPORT.md` về ranh giới công bố; bản đầy đủ được giữ trong vùng bàn giao private.
 
 ## Status and purpose
 
