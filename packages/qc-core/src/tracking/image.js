@@ -1,3 +1,17 @@
+export const CONDITIONAL_PHOTOMETRIC_V2 = Object.freeze({
+    minVariance: 0.0001,
+    maxClippedFraction: 0.02,
+    minGainDelta: 0.08,
+    maxGainDelta: 0.5,
+    minBiasMagnitude: 0.04,
+    maxBiasMagnitude: 0.25,
+    minCorrelation: 0.9,
+    maxResidualRatio: 0.55,
+    minGradientEnergyRatio: 0.5,
+    maxGradientEnergyRatio: 2,
+    minGain: 0.5,
+    maxGain: 2,
+});
 const GAUSSIAN = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
 export const DEFAULT_SCHEDULER_BUDGET_MS = 8;
 export class CooperativeScheduler {
@@ -132,7 +146,111 @@ function patchFits(image, x, y, radius, gradient) {
     return x - margin >= 0 && y - margin >= 0 &&
         x + margin <= image.width - 1 && y + margin <= image.height - 1;
 }
-export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, point, windowSize, searchRadius, minMargin, signal, allowLevelFallback = true, normalizePatch = false, onSchedulerYield) {
+function assessConditionalPhotometricPatch(source, target, point, displacement, windowSize, signal) {
+    const reject = (reason) => ({
+        activated: false, reason, gain: null, bias: null, correlation: null,
+        rawResidual: null, affineResidual: null, gradientEnergyRatio: null, clippedFraction: null,
+    });
+    if (source.width !== target.width || source.height !== target.height ||
+        !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+        !Number.isFinite(displacement.x) || !Number.isFinite(displacement.y))
+        return reject("invalid-patch-or-displacement");
+    const radius = Math.floor(windowSize / 2);
+    const cx = point.x + displacement.x;
+    const cy = point.y + displacement.y;
+    if (!patchFits(source, point.x, point.y, radius, true) || !patchFits(target, cx, cy, radius, true)) {
+        return reject("patch-out-of-bounds");
+    }
+    const sourceValues = [];
+    const targetValues = [];
+    let clipped = 0;
+    let sourceGradientEnergy = 0;
+    let targetGradientEnergy = 0;
+    let index = 0;
+    for (let oy = -radius; oy <= radius; oy++) {
+        for (let ox = -radius; ox <= radius; ox++, index++) {
+            if ((index & 63) === 0 && signal.aborted)
+                return reject("cancelled");
+            const sx = point.x + ox, sy = point.y + oy;
+            const tx = cx + ox, ty = cy + oy;
+            const sourceValue = sampleBilinearUnchecked(source, sx, sy);
+            const targetValue = sampleBilinearUnchecked(target, tx, ty);
+            if (!Number.isFinite(sourceValue) || !Number.isFinite(targetValue))
+                return reject("non-finite-patch");
+            sourceValues.push(sourceValue);
+            targetValues.push(targetValue);
+            if (sourceValue <= 0.01 || sourceValue >= 0.99 || targetValue <= 0.01 || targetValue >= 0.99)
+                clipped++;
+            const sgx = (sampleBilinearUnchecked(source, sx + 1, sy) - sampleBilinearUnchecked(source, sx - 1, sy)) / 2;
+            const sgy = (sampleBilinearUnchecked(source, sx, sy + 1) - sampleBilinearUnchecked(source, sx, sy - 1)) / 2;
+            const tgx = (sampleBilinearUnchecked(target, tx + 1, ty) - sampleBilinearUnchecked(target, tx - 1, ty)) / 2;
+            const tgy = (sampleBilinearUnchecked(target, tx, ty + 1) - sampleBilinearUnchecked(target, tx, ty - 1)) / 2;
+            sourceGradientEnergy += sgx * sgx + sgy * sgy;
+            targetGradientEnergy += tgx * tgx + tgy * tgy;
+        }
+    }
+    const area = sourceValues.length;
+    const clippedFraction = clipped / (2 * area);
+    if (clippedFraction > CONDITIONAL_PHOTOMETRIC_V2.maxClippedFraction) {
+        return { ...reject("excessive-clipping"), clippedFraction };
+    }
+    const sourceMean = sourceValues.reduce((sum, value) => sum + value, 0) / area;
+    const targetMean = targetValues.reduce((sum, value) => sum + value, 0) / area;
+    let sourceVariance = 0, targetVariance = 0, covariance = 0, rawResidual = 0;
+    for (let i = 0; i < area; i++) {
+        const ds = sourceValues[i] - sourceMean;
+        const dt = targetValues[i] - targetMean;
+        sourceVariance += ds * ds;
+        targetVariance += dt * dt;
+        covariance += ds * dt;
+        const residual = targetValues[i] - sourceValues[i];
+        rawResidual += residual * residual;
+    }
+    sourceVariance /= area;
+    targetVariance /= area;
+    rawResidual /= area;
+    if (sourceVariance < CONDITIONAL_PHOTOMETRIC_V2.minVariance || targetVariance < CONDITIONAL_PHOTOMETRIC_V2.minVariance) {
+        return { ...reject("low-variance"), clippedFraction };
+    }
+    const estimatedGain = covariance / (sourceVariance * area);
+    const gain = Math.max(CONDITIONAL_PHOTOMETRIC_V2.minGain, Math.min(CONDITIONAL_PHOTOMETRIC_V2.maxGain, estimatedGain));
+    const bias = targetMean - gain * sourceMean;
+    let affineResidual = 0;
+    for (let i = 0; i < area; i++) {
+        const residual = targetValues[i] - (gain * sourceValues[i] + bias);
+        affineResidual += residual * residual;
+    }
+    affineResidual /= area;
+    const correlation = covariance / Math.sqrt(sourceVariance * targetVariance * area * area);
+    const gradientEnergyRatio = sourceGradientEnergy > Number.EPSILON
+        ? targetGradientEnergy / sourceGradientEnergy
+        : Number.POSITIVE_INFINITY;
+    const details = { gain, bias, correlation, rawResidual, affineResidual, gradientEnergyRatio, clippedFraction };
+    if (!Number.isFinite(gain) || !Number.isFinite(bias) || !Number.isFinite(correlation) ||
+        !Number.isFinite(affineResidual) || !Number.isFinite(gradientEnergyRatio)) {
+        return { ...reject("invalid-photometric-fit"), ...details };
+    }
+    if (gradientEnergyRatio < CONDITIONAL_PHOTOMETRIC_V2.minGradientEnergyRatio ||
+        gradientEnergyRatio > CONDITIONAL_PHOTOMETRIC_V2.maxGradientEnergyRatio) {
+        return { ...reject("gradient-energy-mismatch"), ...details };
+    }
+    if (correlation < CONDITIONAL_PHOTOMETRIC_V2.minCorrelation || rawResidual <= Number.EPSILON ||
+        affineResidual / rawResidual > CONDITIONAL_PHOTOMETRIC_V2.maxResidualRatio) {
+        return { ...reject("affine-fit-not-coherent"), ...details };
+    }
+    const gainDelta = Math.abs(gain - 1);
+    const biasMagnitude = Math.abs(bias);
+    if (gainDelta < CONDITIONAL_PHOTOMETRIC_V2.minGainDelta &&
+        biasMagnitude < CONDITIONAL_PHOTOMETRIC_V2.minBiasMagnitude) {
+        return { ...reject("photometric-change-below-threshold"), ...details };
+    }
+    if (gainDelta > CONDITIONAL_PHOTOMETRIC_V2.maxGainDelta ||
+        biasMagnitude > CONDITIONAL_PHOTOMETRIC_V2.maxBiasMagnitude) {
+        return { ...reject("photometric-fit-out-of-bounds"), ...details };
+    }
+    return { activated: true, reason: "coherent-photometric-change", ...details };
+}
+export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, point, windowSize, searchRadius, minMargin, signal, allowLevelFallback = true, normalizePatch = false, onSchedulerYield, motionPrior = { x: 0, y: 0 }, scratch) {
     const radius = Math.floor(windowSize / 2);
     const levels = Math.min(sourcePyramid.length, targetPyramid.length);
     const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
@@ -151,7 +269,9 @@ export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, p
         }
         const scaledSearchRadius = searchRadius * 2 ** (levels - 1 - level);
         const area = windowSize * windowSize;
-        const sourceValues = new Float32Array(area);
+        const sourceValues = scratch?.sourceValues ?? new Float32Array(area);
+        if (sourceValues.length < area)
+            throw new RangeError("Coarse source scratch buffer is too small");
         let patchIndex = 0;
         for (let oy = -radius; oy <= radius; oy++) {
             for (let ox = -radius; ox <= radius; ox++) {
@@ -168,22 +288,29 @@ export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, p
                 continue;
             }
         }
+        const priorCenterX = Math.round(motionPrior.x / scale);
+        const priorCenterY = Math.round(motionPrior.y / scale);
         const side = scaledSearchRadius * 2 + 1;
-        const scores = new Float64Array(side * side);
-        scores.fill(Number.POSITIVE_INFINITY);
+        const scoreCount = side * side;
+        const scores = scratch?.scores ?? new Float64Array(scoreCount);
+        if (scores.length < scoreCount)
+            throw new RangeError("Coarse score scratch buffer is too small");
+        scores.fill(Number.POSITIVE_INFINITY, 0, scoreCount);
         let candidateIndex = 0;
         for (let dy = -scaledSearchRadius; dy <= scaledSearchRadius; dy++) {
             for (let dx = -scaledSearchRadius; dx <= scaledSearchRadius; dx++) {
                 if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal))))
                     return null;
-                if (patchFits(target, centerX + dx, centerY + dy, radius, false)) {
+                const candidateX = priorCenterX + dx;
+                const candidateY = priorCenterY + dy;
+                if (patchFits(target, centerX + candidateX, centerY + candidateY, radius, false)) {
                     let score = 0;
                     let targetMean = 0;
                     let targetSquareSum = 0;
                     patchIndex = 0;
                     for (let oy = -radius; oy <= radius; oy++) {
                         for (let ox = -radius; ox <= radius; ox++) {
-                            const value = sampleBilinearUnchecked(target, centerX + dx + ox, centerY + dy + oy);
+                            const value = sampleBilinearUnchecked(target, centerX + candidateX + ox, centerY + candidateY + oy);
                             if (normalizePatch) {
                                 targetMean += value;
                                 targetSquareSum += value * value;
@@ -204,7 +331,7 @@ export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, p
                             patchIndex = 0;
                             for (let oy = -radius; oy <= radius; oy++) {
                                 for (let ox = -radius; ox <= radius; ox++) {
-                                    const value = sampleBilinearUnchecked(target, centerX + dx + ox, centerY + dy + oy);
+                                    const value = sampleBilinearUnchecked(target, centerX + candidateX + ox, centerY + candidateY + oy);
                                     const difference = (sourceValues[patchIndex] - sourceMean) / sourceScale -
                                         (value - targetMean) / targetScale;
                                     score += difference * difference;
@@ -223,7 +350,7 @@ export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, p
         }
         let bestIndex = -1;
         let bestScore = Number.POSITIVE_INFINITY;
-        for (let index = 0; index < scores.length; index++) {
+        for (let index = 0; index < scoreCount; index++) {
             if (scores[index] < bestScore) {
                 bestIndex = index;
                 bestScore = scores[index];
@@ -235,7 +362,7 @@ export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, p
         const bestY = Math.floor(bestIndex / side) - scaledSearchRadius;
         let secondIndex = -1;
         let secondScore = Number.POSITIVE_INFINITY;
-        for (let index = 0; index < scores.length; index++) {
+        for (let index = 0; index < scoreCount; index++) {
             const candidateX = index % side - scaledSearchRadius;
             const candidateY = Math.floor(index / side) - scaledSearchRadius;
             if (Math.abs(candidateX - bestX) <= 1 && Math.abs(candidateY - bestY) <= 1)
@@ -252,10 +379,10 @@ export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, p
         }
         return {
             ok: true,
-            displacement: { x: bestX, y: bestY },
+            displacement: { x: priorCenterX + bestX, y: priorCenterY + bestY },
             runnerUpDisplacement: {
-                x: secondIndex % side - scaledSearchRadius,
-                y: Math.floor(secondIndex / side) - scaledSearchRadius,
+                x: priorCenterX + secondIndex % side - scaledSearchRadius,
+                y: priorCenterY + Math.floor(secondIndex / side) - scaledSearchRadius,
             },
             bestScore,
             runnerUpScore: secondScore,
@@ -268,7 +395,12 @@ export async function estimateCoarseDisplacement(sourcePyramid, targetPyramid, p
     }
     return { ok: false, reason: "coarse-window-out-of-bounds", failedLevel: 0 };
 }
-export async function trackPointLK(source, target, point, windowSize, maxIterations, epsilon, minEigenvalue, signal, initialDisplacement = { x: 0, y: 0 }, initialLevel, allowLevelFallback = false, onSchedulerYield) {
+async function trackPointLKCore(source, target, point, windowSize, maxIterations, epsilon, minEigenvalue, signal, initialDisplacement = { x: 0, y: 0 }, initialLevel, allowLevelFallback = false, onSchedulerYield, onStageTime, researchOptions = {}) {
+    const dampingFactor = researchOptions.dampingFactor ?? 1;
+    const photometricMode = researchOptions.photometricMode === "affine-gain-bias" ? "affine-gain-bias" : "none";
+    if (!Number.isFinite(dampingFactor) || dampingFactor <= 0 || dampingFactor > 1) {
+        throw new RangeError("LK damping factor must be in (0, 1]");
+    }
     const levels = Math.min(source.length, target.length);
     const radius = Math.floor(windowSize / 2);
     let startLevel = Math.min(initialLevel ?? levels - 1, levels - 1);
@@ -297,9 +429,32 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
     const iterationsByLevel = Array(levels).fill(0);
     const scheduler = new CooperativeScheduler(DEFAULT_SCHEDULER_BUDGET_MS, onSchedulerYield);
     const area = windowSize * windowSize;
+    const allocationStarted = onStageTime ? performance.now() : 0;
     const sourceValues = new Float32Array(area);
+    const targetValues = photometricMode === "affine-gain-bias" ? new Float32Array(area) : null;
     const gradientX = new Float32Array(area);
     const gradientY = new Float32Array(area);
+    if (onStageTime)
+        onStageTime("lk_patch_allocation_ms", performance.now() - allocationStarted);
+    let bilinearCalls = 0, sampledBilinearCalls = 0, sampledBilinearMs = 0;
+    const sample = (image, x, y) => {
+        if (!onStageTime)
+            return sampleBilinearUnchecked(image, x, y);
+        const sampleIndex = bilinearCalls++;
+        if (sampleIndex % 32 !== 0)
+            return sampleBilinearUnchecked(image, x, y);
+        const started = performance.now();
+        const value = sampleBilinearUnchecked(image, x, y);
+        sampledBilinearMs += performance.now() - started;
+        sampledBilinearCalls++;
+        return value;
+    };
+    const bilinearEstimate = (fromCalls, fromSamples, fromMs, regionMs) => {
+        const samples = sampledBilinearCalls - fromSamples;
+        const calls = bilinearCalls - fromCalls;
+        const measuredMs = sampledBilinearMs - fromMs;
+        return samples > 0 && calls > 0 ? Math.min(regionMs, measuredMs * calls / samples) : 0;
+    };
     for (let level = startLevel; level >= 0; level--) {
         if (signal.aborted) {
             return { ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel };
@@ -320,6 +475,8 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
         let gxy = 0;
         let gyy = 0;
         let patchIndex = 0;
+        const gradientCalls = bilinearCalls, gradientSamples = sampledBilinearCalls, gradientSampleMs = sampledBilinearMs;
+        const gradientStarted = onStageTime ? performance.now() : 0;
         for (let oy = -radius; oy <= radius; oy++) {
             for (let ox = -radius; ox <= radius; ox++) {
                 if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) {
@@ -327,11 +484,9 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
                 }
                 const x = centerX + ox;
                 const y = centerY + oy;
-                const value = sampleBilinearUnchecked(sourceImage, x, y);
-                const gx = (sampleBilinearUnchecked(sourceImage, x + 1, y) -
-                    sampleBilinearUnchecked(sourceImage, x - 1, y)) / 2;
-                const gy = (sampleBilinearUnchecked(sourceImage, x, y + 1) -
-                    sampleBilinearUnchecked(sourceImage, x, y - 1)) / 2;
+                const value = sample(sourceImage, x, y);
+                const gx = (sample(sourceImage, x + 1, y) - sample(sourceImage, x - 1, y)) / 2;
+                const gy = (sample(sourceImage, x, y + 1) - sample(sourceImage, x, y - 1)) / 2;
                 sourceValues[patchIndex] = value;
                 gradientX[patchIndex] = gx;
                 gradientY[patchIndex] = gy;
@@ -340,6 +495,12 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
                 gyy += gy * gy;
                 patchIndex++;
             }
+        }
+        if (onStageTime) {
+            const elapsed = performance.now() - gradientStarted;
+            const estimate = bilinearEstimate(gradientCalls, gradientSamples, gradientSampleMs, elapsed);
+            onStageTime("lk_bilinear_interpolation_estimated_ms", estimate);
+            onStageTime("lk_gradient_calculation_exclusive_ms", Math.max(0, elapsed - estimate));
         }
         const trace = gxx + gyy;
         const discriminant = Math.sqrt(Math.max(0, (gxx - gyy) ** 2 + 4 * gxy * gxy));
@@ -362,22 +523,69 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
             let bx = 0;
             let by = 0;
             patchIndex = 0;
+            let sourceMean = 0;
+            let targetMean = 0;
+            const residualCalls = bilinearCalls, residualSamples = sampledBilinearCalls, residualSampleMs = sampledBilinearMs;
+            const residualStarted = onStageTime ? performance.now() : 0;
             for (let oy = -radius; oy <= radius; oy++) {
                 for (let ox = -radius; ox <= radius; ox++) {
                     if (signal.aborted || (scheduler.shouldYield() && !(await scheduler.checkpoint(signal)))) {
                         return { ok: false, reason: "cancelled", levelsUsed, iterations, failedLevel: level, iterationsByLevel };
                     }
-                    const targetValue = sampleBilinearUnchecked(targetImage, centerX + dx + ox, centerY + dy + oy);
-                    const gx = gradientX[patchIndex];
-                    const gy = gradientY[patchIndex];
-                    const residual = targetValue - sourceValues[patchIndex];
-                    bx -= gx * residual;
-                    by -= gy * residual;
+                    const targetValue = sample(targetImage, centerX + dx + ox, centerY + dy + oy);
+                    if (targetValues) {
+                        targetValues[patchIndex] = targetValue;
+                        sourceMean += sourceValues[patchIndex];
+                        targetMean += targetValue;
+                    }
+                    else {
+                        const gx = gradientX[patchIndex];
+                        const gy = gradientY[patchIndex];
+                        const residual = targetValue - sourceValues[patchIndex];
+                        bx -= gx * residual;
+                        by -= gy * residual;
+                    }
                     patchIndex++;
                 }
             }
-            const stepX = (gyy * bx - gxy * by) / determinant;
-            const stepY = (gxx * by - gxy * bx) / determinant;
+            if (targetValues) {
+                sourceMean /= area;
+                targetMean /= area;
+                let sourceVariance = 0;
+                let sourceTargetCovariance = 0;
+                for (let index = 0; index < area; index++) {
+                    const sourceDelta = sourceValues[index] - sourceMean;
+                    sourceVariance += sourceDelta * sourceDelta;
+                    sourceTargetCovariance += sourceDelta * (targetValues[index] - targetMean);
+                }
+                if (!Number.isFinite(sourceVariance) || sourceVariance <= 1e-8 || !Number.isFinite(sourceTargetCovariance)) {
+                    return { ok: false, reason: "photometric-patch-low-variance", levelsUsed, iterations, failedLevel: level, iterationsByLevel };
+                }
+                const estimatedGain = sourceTargetCovariance / sourceVariance;
+                const maxGainDelta = researchOptions.maxPhotometricGainDelta;
+                const gain = maxGainDelta === undefined
+                    ? Math.max(0.5, Math.min(2, estimatedGain))
+                    : Math.max(1 - maxGainDelta, Math.min(1 + maxGainDelta, estimatedGain));
+                const fittedBias = targetMean - gain * sourceMean;
+                const bias = researchOptions.maxPhotometricBias === undefined ? fittedBias
+                    : Math.max(-researchOptions.maxPhotometricBias, Math.min(researchOptions.maxPhotometricBias, fittedBias));
+                for (let index = 0; index < area; index++) {
+                    const gx = gradientX[index];
+                    const gy = gradientY[index];
+                    const normalizedTarget = (targetValues[index] - bias) / gain;
+                    const residual = normalizedTarget - sourceValues[index];
+                    bx -= gx * residual;
+                    by -= gy * residual;
+                }
+            }
+            if (onStageTime) {
+                const elapsed = performance.now() - residualStarted;
+                const estimate = bilinearEstimate(residualCalls, residualSamples, residualSampleMs, elapsed);
+                onStageTime("lk_bilinear_interpolation_estimated_ms", estimate);
+                onStageTime("lk_residual_calculation_exclusive_ms", Math.max(0, elapsed - estimate));
+            }
+            const stepX = ((gyy * bx - gxy * by) / determinant) * dampingFactor;
+            const stepY = ((gxx * by - gxy * bx) / determinant) * dampingFactor;
             if (!Number.isFinite(stepX) || !Number.isFinite(stepY)) {
                 return { ok: false, reason: "non-finite-flow", levelsUsed, iterations, failedLevel: level, iterationsByLevel };
             }
@@ -411,4 +619,18 @@ export async function trackPointLK(source, target, point, windowSize, maxIterati
     }
     return { ok: true, position, levelsUsed, iterations, iterationsByLevel,
         minEigenvalue: lastMinEigenvalue, updateStepMagnitude: lastUpdateStepMagnitude };
+}
+export async function trackPointLK(source, target, point, windowSize, maxIterations, epsilon, minEigenvalue, signal, initialDisplacement = { x: 0, y: 0 }, initialLevel, allowLevelFallback = false, onSchedulerYield, onStageTime, researchOptions = {}) {
+    if (researchOptions.photometricMode !== "conditional-affine-gain-bias-v2") {
+        return trackPointLKCore(source, target, point, windowSize, maxIterations, epsilon, minEigenvalue, signal, initialDisplacement, initialLevel, allowLevelFallback, onSchedulerYield, onStageTime, researchOptions);
+    }
+    const levels = Math.min(source.length, target.length);
+    const level = Math.max(0, Math.min(initialLevel ?? levels - 1, levels - 1));
+    const decision = assessConditionalPhotometricPatch(source[level], target[level], { x: point.x / (2 ** level), y: point.y / (2 ** level) }, initialDisplacement, windowSize, signal);
+    const result = await trackPointLKCore(source, target, point, windowSize, maxIterations, epsilon, minEigenvalue, signal, initialDisplacement, initialLevel, allowLevelFallback, onSchedulerYield, onStageTime, { ...researchOptions, photometricMode: decision.activated ? "affine-gain-bias" : "none",
+        ...(decision.activated ? {
+            maxPhotometricGainDelta: CONDITIONAL_PHOTOMETRIC_V2.maxGainDelta,
+            maxPhotometricBias: CONDITIONAL_PHOTOMETRIC_V2.maxBiasMagnitude,
+        } : {}) });
+    return { ...result, photometricDecision: decision };
 }

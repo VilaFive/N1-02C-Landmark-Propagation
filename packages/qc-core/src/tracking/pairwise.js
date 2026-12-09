@@ -1,8 +1,9 @@
 import { copyBaseline } from "../baseline.js";
 import { createLKConfig } from "./config.js";
 import { forwardBackwardError, passesForwardBackwardCheck } from "./forward-backward.js";
-import { CooperativeScheduler, buildPyramid, estimateCoarseDisplacement, rgbaToGray, trackPointLK, } from "./image.js";
-import { validateStepInput, validateStepOutput, validateStepPair, validateTrackPair } from "./validation.js";
+import { estimateMotionPrior } from "./motion-prior.js";
+import { CONDITIONAL_PHOTOMETRIC_V2, CooperativeScheduler, buildPyramid, estimateCoarseDisplacement, rgbaToGray, trackPointLK, } from "./image.js";
+import { validateResearchReferencePair, validateStepInput, validateStepOutput, validateStepPair, validateTrackPair } from "./validation.js";
 async function measured(times, stage, action) {
     if (!times)
         return action();
@@ -12,6 +13,22 @@ async function measured(times, stage, action) {
     }
     finally {
         times[stage] = (times[stage] ?? 0) + performance.now() - started;
+    }
+}
+const LK_DETAIL_STAGES = ["lk_patch_allocation_ms", "lk_gradient_calculation_exclusive_ms", "lk_bilinear_interpolation_estimated_ms", "lk_residual_calculation_exclusive_ms"];
+async function measuredLkExclusive(times, stage, action) {
+    if (!times)
+        return action();
+    const detailBefore = LK_DETAIL_STAGES.reduce((sum, key) => sum + (times[key] ?? 0), 0);
+    const started = performance.now();
+    try {
+        return await action();
+    }
+    finally {
+        const elapsed = performance.now() - started;
+        const detailAfter = LK_DETAIL_STAGES.reduce((sum, key) => sum + (times[key] ?? 0), 0);
+        const key = `${stage}_exclusive_ms`;
+        times[key] = (times[key] ?? 0) + Math.max(0, elapsed - (detailAfter - detailBefore));
     }
 }
 function unavailable(reason) {
@@ -119,14 +136,15 @@ export function createCopyTracker() {
         },
     };
 }
-async function runLK(input, signal, method, config, ablation, allowDraftReference = false, preserveOutOfBoundsProposal = false, pyramidCache, pyramidReuseStats, schedulerStats, stageTimes, algorithmOverride) {
+async function runLK(input, signal, method, config, ablation, allowDraftReference = false, preserveOutOfBoundsProposal = false, pyramidCache, pyramidReuseStats, schedulerStats, stageTimes, algorithmOverride, motionPriors, allowNonAdjacentReference = false, photometricMode = "none", fbRefinementEnabled = false, coarseSearchScratchReuseEnabled = false) {
     if (!input)
         return { result: unavailable("Invalid tracking input"), diagnostics: [] };
     if (!signal || typeof signal.aborted !== "boolean") {
         return { result: unavailable("Invalid AbortSignal"), diagnostics: [] };
     }
     const validationStartedAt = stageTimes ? performance.now() : 0;
-    const invalid = allowDraftReference ? validateStepPair(input, signal) : validateTrackPair(input, signal);
+    const invalid = allowNonAdjacentReference ? validateResearchReferencePair(input, signal)
+        : allowDraftReference ? validateStepPair(input, signal) : validateTrackPair(input, signal);
     if (stageTimes)
         stageTimes.input_validation = (stageTimes.input_validation ?? 0) + performance.now() - validationStartedAt;
     if (invalid)
@@ -165,6 +183,10 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
             return { result: unavailable("Tracking cancelled"), diagnostics: [] };
     }
     const diagnostics = [];
+    const coarseScratch = coarseSearchScratchReuseEnabled
+        ? { sourceValues: new Float32Array(config.windowSize * config.windowSize),
+            scores: new Float64Array((config.coarseSearchRadius * 2 ** Math.max(0, previousPyramid.length - 1) * 2 + 1) ** 2) }
+        : undefined;
     const faces = [];
     let processedPoints = 0;
     const scheduler = schedulerStats
@@ -206,8 +228,9 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                 continue;
             }
             const topLevel = previousPyramid.length - 1;
+            const motionPrior = motionPriors?.get(`${face.faceId}:${point.semanticId}`) ?? { x: 0, y: 0 };
             const coarse = config.coarseSearchEnabled
-                ? await measured(stageTimes, "coarse_search", () => estimateCoarseDisplacement(previousPyramid, nextPyramid, point.position, config.windowSize, config.coarseSearchRadius, config.coarseSearchMinMargin, signal, ablation.pyramidFallbackEnabled, ablation.coarsePatchNormalizationEnabled, onYield))
+                ? await measured(stageTimes, "coarse_search", () => estimateCoarseDisplacement(previousPyramid, nextPyramid, point.position, config.windowSize, config.coarseSearchRadius, config.coarseSearchMinMargin, signal, ablation.pyramidFallbackEnabled, ablation.coarsePatchNormalizationEnabled, onYield, motionPrior, coarseScratch))
                 : null;
             if (signal.aborted)
                 return { result: unavailable("Tracking cancelled"), diagnostics: [] };
@@ -221,6 +244,11 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     failedLevel: coarse.failedLevel, coarseMatchMargin: null,
                     coarseLevel: coarse.failedLevel, initialDisplacement: null, finalDisplacement: null,
                     forwardIterationsByLevel: [], backwardIterationsByLevel: [],
+                    photometricDecision: photometricMode === "conditional-affine-gain-bias-v2" ? {
+                        activated: false, reason: `coarse-${coarse.reason}`, gain: null, bias: null,
+                        correlation: null, rawResidual: null, affineResidual: null,
+                        gradientEnergyRatio: null, clippedFraction: null,
+                    } : undefined,
                 });
                 continue;
             }
@@ -228,7 +256,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
             const coarseMatchMargin = coarse?.ok ? coarse.margin : null;
             const initialLevel = coarse?.ok ? coarse.level : topLevel;
             const coarseLevel = coarse?.ok ? coarse.level : coarse?.failedLevel ?? null;
-            const forward = await measured(stageTimes, "lk_forward", () => trackPointLK(previousPyramid, nextPyramid, point.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, initialDisplacement, initialLevel, ablation.pyramidFallbackEnabled, onYield));
+            const forward = await measuredLkExclusive(stageTimes, "lk_forward", () => trackPointLK(previousPyramid, nextPyramid, point.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, initialDisplacement, initialLevel, ablation.pyramidFallbackEnabled, onYield, stageTimes ? (stage, duration) => { stageTimes[stage] = (stageTimes[stage] ?? 0) + duration; } : undefined, photometricMode && photometricMode !== "none" ? { photometricMode } : {}));
             if (signal.aborted)
                 return { result: unavailable("Tracking cancelled"), diagnostics: [] };
             if (!forward.ok) {
@@ -242,6 +270,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     failureMinEigenvalue: forward.minEigenvalue ?? null,
                     failureUpdateStepMagnitude: forward.updateStepMagnitude ?? null,
                     forwardIterationsByLevel: forward.iterationsByLevel, backwardIterationsByLevel: [],
+                    photometricDecision: forward.photometricDecision,
                 });
                 continue;
             }
@@ -258,6 +287,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
                     forwardIterationsByLevel: forward.iterationsByLevel,
                     backwardIterationsByLevel: [],
+                    photometricDecision: forward.photometricDecision,
                 });
                 continue;
             }
@@ -271,6 +301,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     coarseLevel, initialDisplacement,
                     finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
                     forwardIterationsByLevel: forward.iterationsByLevel, backwardIterationsByLevel: [],
+                    photometricDecision: forward.photometricDecision,
                 });
                 continue;
             }
@@ -280,7 +311,7 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     y: -(forward.position.y - point.position.y) / (2 ** initialLevel),
                 }
                 : { x: 0, y: 0 };
-            const backward = await measured(stageTimes, "lk_backward", () => trackPointLK(nextPyramid, previousPyramid, forward.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, backwardInitialDisplacement, ablation.backwardInitializationEnabled && config.coarseSearchEnabled ? initialLevel : topLevel, ablation.pyramidFallbackEnabled, onYield));
+            const backward = await measuredLkExclusive(stageTimes, "lk_backward", () => trackPointLK(nextPyramid, previousPyramid, forward.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, backwardInitialDisplacement, ablation.backwardInitializationEnabled && config.coarseSearchEnabled ? initialLevel : topLevel, ablation.pyramidFallbackEnabled, onYield, stageTimes ? (stage, duration) => { stageTimes[stage] = (stageTimes[stage] ?? 0) + duration; } : undefined, photometricMode && photometricMode !== "none" ? { photometricMode } : {}));
             if (signal.aborted)
                 return { result: unavailable("Tracking cancelled"), diagnostics: [] };
             if (!backward.ok) {
@@ -296,6 +327,8 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     failureUpdateStepMagnitude: backward.updateStepMagnitude ?? null,
                     forwardIterationsByLevel: forward.iterationsByLevel,
                     backwardIterationsByLevel: backward.iterationsByLevel,
+                    photometricDecision: forward.photometricDecision,
+                    backwardPhotometricDecision: backward.photometricDecision,
                 });
                 continue;
             }
@@ -304,7 +337,68 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
             const passesFb = passesForwardBackwardCheck(fbError, config.fbThreshold);
             if (stageTimes)
                 stageTimes.fb_check = (stageTimes.fb_check ?? 0) + performance.now() - fbStartedAt;
-            if (!passesFb) {
+            let retryAttempted = false;
+            let retryAccepted = false;
+            let retryReason = null;
+            let retryCorrectionPx = null;
+            let acceptedForward = forward;
+            let acceptedBackward = backward;
+            let acceptedFbError = fbError;
+            if (!passesFb && fbRefinementEnabled) {
+                const correction = { x: point.position.x - backward.position.x, y: point.position.y - backward.position.y };
+                retryCorrectionPx = Math.hypot(correction.x, correction.y);
+                const correctionLimit = config.coarseSearchRadius * (2 ** config.maxLevel);
+                if (!Number.isFinite(retryCorrectionPx) || retryCorrectionPx > correctionLimit) {
+                    retryReason = "retry-correction-out-of-bounds";
+                }
+                else {
+                    retryAttempted = true;
+                    const scale = 2 ** initialLevel;
+                    const retryInitialDisplacement = {
+                        x: (forward.position.x - point.position.x + correction.x) / scale,
+                        y: (forward.position.y - point.position.y + correction.y) / scale,
+                    };
+                    const retryForward = await measuredLkExclusive(stageTimes, "lk_retry_forward", () => trackPointLK(previousPyramid, nextPyramid, point.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, retryInitialDisplacement, initialLevel, ablation.pyramidFallbackEnabled, onYield, stageTimes ? (stage, duration) => { stageTimes[stage] = (stageTimes[stage] ?? 0) + duration; } : undefined));
+                    if (signal.aborted)
+                        return { result: unavailable("Tracking cancelled"), diagnostics: [] };
+                    if (!retryForward.ok) {
+                        retryReason = `retry-forward-${retryForward.reason}`;
+                    }
+                    else if (retryForward.position.x < 0 || retryForward.position.x >= next.width ||
+                        retryForward.position.y < 0 || retryForward.position.y >= next.height) {
+                        retryReason = "retry-forward-out-of-bounds";
+                    }
+                    else {
+                        const retryBackwardInitialDisplacement = ablation.backwardInitializationEnabled
+                            ? { x: -(retryForward.position.x - point.position.x) / scale,
+                                y: -(retryForward.position.y - point.position.y) / scale }
+                            : { x: 0, y: 0 };
+                        const retryBackward = await measuredLkExclusive(stageTimes, "lk_retry_backward", () => trackPointLK(nextPyramid, previousPyramid, retryForward.position, config.windowSize, config.maxIterations, config.epsilon, config.minEigenvalue, signal, retryBackwardInitialDisplacement, ablation.backwardInitializationEnabled && config.coarseSearchEnabled ? initialLevel : topLevel, ablation.pyramidFallbackEnabled, onYield, stageTimes ? (stage, duration) => { stageTimes[stage] = (stageTimes[stage] ?? 0) + duration; } : undefined));
+                        if (signal.aborted)
+                            return { result: unavailable("Tracking cancelled"), diagnostics: [] };
+                        if (!retryBackward.ok) {
+                            retryReason = `retry-backward-${retryBackward.reason}`;
+                        }
+                        else {
+                            const retryFbError = forwardBackwardError(point.position, retryBackward.position);
+                            if (passesForwardBackwardCheck(retryFbError, config.fbThreshold)) {
+                                acceptedForward = retryForward;
+                                acceptedBackward = retryBackward;
+                                acceptedFbError = retryFbError;
+                                retryAccepted = true;
+                                retryReason = null;
+                            }
+                            else {
+                                retryReason = "retry-forward-backward-inconsistent";
+                            }
+                        }
+                    }
+                }
+            }
+            const retryDiagnostic = fbRefinementEnabled ? {
+                retryAttempted, retryAccepted, retryReason, retryCorrectionPx,
+            } : {};
+            if (!passesFb && !retryAccepted) {
                 points.push(proposedPoint(point, null));
                 diagnostics.push({
                     faceId: face.faceId, semanticId: point.semanticId,
@@ -316,19 +410,25 @@ async function runLK(input, signal, method, config, ablation, allowDraftReferenc
                     finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
                     forwardIterationsByLevel: forward.iterationsByLevel,
                     backwardIterationsByLevel: backward.iterationsByLevel,
+                    photometricDecision: forward.photometricDecision,
+                    backwardPhotometricDecision: backward.photometricDecision,
+                    ...retryDiagnostic,
                 });
                 continue;
             }
-            points.push(proposedPointInBounds(point, forward.position, next.width, next.height));
+            points.push(proposedPointInBounds(point, acceptedForward.position, next.width, next.height));
             diagnostics.push({
                 faceId: face.faceId, semanticId: point.semanticId,
-                forwardStatus: true, backwardStatus: true, fbError, reason: null,
-                levelsUsed: forward.levelsUsed, iterations: forward.iterations + backward.iterations,
+                forwardStatus: true, backwardStatus: true, fbError: acceptedFbError, reason: null,
+                levelsUsed: acceptedForward.levelsUsed, iterations: acceptedForward.iterations + acceptedBackward.iterations,
                 failedLevel: null, coarseMatchMargin,
                 coarseLevel, initialDisplacement,
-                finalDisplacement: { x: forward.position.x - point.position.x, y: forward.position.y - point.position.y },
-                forwardIterationsByLevel: forward.iterationsByLevel,
-                backwardIterationsByLevel: backward.iterationsByLevel,
+                finalDisplacement: { x: acceptedForward.position.x - point.position.x, y: acceptedForward.position.y - point.position.y },
+                forwardIterationsByLevel: acceptedForward.iterationsByLevel,
+                backwardIterationsByLevel: acceptedBackward.iterationsByLevel,
+                photometricDecision: acceptedForward.photometricDecision,
+                backwardPhotometricDecision: acceptedBackward.photometricDecision,
+                ...retryDiagnostic,
             });
         }
         faces.push({ ...face, points });
@@ -348,18 +448,51 @@ export async function trackPairWithDiagnostics(input, signal, method, options = 
     if (method !== "m1" && method !== "m2") {
         return { result: unavailable("Unsupported tracking method"), diagnostics: [] };
     }
-    const { forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, ...configOptions } = options;
+    const { forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, photometricMode = "none", fbRefinementEnabled = false, coarseSearchScratchReuseEnabled = false, ...configOptions } = options;
     const config = createLKConfig(configOptions);
+    if (fbRefinementEnabled && !(forwardBackwardEnabled ?? method === "m2")) {
+        throw new RangeError("FB refinement requires forward-backward validation");
+    }
     const experiment = forwardBackwardEnabled === undefined && ambiguityRejectionEnabled === undefined
         ? undefined
         : `p2-A${(forwardBackwardEnabled ?? method === "m2") ? 1 : 0}${(ambiguityRejectionEnabled ?? method === "m2") ? 1 : 0}`;
+    const baseAlgorithmOverride = experiment
+        ? `lucas-kanade-pyramidal-${experiment}`
+        : photometricMode !== "none" || fbRefinementEnabled
+            ? method === "m1" ? `lucas-kanade-pyramidal-${config.coarseSearchEnabled ? "v2" : "v1"}`
+                : `lucas-kanade-pyramidal-fb-${config.coarseSearchEnabled ? "v2" : "v1"}`
+            : undefined;
+    const baseIdentity = baseAlgorithmOverride === undefined ? undefined
+        : `${baseAlgorithmOverride}${photometricMode === "conditional-affine-gain-bias-v2" ? "-conditional-photometric-v2" : photometricMode === "affine-gain-bias" ? "-affine-photometric-control" : ""}${fbRefinementEnabled ? "-fb-refinement-v1" : ""}`;
+    const algorithmOverride = coarseSearchScratchReuseEnabled
+        ? `${baseIdentity ?? (method === "m1" ? `lucas-kanade-pyramidal-${config.coarseSearchEnabled ? "v2" : "v1"}`
+            : `lucas-kanade-pyramidal-fb-${config.coarseSearchEnabled ? "v2" : "v1"}`)}-coarse-scratch-v1`
+        : baseIdentity;
     return runLK(input, signal, method, config, {
         forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
         pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
         ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
         backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
         coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
-    }, false, false, undefined, undefined, undefined, undefined, experiment ? `lucas-kanade-pyramidal-${experiment}` : undefined);
+    }, false, false, undefined, undefined, undefined, undefined, algorithmOverride, undefined, false, photometricMode, fbRefinementEnabled, coarseSearchScratchReuseEnabled);
+}
+/**
+ * Offline-only reference-to-target experiment entry point. It does not change the
+ * adjacent-frame PairwiseTracker or StepTracker contracts and is not product-integrated.
+ */
+export async function trackReferencePairForResearch(input, signal, method, options = {}) {
+    if (method !== "m1" && method !== "m2")
+        return { result: unavailable("Unsupported tracking method"), diagnostics: [] };
+    const { forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, photometricMode = "none", fbRefinementEnabled = false, coarseSearchScratchReuseEnabled = false, ...configOptions } = options;
+    const config = createLKConfig(configOptions);
+    const ablation = {
+        forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
+        pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
+        ambiguityRejectionEnabled: ambiguityRejectionEnabled ?? method === "m2",
+        backwardInitializationEnabled: backwardInitializationEnabled ?? config.coarseSearchEnabled,
+        coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
+    };
+    return runLK(input, signal, method, config, ablation, true, true, undefined, undefined, undefined, undefined, `lucas-kanade-reference-research-v1${fbRefinementEnabled ? "-fb-refinement-v1" : ""}`, undefined, true, photometricMode, fbRefinementEnabled, coarseSearchScratchReuseEnabled);
 }
 async function hashConfig(value) {
     const cryptoApi = globalThis.crypto;
@@ -423,6 +556,12 @@ function pointTraces(input, frame, diagnostics, reasons, ablation, config) {
             finalDisplacement: item.finalDisplacement ? { ...item.finalDisplacement } : null,
             failureMinEigenvalue: item.failureMinEigenvalue ?? null,
             failureUpdateStepMagnitude: item.failureUpdateStepMagnitude ?? null,
+            photometricDecision: item.photometricDecision ?? null,
+            backwardPhotometricDecision: item.backwardPhotometricDecision ?? null,
+            retryAttempted: item.retryAttempted ?? null,
+            retryAccepted: item.retryAccepted ?? null,
+            retryReason: item.retryReason ?? null,
+            retryCorrectionPx: item.retryCorrectionPx ?? null,
             fbError: item.fbError,
             fbThreshold: item.backwardStatus === true ? config.fbThreshold : null,
             rawReason,
@@ -434,7 +573,7 @@ export async function createStepTracker(method, options = {}) {
     if (method !== "m1" && method !== "m2") {
         throw new RangeError("StepTracker supports only M1 or M2");
     }
-    const { forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, pyramidReuseEnabled, pyramidReuseStats, schedulerStats, diagnosticSink, stageSink, ...configOptions } = options;
+    const { forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled, backwardInitializationEnabled, coarsePatchNormalizationEnabled, pyramidReuseEnabled, pyramidReuseStats, schedulerStats, diagnosticSink, stageSink, motionPriorEnabled = false, photometricMode = "none", fbRefinementEnabled = false, coarseSearchScratchReuseEnabled = false, ...configOptions } = options;
     if (pyramidReuseStats &&
         (!Number.isSafeInteger(pyramidReuseStats.cacheHits) || pyramidReuseStats.cacheHits < 0 ||
             !Number.isSafeInteger(pyramidReuseStats.cacheMisses) || pyramidReuseStats.cacheMisses < 0 ||
@@ -460,9 +599,13 @@ export async function createStepTracker(method, options = {}) {
         forwardBackwardEnabled: ablation.forwardBackwardEnabled,
         ambiguityRejectionEnabled: ablation.ambiguityRejectionEnabled,
     });
-    const algorithm = experiment
+    const baseAlgorithm = experiment
         ? `lucas-kanade-pyramidal-p2-${experiment.variant}`
         : method === "m1" ? `lucas-kanade-pyramidal-${suffix}` : `lucas-kanade-pyramidal-fb-${suffix}`;
+    const algorithm = `${baseAlgorithm}${motionPriorEnabled ? "-motion-prior-v1" : ""}${photometricMode === "conditional-affine-gain-bias-v2" ? "-conditional-photometric-v2" : photometricMode === "affine-gain-bias" ? "-affine-photometric-control" : ""}${fbRefinementEnabled ? "-fb-refinement-v1" : ""}${coarseSearchScratchReuseEnabled ? "-coarse-scratch-v1" : ""}`;
+    if (fbRefinementEnabled && !ablation.forwardBackwardEnabled) {
+        throw new RangeError("FB refinement requires forward-backward validation");
+    }
     const effectiveConfig = Object.freeze({
         algorithm,
         method,
@@ -475,15 +618,25 @@ export async function createStepTracker(method, options = {}) {
             coarsePatchNormalizationEnabled: ablation.coarsePatchNormalizationEnabled,
         }),
         pyramidReuseEnabled: Boolean(pyramidReuseEnabled),
+        ...(coarseSearchScratchReuseEnabled ? { coarseSearchScratchReuseEnabled: true } : {}),
+        ...(motionPriorEnabled ? { motionPriorEnabled: true } : {}),
+        ...(photometricMode && photometricMode !== "none" ? {
+            photometricMode,
+            ...(photometricMode === "conditional-affine-gain-bias-v2" ? { conditionalPhotometricActivation: CONDITIONAL_PHOTOMETRIC_V2 } : {}),
+        } : {}),
+        ...(fbRefinementEnabled ? { fbRefinementEnabled: true, fbRefinement: Object.freeze({ maxRetriesPerPoint: 1,
+                retryReason: "forward-backward-inconsistent", maxCorrectionPx: config.coarseSearchRadius * (2 ** config.maxLevel) }) } : {}),
     });
     const configHash = await hashConfig(effectiveConfig);
+    const motionHistory = new Map();
+    const effectiveConfigWithPrior = effectiveConfig;
     const pyramidCache = pyramidReuseEnabled
         ? new WeakMap()
         : undefined;
     return {
         algorithm,
         configHash,
-        effectiveConfig,
+        effectiveConfig: effectiveConfigWithPrior,
         async track(input, signal) {
             const trackStartedAt = stageSink ? performance.now() : 0;
             const stageTimes = stageSink ? {} : undefined;
@@ -501,7 +654,10 @@ export async function createStepTracker(method, options = {}) {
                 next: input.next,
                 seed: input.reference,
             };
-            const tracked = await runLK(pair, signal, method, config, ablation, true, true, pyramidCache, pyramidReuseStats, schedulerStats, stageTimes, algorithm);
+            const tracked = await runLK(pair, signal, method, config, ablation, true, true, pyramidCache, pyramidReuseStats, schedulerStats, stageTimes, algorithm, motionPriorEnabled ? new Map([...motionHistory].flatMap(([key, samples]) => {
+                const prior = estimateMotionPrior(samples);
+                return prior ? [[key, prior]] : [];
+            })) : undefined, false, photometricMode, fbRefinementEnabled, coarseSearchScratchReuseEnabled);
             if (tracked.result.status !== "available") {
                 return { status: "unavailable", reason: tracked.result.reason };
             }
@@ -520,6 +676,23 @@ export async function createStepTracker(method, options = {}) {
                 stageTimes.output_validation = performance.now() - outputStartedAt;
             if (outputError)
                 return { status: "unavailable", reason: outputError };
+            if (motionPriorEnabled) {
+                const oldPoints = new Map(input.reference.faces.flatMap(face => face.points.map(point => [`${face.faceId}:${point.semanticId}`, point])));
+                const accepted = new Set(tracked.diagnostics.filter(item => item.reason === null && item.forwardStatus && item.backwardStatus !== false)
+                    .map(item => `${item.faceId}:${item.semanticId}`));
+                for (const face of tracked.result.frame.faces)
+                    for (const point of face.points) {
+                        const key = `${face.faceId}:${point.semanticId}`;
+                        const previous = oldPoints.get(key);
+                        if (!accepted.has(key) || !previous?.position || !point.position)
+                            continue;
+                        const samples = motionHistory.get(key) ?? [];
+                        samples.push({ x: point.position.x - previous.position.x, y: point.position.y - previous.position.y });
+                        if (samples.length > 5)
+                            samples.shift();
+                        motionHistory.set(key, samples);
+                    }
+            }
             if (diagnosticSink) {
                 const traces = pointTraces(input, tracked.result.frame, tracked.diagnostics, reasons, ablation, config);
                 try {

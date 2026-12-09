@@ -224,6 +224,28 @@ export function validateStepPair(input, signal) {
     }
     return null;
 }
+/** Research-only validation for explicitly non-adjacent reference-to-target pairs. */
+export function validateResearchReferencePair(input, signal) {
+    if (!input || !validFrame(input.previous) || !validFrame(input.next)) {
+        return "Invalid reference or target frame pixels";
+    }
+    if (!signal || typeof signal.aborted !== "boolean")
+        return "Invalid AbortSignal";
+    const referenceError = validateStepReference(input.seed);
+    if (referenceError)
+        return referenceError;
+    const { previous, next, seed } = input;
+    if (!validKey(previous.key) || !validKey(next.key) || !validKey(seed.key) ||
+        !sameKey(previous.key, seed.key) || previous.key.sequenceId !== next.key.sequenceId ||
+        next.key.frameIndex <= previous.key.frameIndex) {
+        return "Reference and target identity or order differs";
+    }
+    if (previous.width !== next.width || previous.height !== next.height ||
+        seed.width !== previous.width || seed.height !== previous.height) {
+        return "Reference and target dimensions differ";
+    }
+    return null;
+}
 export function validateStepInput(input, signal) {
     if (!input || !validFrame(input.previous) || !validFrame(input.next)) {
         return "Invalid frame pixels or RGBA buffer length";
