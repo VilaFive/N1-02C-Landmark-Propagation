@@ -5,7 +5,7 @@ Branch làm việc `geometry/VF-044-guideline-gold`. Phạm vi: research/geometr
 **Câu hỏi nghiên cứu:** Làm sao nhận biết điểm bị lệch hoặc đảo ID mà không đánh nhầm biểu cảm tự nhiên?
 
 ## Batch đầu (giao 02/12)
-Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp); trạng thái theo [CHAT_HANDOFF](../CHAT_HANDOFF.md). Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu.
+Việc hiện hành: [Checkpoint 09/12, mục "Cập nhật tối"](../CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành) và [CHAT_HANDOFF](../CHAT_HANDOFF.md). Của vai này: Practice/pilot chỉ khi Lead giao và đã khóa workflow; phản hồi QC gold nếu được yêu cầu. Port/tích hợp M3 TypeScript đã hoãn. [PLAN §6](../PLAN.md) là kế hoạch lịch sử 03/12, không giao lại. Không giao lại quy trình reviewer hai tài khoản cho annotator. Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu (lịch sử).
 - Nhận folder 02_gold_m2 riêng từ Hải. Kiểm README/mapping/taxonomy/status. Gán tay 4 ảnh: S01 gốc 3930/3960, S02 720/750; đối chiếu index CVAT. Shape, 7 skeleton/50 ID, đúng VF50, không dùng model làm gold. Export CVAT XML vào output; ghi điểm khó, kiểm chéo Hùng nếu được phép.
 - Lập bảng quy tắc hình học theo vùng (mắt/môi/mũi/mày/contour), phân biệt biến dạng hợp lệ và lỗi. Thử mẫu 50 điểm tổng hợp: tịnh tiến/xoay/scale, nhắm mắt/mở miệng, đảo ID, outlier, drift, thiếu điểm neo.
 - Đọc lý thuyết khoảng cách chuẩn hóa, Procrustes/similarity transform, affine/RANSAC; thử ví dụ có kết quả hoặc blocker. Không mặc định mặt cứng, không tự sửa tọa độ/visibility. Bàn giao 4 nhãn, trạng thái review, bảng quy tắc và ít nhất một ví dụ hợp lệ/một lỗi.

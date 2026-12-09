@@ -2,7 +2,7 @@
 
 Mục tiêu chung: MVP hoạt động trên CVAT và có số liệu thực. Mã VF chỉ để kiểm branch; không dùng làm tên công việc.
 
-**Công việc hiện hành (09/12):** [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md) là mốc điều phối mới nhất, tiếp nối [Sprint 08–10/12](EXPERIMENT_SPRINT_2026-12-08.md). Mục 6 dưới đây là kế hoạch lịch sử; không giao lại nhiệm vụ đã hoàn thành hoặc đang chạy.
+**Công việc hiện hành (09/12 tối, sau PR #72):** [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành) là mốc điều phối mới nhất, tiếp nối [Sprint 08–10/12](EXPERIMENT_SPRINT_2026-12-08.md). Mục 6 dưới đây là kế hoạch lịch sử; không giao lại nhiệm vụ đã hoàn thành hoặc đang chạy.
 
 ## 1. Thành viên
 | TV | Họ tên | MSSV | Vai trò kỹ thuật | GitHub username | Công việc chính | Branch làm việc |
@@ -34,6 +34,8 @@ M0 copy → M1 LK → M2 FB → M3 hình học → M4 xử lý ca khó. Giữ c�
 Scope theo `.github/scope.json`, branch trong bảng trên. Lead/Codex nối module, không viết thuật toán thay thành viên. Dương/Hùng tự port module TypeScript và test. Quang chỉ M0–M2. Hạ đánh giá độc lập. Hợp đồng dùng chung cần Lead duyệt; không tự sửa scope. Không chờ bàn giao writer lại nếu vẫn là người đang giữ worktree và công việc không đổi.
 
 ## 6. NHẬN VIỆC TIẾP — 03/12 sau audit tích hợp
+
+> **LỊCH SỬ — superseded.** Kế hoạch ngày 03/12, không còn là phân công hiện hành. Không giao lại từ đây (ví dụ port M3/M4, nối approval/review cho annotator). Việc hiện hành: [Checkpoint 09/12](CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành).
 
 Sau Mentor Duty 03/12: ưu tiên hoàn thành MVP và phép đo thật. Đây là kế hoạch nhóm, không phải yêu cầu mới đã xác nhận của mentor.
 

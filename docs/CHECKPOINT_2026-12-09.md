@@ -1,6 +1,26 @@
 # Checkpoint Build Phase — 09/12/2026
 
-## Điều phối hiện hành — sau audit phạm vi chiều 09/12
+## Cập nhật tối 09/12 — sau PR #72 (hiện hành)
+
+Mục này thay các phần "hiện hành" bên dưới khi mâu thuẫn; các phần dưới giữ làm lịch sử. Số liệu là báo cáo Lead/thành viên, chưa kiểm lại artifact, trừ khi ghi "đã kiểm".
+
+- **Main `19d4157`** (PR #72 merged). CI main xanh; `extension-build` publish `03add7e` (đã kiểm). `npm test` 389/389 trên snapshot main (đã kiểm). Mục bên dưới "Claude đang triển khai thiết kế mới riêng" và "Main tại audit `627a4c3`" đã superseded: single-annotator đã có trên main (xem [INTEGRATION](INTEGRATION.md)).
+- **Gold (cập nhật cuối 09/12):** 8 gold P0 lịch sử đã nghiệm thu; 52 gold mới được Hạ QC độc lập hai lượt, trạng thái **reviewed**. Tổng **60 reviewed gold**: S01, S02, S03 mỗi sequence 20. S04/S05 **chưa có gold target**. *Reviewed gold* là nhãn chuẩn đã QC, **không phải** kết quả accuracy đã chấm: accuracy duy nhất đã chấm và nghiệm thu vẫn là P0 trên 8 gold. Các chỗ cũ ghi "52 mới chưa có thống kê release" là lịch sử.
+- **Nghiệm thu runtime (không đánh đồng các bản build):** main `19d4157`: `npm test` 389/389 (đã kiểm). Harness một annotator synthetic 7/7 và Apply 22/22 trên bản cuối theo báo cáo nghiệm thu. Lifecycle independent 10/10 và combined 13/13 chạy trên `8810ed3`, **chưa chạy lại trên main cuối**. Chrome thật mới smoke một phần (job synthetic); chưa có kết quả trên DMD.
+- **Đính chính S05:** expansion `S05_C01` hiện hành **khác** nguồn pilot; chỉ S05 R01 lịch sử mới cùng nguồn pilot (metadata đã được Codex đối chiếu trước đó). Provenance cũ ghi "cùng nguồn pilot" là **lịch sử**, không phải trạng thái hiện hành. S05 giữ evaluation-only, no-tune, báo riêng. Không sửa manifest/protocol đã seal; không công khai định danh nguồn private.
+- **Mục tiêu sản phẩm (không đổi):** một annotator gán seed → Start → proposal → sửa native → Save/reseed. Không QC dashboard, không multi-user approval, không train model. Independent review cho gold/seed benchmark/evaluation, không bắt buộc trong workflow annotator. Thuật ngữ: [GLOSSARY](GLOSSARY.md).
+- **Giới hạn sản phẩm trên DMD:** read-only; không Apply, không ghi annotation; Apply chỉ synthetic. Chưa có số đo thời gian/thao tác/correction; không hứa speedup.
+- **Practice:** task #1/job #1 trên CVAT pilot 2.83.0 đã tạo; 11 frame, 1280×720, 11/11 checksum PASS; Dương đang Practice trên extension `19d4157`, không đổi package giữa buổi. Checklist acceptance và memo quy tắc B: [PILOT_B_DECISION](../benchmark/evaluation/PILOT_B_DECISION.md). A/B chưa mở; chưa có log. B tiếp tục là **đề xuất** overlay-assisted read-only, chưa khóa. Ưu tiên quy tắc 1 (Start một lần, dùng dấu `+`) nếu Practice chứng minh tham chiếu đủ rõ để người gán dùng; quy tắc 2 chỉ xét nếu quy tắc 1 không phù hợp và chi phí reseed chấp nhận được; không đặt ngưỡng `t10` tùy tiện. Không khóa B chính thức trước khi có kết quả Practice và Lead duyệt. QC cuối dự kiến giao Hạ, cần xác nhận trước A/B.
+- **Quang:** preflight máy nhận 15/15, runtime hash đúng (theo báo cáo). Lead đã cho phép bắt đầu 15 prediction freeze (S01–S05 × M0/M1/M2). **Chưa có freeze nào được bàn giao**; không tuyên bố tracking hoàn thành và không ghi kết quả tracking trước khi có bàn giao.
+- **Hạ:** QC gold xong (xem mục Gold). Evaluator R02 do Hạ implement tại `daf2fa7`; Codex chạy full synthetic regression 86/86 PASS nhưng **REQUEST CHANGES**: hai P0 (thiếu kiểm round completeness 15/15; thiếu binding manifest/round/output revision) và một P1 (split reporting và protocol binding). Hạ đang sửa; **chưa merge, chưa nghiệm thu R02**. Chấm chỉ sau freeze hợp lệ.
+- **Phạm vi:** KEEP single-annotator, M0–M2, native edit/reseed, GET-only pixel, gold QC độc lập, Apply synthetic. DEFER tích hợp M3/M4, cache P1, đánh giá P2/P3, cải tiến UI không chặn, DMD writer. Ngoài MVP/Demo (giữ source, không xóa): QALT V2/V3/FB refinement/coarse scratch, dashboard QC, train model, auto-save/auto-apply, multi-user reviewer cho annotator.
+- **Mentor Duty 10/12:** không đợi R02. P0 đã nghiệm thu là bằng chứng chính; R02 ghi in-progress; pilot ghi chưa đo; không dùng synthetic thay accuracy DMD. Bảng claim/bằng chứng: [MENTOR_DUTY_CLAIMS](MENTOR_DUTY_CLAIMS_2026-12-10.md).
+- **Demo Day 17/12:** synthetic dùng để trình diễn full Apply (seed → tracking → proposal → Apply → sửa native → reseed → Save). DMD dùng số liệu tổng hợp; chỉ trình diễn read-only nếu Practice đã nghiệm thu và được phép hiển thị ảnh. Giải thích M1/M2; P0 kèm giới hạn; R02 chỉ khi freeze và chấm hợp lệ; không tuyên bố speedup/correction/accuracy chưa đo; nêu giới hạn (không DMD Apply, không snapshot correction, pilot n=1).
+- **Chờ Lead duyệt:** khóa B chính thức (ưu tiên quy tắc 1, sau kết quả Practice) hoặc hoãn B; QC cuối giao Hạ; F6 (trang options) và F7 (câu chữ) sau Practice; PR docs này.
+
+---
+
+## Điều phối hiện hành — sau audit phạm vi chiều 09/12 (trước PR #72; lịch sử một phần)
 
 Phần này thay thế các việc pending/ưu tiên trong snapshot bên dưới, không thay thế lịch sử thực nghiệm. Main tại audit: `627a4c37964321d6bd710568bca8a02c7b41d927` (#70 đã merge); 5 check main success. Không có PR mở tại audit. Các cập nhật local là báo cáo thành viên/agent, chưa phải kiểm lại artifact.
 
@@ -22,7 +42,7 @@ Phần này thay thế các việc pending/ưu tiên trong snapshot bên dưới
 
 Audit main cho thấy `research/tracking/run-manifest-tracking.mjs` xuất `vf046-manifest-freeze-v1` riêng từng method; `benchmark/evaluation/dmd_intake.py` chỉ nhận `vf046-offline-freeze-v1` gộp M0/M1/M2, revision r2, split dev và protocol 06/12. CLI evaluator yêu cầu --score-dev. Đây là không tương thích schema thực sự, không phải thiếu approval. Sau khi Codex hoàn tất handoff và pilot package, giao nhiệm vụ riêng cho lane evaluator (Lead/Codex hoặc Hạ nếu có writer được giao), không đụng tracker. Thiết kế adapter/intake riêng cho round mới, kiểm đủ 3 method/sequence, exact approval/source/runtime/config, mapping/image/seed/review/checksum, immutable lineage/slot state, split và gold release. Test synthetic positive/negative, regression P0, giữ nguyên file freeze cũ/mới; không giả chuyển schema, không nới gate để qua test. Hạ review độc lập trước chấm. Quang vẫn có thể chạy và freeze sau gate handoff, không phải chờ adapter xong.
 
-Metric giữ eye-corner-midpoints-v1 nếu Lead/Hạ thực sự chốt round mới; NME undefined với neo không Visible, vẫn báo pixel/coverage. S01/S02 dev; S03/S04 khóa không tune, S05 báo riêng không tune vì cùng nguồn pilot, không coi là độc lập subject/session. S04/S05 hiện chưa có gold target, chỉ coverage proposal/diagnostics nếu được phép; không chấm NME/coverage theo gold thiếu. Mục tiêu 60 gold hiện tại là inventory, không phải 60 đã QC. Không chọn config theo held-out.
+Metric giữ eye-corner-midpoints-v1 nếu Lead/Hạ thực sự chốt round mới; NME undefined với neo không Visible, vẫn báo pixel/coverage. S01/S02 dev; S03/S04 khóa không tune, S05 báo riêng không tune (lịch sử: lý do "cùng nguồn pilot" chỉ đúng cho S05 R01 cũ, không đúng cho `S05_C01` hiện hành, xem mục đầu), không coi là độc lập subject/session. S04/S05 hiện chưa có gold target, chỉ coverage proposal/diagnostics nếu được phép; không chấm NME/coverage theo gold thiếu. Mục tiêu 60 gold hiện tại là inventory, không phải 60 đã QC. Không chọn config theo held-out.
 
 ### Pilot và demo
 
@@ -51,13 +71,13 @@ Mốc cập nhật chiều 09/12 trước Mentor Duty 10/12 và Demo Day 17/12. 
 
 | Sequence | Phân loại sử dụng | Gold target đã gán | Trạng thái |
 |---|---|---:|---|
-| S01 | Dev | 20 (4 cũ + 16 mới) | 4 cũ đã nghiệm thu; batch mới chờ QC release |
-| S02 | Dev | 20 (4 cũ + 16 mới) | 4 cũ đã nghiệm thu; batch mới chờ QC release |
-| S03 | Held-out đề xuất, khóa trước chấm | 20 | Đã gán, bàn giao; QC đang diễn ra |
+| S01 | Dev | 20 (4 cũ + 16 mới) | 4 cũ đã nghiệm thu; batch mới chờ QC release (lịch sử; hiện hành: 20 reviewed, xem mục đầu) |
+| S02 | Dev | 20 (4 cũ + 16 mới) | 4 cũ đã nghiệm thu; batch mới chờ QC release (lịch sử; hiện hành: 20 reviewed) |
+| S03 | Held-out đề xuất, khóa trước chấm | 20 | Đã gán, bàn giao; QC đang diễn ra (lịch sử; hiện hành: 20 reviewed) |
 | S04 | Held-out đề xuất | 0/20 | Đã chuẩn bị input/seed theo báo cáo, chưa gán gold target |
 | S05 | Held-out đề xuất | 0/20 | Đã chuẩn bị input/seed theo báo cáo, chưa gán gold target |
 
-Inventory được báo cáo: 5 × 120 frame tracking, 100 gold target dự kiến; 60/100 gold đã gán, 8 gold P0 đã nghiệm thu, 52 mới chưa có thống kê release đã kiểm độc lập. Seed không tính vào gold target. Không lấy số PNG preview làm số gold. Độ khó và độc lập subject/session của các sequence mới cần xác nhận từ provenance private; không tune S03–S05 hoặc chọn candidate theo kết quả held-out.
+Inventory được báo cáo: 5 × 120 frame tracking, 100 gold target dự kiến; 60/100 gold đã gán, 8 gold P0 đã nghiệm thu, 52 mới chưa có thống kê release đã kiểm độc lập [lịch sử; hiện hành: 60 reviewed gold, xem mục đầu]. Seed không tính vào gold target. Không lấy số PNG preview làm số gold. Độ khó và độc lập subject/session của các sequence mới cần xác nhận từ provenance private; không tune S03–S05 hoặc chọn candidate theo kết quả held-out.
 
 Hạ tiếp tục QC độc lập, ưu tiên hoàn tất từng batch; phản hồi ID/frame cụ thể, người gán sửa native và xuất revision mới. QC S01 cần kiểm mọi điểm Visible; S03 cần kiểm căn cứ thị giác của trạng thái mắt Occluded/Outside, không tự chuyển trạng thái chỉ để qua validator. Không xem prediction khi QC gold. Kiểm release, reviewer thật, checked_twice, hash và mapping theo [BENCHMARK](BENCHMARK.md). Giữ tất cả revision cũ. Chỉ báo reviewed count theo quyết định thực tế.
 

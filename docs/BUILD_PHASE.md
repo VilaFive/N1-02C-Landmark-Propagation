@@ -1,5 +1,7 @@
 # Build phase và mốc nghiệm thu
 
+> **Phần "Mốc 03/12" và "Trình bày tối 03/12" là lịch sử.** Hiện hành: [Checkpoint 09/12](CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành). Ghi chú Mentor Duty 06/12 bên dưới là bản ghi theo lời Lead, giữ nguyên.
+
 Mốc 03/12 đã báo cáo theo Lead; mục tiêu tiếp theo là MVP và số liệu thật, không thêm quy trình quản lý riêng.
 
 ## Đề bài

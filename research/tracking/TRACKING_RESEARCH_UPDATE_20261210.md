@@ -1,5 +1,7 @@
 # Cập nhật nghiên cứu theo dõi — 10/12/2026
 
+> **Ghi chú (09/12):** tài liệu mang ngày 10/12 trong tên file và tiêu đề nhưng đã nằm trong PR #69 merge ngày 09/12 (main `1b2dae5`); ngày 10/12 là mốc báo cáo, không phải ngày ghi nhận kết quả. Các hướng QALT (Photometric V2, Reference V3, FB refinement, coarse scratch) đều `DEV_GATE_FAIL` trên dữ liệu tổng hợp và **ngoài MVP/Demo**; không đổi M1/M2 mặc định.
+
 ## 1. Bài toán tracking
 
 Với một seed VF50-BP1 đã được duyệt và các khung hình nguồn liền kề, M0–M2 tạo ra các đề xuất tọa độ. Đề xuất không phải là nhãn đã được duyệt. Điểm bị mất vẫn là null; bộ theo dõi không suy đoán visibility hoặc tạo seed mới của con người.

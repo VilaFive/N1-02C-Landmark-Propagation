@@ -1,5 +1,7 @@
 # Báo cáo sprint tracking VilaFive Q1–Q8
 
+> **Ghi chú lịch sử (09/12):** báo cáo viết tại checkpoint sprint. Trạng thái PR #67/#68 trong báo cáo ("chưa merge") đã lỗi thời: cả hai đã merge (xem lịch sử GitHub). Nội dung kết quả giữ nguyên. Các hướng nghiên cứu ở đây không thuộc MVP/Demo; kết quả dữ liệu tổng hợp, không phải DMD hay hiệu suất annotator.
+
 **Trạng thái:** `SPRINT_PARTIAL_WITH_VERIFIED_BLOCKERS`.
 
 Phần nghiên cứu dữ liệu tổng hợp và kiểm tra được phép đã tạo ra bằng chứng có thể xác minh. Các chiến lược tham chiếu Q5 được so sánh ngoại tuyến trong phạm vi dữ liệu tổng hợp đã ghi nhận; khả năng thực thi tổng quát Q6 và bàn giao R02 còn thiếu. Bộ nhớ chuỗi dài Q7.3 đã được đo nhưng chỉ trên một máy/tiến trình; một số bộ định thời nội bộ chưa được đo. Q4 có phép so sánh từng cặp trên tập kiểm thử giữ kín và một mốc kiểm tra chuỗi dài riêng, cả hai chỉ dùng đường cơ sở. Không tuyên bố sprint đã hoàn tất hoặc đạt Top 1.

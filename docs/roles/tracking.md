@@ -5,7 +5,7 @@ Branch làm việc `tracking/VF-046-optical-flow`. Phạm vi: packages/qc-core/s
 **Câu hỏi nghiên cứu:** Làm sao lan truyền 50 landmark từ seed người gán, giảm drift/mất dấu, giữ đúng ID và chạy trên trình duyệt?
 
 ## Batch đầu (giao 02/12)
-Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp); trạng thái theo [CHAT_HANDOFF](../CHAT_HANDOFF.md). Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu.
+Việc hiện hành: [Checkpoint 09/12, mục "Cập nhật tối"](../CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành) và [CHAT_HANDOFF](../CHAT_HANDOFF.md). Của vai này: Chuẩn bị chạy freeze R02 theo runner khi đủ gate (preflight 15/15 theo báo cáo; chưa có freeze); không đọc gold; QALT V2/V3/FB/coarse scratch ngoài MVP/Demo. [PLAN §6](../PLAN.md) là kế hoạch lịch sử 03/12, không giao lại. Không giao lại quy trình reviewer hai tài khoản cho annotator. Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu (lịch sử).
 - Nhận folder 04_tracking riêng, kiểm README/mapping/taxonomy/status; S01 gốc 3900–4019, S02 690–809, mỗi chuỗi 120 frame liên tiếp. Seed đã duyệt nhận từ Hải. Không truy cập gold/evaluation.
 - M0 Copy (giữ tọa độ seed), M1 Lucas–Kanade tháp ảnh, M2 kiểm tra thuận–ngược nếu kịp. Không train model. Thiếu seed/ảnh thì làm mẫu chuyển động tổng hợp ngay. Python/OpenCV PoC chấp nhận cho milestone, sản phẩm cuối browser-local.
 - Hiểu phương trình LK, least squares, điều kiện texture, pyramid, FB error; thử dịch chuyển đã biết, không chuyển động, mất texture, biên, điểm mất dấu. Giữ ID, tọa độ gốc, trạng thái lost/null, không suy visibility. Không dùng ngưỡng thử nghiệm làm guideline.
