@@ -1,5 +1,7 @@
 # Sprint thực nghiệm 08–10/12/2026
 
+> **LỊCH SỬ — superseded một phần (09/12).** Kế hoạch sprint 08–10/12. Hiện hành: [Checkpoint 09/12](CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành). Các nhắc tới reviewer seed, Apply hoặc pilot B có seed review nay thay bằng workflow single-annotator (PR #72); giữ nguyên nội dung gốc làm bằng chứng lịch sử.
+
 Kế hoạch theo yêu cầu Lead ngày 08/12, báo cáo 10/12, Demo Day 17/12. Đây là kế hoạch triển khai và mục tiêu nghiên cứu, không phải kết quả đã đo hoặc yêu cầu mới của mentor. Ưu tiên accuracy ca thông thường, sau đó robustness ca khó. Không ép kết quả đẹp hoặc đổi baseline để kịp mốc.
 
 ## Checkpoint nền

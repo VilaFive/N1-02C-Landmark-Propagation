@@ -2,7 +2,9 @@
 
 ## Workflow một annotator (`seedMode: "self"`) — `lead/VF-048-single-annotator`
 
-Lead duyệt 09/12/2026: đây là workflow sản phẩm chính; independent review là chế độ tùy chọn, giữ nguyên.
+Lead duyệt 09/12/2026: đây là workflow sản phẩm chính của annotator; independent review là chế độ tùy chọn dành cho benchmark/seed freeze, giữ nguyên code và hợp đồng. Thuật ngữ: [GLOSSARY](GLOSSARY.md). Hướng dẫn người gán: [ANNOTATOR_GUIDE](ANNOTATOR_GUIDE.md).
+
+**Phạm vi hiện có (main `19d4157`):** trên job DMD extension **chỉ đọc**: hiện proposal tham khảo, không Apply, không ghi annotation; mọi điểm do người gán tạo/sửa và Save bằng CVAT native. Apply chạy được duy nhất trên fixture synthetic `vf-apply-noise-v1` với grant riêng. Chưa chứng minh giảm thao tác hay thời gian (chưa có số đo).
 
 **Luồng:** gán seed trực tiếp trên CVAT → bấm **Bắt đầu tracking** (hành động này chính là xác nhận dùng nhãn hiện tại làm seed) → xem đề xuất → Apply nếu có quyền synthetic → sửa điểm lệch bằng CVAT native → đứng tại frame đã chỉnh đủ 50 điểm, bấm Bắt đầu để tiếp tục từ đó → Save bằng CVAT. Không có reviewer thứ hai, grant review, receipt, issue, export XML, gói seed hay workspace Review; không có nút xác nhận riêng.
 
@@ -15,11 +17,13 @@ Lead duyệt 09/12/2026: đây là workflow sản phẩm chính; independent rev
 
 **Kiểm cục bộ thay cho audit server:** trước Start/Resume/Apply, provider so hash nội dung nhãn native của frame seed với hash lúc xác nhận (đọc qua API công khai nếu frame seed không đang hiển thị). Đổi nhãn seed, đổi job, mất quyền hoặc reload thì seed mất hiệu lực. Reload không khôi phục approval cũ: frame có nhãn đủ chỉ là ứng viên cho tới khi bấm Bắt đầu. Các kiểm tra khác giữ nguyên: quyền job/pixel, định danh job/frame/driver, taxonomy, content hash, generation, sửa native hủy draft phía sau, Stop/cancellation/stale, không ghi đè nhãn, không tự Save, lost không bịa tọa độ, guard Apply (đọc lại nhãn seed và target trước khi ghi).
 
-**Hành vi:** sửa native một frame sau seed hủy draft phía sau nhưng giữ dấu `+` tham chiếu chỉ đọc cho tới khi bấm Bắt đầu ở frame đã chỉnh. Frame ở phía trước có nhãn native chặn Start từ seed cũ ("Frame n có nhãn native; cần seed được duyệt tại đó") và là ứng viên seed của chính nó.
+**Hành vi:** sửa native một frame sau seed hủy draft phía sau nhưng giữ dấu `+` tham chiếu chỉ đọc cho tới khi bấm Bắt đầu ở frame đã chỉnh. Frame ở phía trước có nhãn native chặn Start từ seed cũ (thông báo hiện tại: "Frame n có nhãn native; cần seed được duyệt tại đó"; ở self mode nghĩa đúng là: đứng tại frame đó, nhãn đủ 50 điểm, bấm Bắt đầu — đề xuất sửa câu chữ ở [F7](../benchmark/evaluation/PILOT_B_DECISION.md), chưa sửa code) và là ứng viên seed của chính nó.
 
-**Nghiệm thu:** `npm test` 388/388 (11 test mới `self-seed.test.mjs`); harness một tài khoản `verify_single_annotator_runtime.mjs` 7/7 trên fixture synthetic riêng (Start, Stop/Resume, Apply, sửa native, tiếp tục từ frame đã chỉnh, Save, reload, sửa seed, không ghi issue, 1 Save); lifecycle 10/10, combined 13/13, apply 22/22 không hồi quy. Chạy chỉ đọc cỡ pilot (1280×720, 11 frame) trên ảnh synthetic: 10/10, 0 ghi. Chưa chạy trên ảnh DMD thật. Đây là kịch bản tự động trên fixture, không phải quyết định của người.
+**Nghiệm thu:** `npm test` 388/388 khi viết PR #72; kiểm lại trên main `19d4157`: 389/389 (11 test mới `self-seed.test.mjs`); harness một tài khoản `verify_single_annotator_runtime.mjs` 7/7 trên fixture synthetic riêng (Start, Stop/Resume, Apply, sửa native, tiếp tục từ frame đã chỉnh, Save, reload, sửa seed, không ghi issue, 1 Save); lifecycle 10/10, combined 13/13, apply 22/22 không hồi quy. Chạy chỉ đọc cỡ pilot (1280×720, 11 frame) trên ảnh synthetic: 10/10, 0 ghi. Chưa chạy trên ảnh DMD thật. Đây là kịch bản tự động trên fixture, không phải quyết định của người.
 
 ## Pilot readiness — 08/12/2026 (`lead/VF-048-pilot-readiness`)
+
+> **Phạm vi:** mục E1 (bằng chứng review), E2 (visibility khi Apply) và hướng dẫn reviewer bên dưới thuộc chế độ **independent** và đường Apply **synthetic**. Annotator ở self mode không dùng; xem phần "Workflow một annotator" ở đầu file.
 
 Claude triển khai theo phân công của Lead; Codex hoặc Lead review, Claude không tự duyệt/merge. Gói #55 và evidence cũ giữ làm demo dự phòng. Không đổi tracking, M0–M4, P2, contract chung, dependency, CI/policy hoặc ACL. M1/M2 giữ mặc định, pyramid reuse vẫn tắt, không cấp writer/grant DMD.
 
@@ -55,24 +59,28 @@ Claude triển khai theo phân công của Lead; Codex hoặc Lead review, Claud
   - Request guard ghi đúng phạm vi đã kiểm: `/api/**` của cả hai browser context; request tới job/task khác bị chặn và ghi lại.
   - Lượt chạy lỗi được giữ nguyên.
 
-### Hướng dẫn người gán (không cần lập trình)
+### Hướng dẫn người gán — self mode (không cần lập trình)
 
-1. Mở job CVAT được giao. Bấm **V** ở góc phải để mở VilaFive.
-2. Seed: gán đủ 50 ID trên frame gốc theo VF50-BP1 rồi **Save** native. Lead tạo grant review cho frame đó.
-3. Review thật: reviewer (tài khoản khác) mở cùng frame, kiểm ảnh gốc, bấm **Xác nhận review độc lập**.
-4. Người gán quay lại frame seed, bấm **Dùng seed đã duyệt** nếu nút hiện, rồi bấm **Bắt đầu tracking**.
-   - Nếu thấy "Chưa xác minh được bằng chứng review", chờ rồi bấm lại. Không có gì đã được ghi.
-5. Xem proposal (vòng tròn) từng frame. Kiểm từng landmark trên ảnh.
-   - Chọn V/O theo ID hoặc nhóm.
-   - ID Occluded phải chọn riêng; Visible hàng loạt sẽ bỏ qua chúng.
-6. Sửa native trong CVAT khi proposal sai. Sửa native luôn thắng: draft phía sau bị hủy.
-   - Dấu `+` vàng chỉ để tham chiếu, không phải đề xuất.
-7. Lost/Outside: người gán quyết định theo guideline.
-   - Lost không có tọa độ. Không đặt điểm giả.
-   - Outside theo [VF50-BP1](VF50_GUIDELINE.md): điểm ngoài ảnh **hoặc không đủ căn cứ để ước lượng**, kể cả khi vị trí vẫn nằm trong khung hình. Bị che nhưng đủ căn cứ thì là Occluded.
-   - Áp đúng quy tắc theo cụm của guideline (ví dụ kính râm: Outside cả hai mắt; cụm hoặc skeleton không đạt điều kiện: Outside cả cụm/skeleton, không xóa ID).
-8. Bấm **Save** native trong CVAT. Extension không tự Save.
-9. Muốn tracking tiếp từ frame đã sửa thì cần review độc lập frame đó (bước 3), rồi reseed (bước 4).
+Bản đầy đủ có checklist và mẫu grant: [ANNOTATOR_GUIDE](ANNOTATOR_GUIDE.md). Tóm tắt:
+
+1. Lead đã cấp tệp quyền job có `seedMode: "self"` và `readPixels: true`; bạn nạp một lần ở trang tùy chọn rồi F5 CVAT.
+2. Mở job. Gán đủ 7 skeleton / 50 ID ở frame seed theo [VF50-BP1](VF50_GUIDELINE.md), **Save** bằng CVAT.
+3. Bấm **V**, bấm **Bắt đầu tracking**. Bấm này chính là xác nhận nhãn hiện tại làm seed; không có reviewer, không có bước xác nhận khác. Chờ "Đã tạo đề xuất"; đừng sửa nhãn khi đang chạy.
+4. Sang frame tiếp theo: vòng tròn mỏng là **proposal tham khảo**, chưa phải nhãn. Trên DMD không có Apply: bạn tự tạo/kéo điểm bằng công cụ CVAT. Lost = không có đề xuất cho ID đó, tự quyết theo guideline.
+5. Khi bạn gán nhãn native ở một frame, proposal từ frame đó trở đi bị bỏ (nhãn native luôn thắng); dấu `+` vàng là tham chiếu chỉ đọc từ lần chạy trước.
+6. Muốn proposal mới từ frame vừa gán: đứng tại frame đó (đủ 50 điểm) rồi bấm **Bắt đầu tracking** (reseed).
+7. Lost/Outside/Occluded theo guideline: Lost không có tọa độ; không đặt điểm giả. Outside là ngoài ảnh **hoặc không đủ căn cứ ước lượng**; bị che nhưng đủ căn cứ là Occluded; áp quy tắc theo cụm (ví dụ kính râm: Outside cả hai mắt).
+8. **Save** bằng CVAT. Extension không tự Save.
+
+### Independent review — chỉ benchmark/seed freeze (hai tài khoản)
+
+Không phải workflow annotator. Dùng cho seed benchmark, gold và evaluation cần reviewer độc lập (job không có `seedMode` hoặc `"independent"`):
+
+1. Annotator gán đủ 50 ID ở frame seed và Save. Lead tạo grant review cho frame đó.
+2. Reviewer (tài khoản khác) mở cùng frame, kiểm ảnh gốc, bấm **Xác nhận review độc lập**.
+3. Annotator quay lại frame seed, bấm **Dùng seed đã duyệt** nếu nút hiện, rồi **Bắt đầu tracking**. Nếu thấy "Chưa xác minh được bằng chứng review", chờ rồi bấm lại.
+4. Xem proposal, chọn V/O theo ID hoặc nhóm (ID Occluded chọn riêng) nếu có Apply synthetic; sửa native khi proposal sai.
+5. Muốn tracking tiếp từ frame đã sửa thì cần review độc lập frame đó rồi reseed.
 
 Log pilot theo [PILOT_PROTOCOL](../benchmark/evaluation/PILOT_PROTOCOL.md), không dùng mẫu khác:
 - Hai file riêng: [pilot_time_log.csv](../benchmark/evaluation/pilot_time_log.csv) và [pilot_correction_log.csv](../benchmark/evaluation/pilot_correction_log.csv), ghi tay đúng header trên bản copy local bị Git ignore.
@@ -92,8 +100,8 @@ Log pilot theo [PILOT_PROTOCOL](../benchmark/evaluation/PILOT_PROTOCOL.md), khô
 2. Bấm Load unpacked, chọn thư mục `package/`, rồi ghi lại extension ID.
 3. Trong trang tùy chọn của extension, nạp tệp quyền đọc của fixture synthetic. Chỉ khi muốn thử Apply thì nạp thêm quyền Apply synthetic.
 4. Mở job fixture, bấm V. Kiểm các mục sau:
-   - **Seed và review**: panel hiện seed, review và reseed.
-   - **Start**: bấm Start; nếu đang thử lỗi mạng (DevTools → offline) thì phải thấy thông báo "Chưa xác minh" và không có issue mới.
+   - **Job self** (`seedMode: "self"`): gán đủ 50 điểm → panel hiện Sẵn sàng, không có nút review; bấm Start là xác nhận seed. **Job independent**: panel hiện seed, review và reseed.
+   - **Start**: bấm Start; nếu đang thử lỗi mạng (DevTools → offline) thì phải thấy thông báo "Chưa xác minh" và không có issue mới (kiểm này chỉ cho job independent; self mode không đọc issue).
    - **Proposal**: proposal hiện dạng vòng tròn.
    - **Occluded**: Visible hàng loạt không đổi ID Occluded.
    - **Tham chiếu**: sau khi sửa native, dấu `+` vàng vẫn hiện; đổi frame thì dấu `+` biến mất.
@@ -106,6 +114,8 @@ Lệnh harness (cần CVAT local 2.83.0 và tài khoản fixture trong `.local`)
 - `verify_apply_runtime.mjs … --prepare-synthetic --output-dir=<out-mới>`.
 
 ## Kiểm lại packaged runtime — 07/12/2026
+
+> **Từ đây trở xuống là lịch sử** (checkpoint 02–07/12, chủ yếu independent review và Apply synthetic). Hiện hành: phần "Workflow một annotator" ở đầu file. Giữ nguyên làm bằng chứng.
 
 Đã merge main `e32a283` (gồm PR #61, #58, #56) vào branch tích hợp, không conflict. Main QC đã pass. Không đổi production, M0–M4, contract, CI/policy hoặc quyền DMD; PR #55 tiếp tục draft.
 

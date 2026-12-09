@@ -1,6 +1,23 @@
 # Checkpoint Build Phase — 09/12/2026
 
-## Điều phối hiện hành — sau audit phạm vi chiều 09/12
+## Cập nhật tối 09/12 — sau PR #72 (hiện hành)
+
+Mục này thay các phần "hiện hành" bên dưới khi mâu thuẫn; các phần dưới giữ làm lịch sử. Số liệu là báo cáo Lead/thành viên, chưa kiểm lại artifact, trừ khi ghi "đã kiểm".
+
+- **Main `19d4157`** (PR #72 merged). CI main xanh; `extension-build` publish `03add7e` (đã kiểm). `npm test` 389/389 trên snapshot main (đã kiểm). Mục bên dưới "Claude đang triển khai thiết kế mới riêng" và "Main tại audit `627a4c3`" đã superseded: single-annotator đã có trên main (xem [INTEGRATION](INTEGRATION.md)).
+- **Mục tiêu sản phẩm (không đổi):** một annotator gán seed → Start → proposal → sửa native → Save/reseed. Không QC dashboard, không multi-user approval, không train model. Independent review cho gold/seed benchmark/evaluation, không bắt buộc trong workflow annotator. Thuật ngữ: [GLOSSARY](GLOSSARY.md).
+- **Giới hạn sản phẩm trên DMD:** read-only; không Apply, không ghi annotation; Apply chỉ synthetic. Chưa có số đo thời gian/thao tác/correction; không hứa speedup.
+- **Practice:** task #1/job #1 trên CVAT pilot 2.83.0 đã tạo; 11 frame, 1280×720, 11/11 checksum PASS; Dương đang Practice trên extension `19d4157`, không đổi package giữa buổi. Checklist acceptance và memo quy tắc B: [PILOT_B_DECISION](../benchmark/evaluation/PILOT_B_DECISION.md). A/B chưa mở; chưa có log.
+- **Quang:** đã nhận package; preflight 15/15 theo báo cáo; **chưa có prediction freeze**. Chạy freeze theo runner khi đủ gate; không ghi kết quả tracking trước khi có freeze.
+- **Hạ:** QC gold theo batch; nhánh evaluator R02 (`daf2fa7`) chưa merge, chưa review độc lập; chấm chỉ sau freeze hợp lệ.
+- **Phạm vi:** KEEP single-annotator, M0–M2, native edit/reseed, GET-only pixel, gold QC độc lập, Apply synthetic. DEFER tích hợp M3/M4, cache P1, đánh giá P2/P3, cải tiến UI không chặn, DMD writer. Ngoài MVP/Demo (giữ source, không xóa): QALT V2/V3/FB refinement/coarse scratch, dashboard QC, train model, auto-save/auto-apply, multi-user reviewer cho annotator.
+- **Mentor Duty 10/12:** không đợi R02. P0 đã nghiệm thu là bằng chứng chính; R02 ghi in-progress; pilot ghi chưa đo; không dùng synthetic thay accuracy DMD. Bảng claim/bằng chứng: [MENTOR_DUTY_CLAIMS](MENTOR_DUTY_CLAIMS_2026-12-10.md).
+- **Demo Day 17/12:** synthetic end-to-end (seed → tracking → proposal → Apply → sửa native → reseed → Save); DMD chỉ overlay read-only; giải thích M1/M2; P0 kèm giới hạn; R02 chỉ khi freeze và chấm hợp lệ; nêu giới hạn (không DMD Apply, không snapshot correction, pilot n=1).
+- **Chờ Lead duyệt:** quy tắc B hoặc hoãn B; F6 (trang options) và F7 (câu chữ) sau Practice; PR docs này.
+
+---
+
+## Điều phối hiện hành — sau audit phạm vi chiều 09/12 (trước PR #72; lịch sử một phần)
 
 Phần này thay thế các việc pending/ưu tiên trong snapshot bên dưới, không thay thế lịch sử thực nghiệm. Main tại audit: `627a4c37964321d6bd710568bca8a02c7b41d927` (#70 đã merge); 5 check main success. Không có PR mở tại audit. Các cập nhật local là báo cáo thành viên/agent, chưa phải kiểm lại artifact.
 

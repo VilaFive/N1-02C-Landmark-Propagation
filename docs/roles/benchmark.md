@@ -5,7 +5,7 @@ Branch làm việc `benchmark/VF-047-eval-protocol`. Phạm vi: backend/app/metr
 **Câu hỏi nghiên cứu:** Tool có thực sự giảm thời gian và số điểm phải sửa mà vẫn đảm bảo chất lượng?
 
 ## Batch đầu (giao 02/12)
-Việc hiện hành (P0/P1) chỉ theo [PLAN §6](../PLAN.md#6-nhận-việc-tiếp--0312-sau-audit-tích-hợp); trạng thái theo [CHAT_HANDOFF](../CHAT_HANDOFF.md). Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu.
+Việc hiện hành: [Checkpoint 09/12, mục "Cập nhật tối"](../CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành) và [CHAT_HANDOFF](../CHAT_HANDOFF.md). Của vai này: QC gold theo batch; chấm R02 chỉ sau freeze hợp lệ và evaluator được review độc lập; không để Quang xem gold. [PLAN §6](../PLAN.md) là kế hoạch lịch sử 03/12, không giao lại. Không giao lại quy trình reviewer hai tài khoản cho annotator. Danh sách dưới đây là phạm vi batch đầu, giữ để đối chiếu (lịch sử).
 - Nhận folder 05_evaluation riêng, kiểm README/mapping/taxonomy/status. Nhận seed/gold/prediction đã đóng băng theo quyền; không mặc định đã có.
 - QC từng batch nhỏ: 2 seed Hải (100 ID), 4 gold Dương (200 ID), 4 gold Hùng (200 ID). Có thể tách từng ảnh, ghi người kiểm, lỗi ID/tọa độ/visibility, đạt/cần sửa/chưa rõ. Nếu chưa có nhãn thì chuẩn hóa công thức trước; Hải có thể chỉ định reviewer độc lập khác, không chặn dev.
 - Thống nhất tập điểm hợp lệ, mẫu số NME, coverage, sai trạng thái, tolerance và aggregation; thử ví dụ tổng hợp gồm điểm thiếu, mẫu số không xác định, common-support. Không suy số điểm sửa/thời gian từ NME. Bàn giao batch đã QC, protocol và số liệu thật nếu đủ; thiếu thì báo pending.

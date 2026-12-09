@@ -1,8 +1,13 @@
-# Checkpoint hiện hành — 09/12/2026
+# Checkpoint hiện hành — 09/12/2026 (tối, sau PR #72)
 
-Đọc [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md) trước khi nhận việc. Main nền 1b2dae5, CI main PASS tại audit; #65–#69 đã merge. 60 gold đã gán theo báo cáo (8 đã nghiệm thu, 52 mới đã kiểm inventory, QC release còn pending); Hải đã gán 3 seed, review được báo hoàn thành nhưng package/reviewer provenance cần xác minh. Codex đang chuẩn bị handoff; Claude đang xử lý pilot tooling/runtime; Dương chuẩn bị CVAT 2.83.0 an toàn; Hạ tiếp tục QC. Quang giữ branch tracking duy nhất, real evaluation chờ handoff hợp lệ. Không có số time/correction pilot mới; DMD Apply không được cấp. Không giao trùng việc đang chạy.
+Đọc [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md), mục "Cập nhật tối 09/12", trước khi nhận việc. Thuật ngữ: [GLOSSARY](GLOSSARY.md). Các số liệu dưới đây là báo cáo của Lead/thành viên, chưa phải kiểm lại artifact, trừ khi ghi "đã kiểm".
 
-Ưu tiên trước 10/12: reviewed seed/config/permission → freeze tracking → evaluation; song song nghiệm thu/pilot nếu đủ gate. Xem checklist, nguồn bằng chứng và giới hạn trong checkpoint mới. Không ghi dữ liệu riêng, không giả approval, không đổi frozen results/defaults.
+- **Main `19d4157`**: PR #72 (single-annotator, seed tự xác nhận) đã merge; CI main xanh; `extension-build` đã publish. Đã kiểm lại 389/389 `npm test` trên snapshot main. Harness 7/7 và Apply 22/22 là synthetic, chạy tự động; Chrome thường mới smoke một phần trên bản `8810ed3` (job synthetic).
+- **Sản phẩm:** annotator gán seed → Bắt đầu tracking (tự xác nhận) → proposal → sửa/gán native → Save/reseed. Trên DMD extension chỉ đọc, **không Apply**, không ghi annotation. Apply chỉ synthetic. Independent review chỉ cho gold/seed benchmark/evaluation, giữ nguyên code.
+- **Pilot:** Practice task #1/job #1 đã tạo trên CVAT pilot 2.83.0 (11 frame, 1280×720, 11/11 checksum PASS, extension `19d4157`); Dương đang Practice, không đổi extension giữa buổi. A/B chưa mở, chưa có log thời gian/correction. B là overlay-assisted read-only; quy tắc B chờ Lead duyệt ([PILOT_B_DECISION](../benchmark/evaluation/PILOT_B_DECISION.md)).
+- **Tracking (Quang):** đã nhận package, preflight 15/15 theo báo cáo. **Chưa có prediction freeze** nào; không ghi là 15/15 tracking. R02 đang thực hiện, chưa có kết quả; evaluator R02 của Hạ (nhánh `benchmark/VF-047-eval-protocol`) chưa merge. Nghiên cứu sau P2 (QALT V2/V3/FB refinement/coarse scratch) đều DEV_GATE_FAIL synthetic, không thuộc MVP/Demo.
+- **Dữ liệu/QC:** 8 gold P0 đã nghiệm thu; gold mới đang QC, chưa có số release.
+- **Bằng chứng accuracy duy nhất đã nghiệm thu:** P0 dev, 8 gold, hai chuỗi cùng session ([tóm tắt](../benchmark/evaluation/MENTOR_SUMMARY.md)). Claim cho Mentor Duty 10/12: [MENTOR_DUTY_CLAIMS](MENTOR_DUTY_CLAIMS_2026-12-10.md).
 
 Các snapshot dưới đây là lịch sử, không phải hiện trạng.
 
