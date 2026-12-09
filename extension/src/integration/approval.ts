@@ -55,7 +55,17 @@ export async function importReviewedSeed(manifestBytes:Uint8Array,normalizedByte
  * or local invalidation covers the proof. invalid: authority denied or a change was observed. */
 export type AuthorityStatus="valid"|"unverified"|"revoked"|"invalid";
 export type AuthorityCheck=Readonly<{status:AuthorityStatus;reason:string}>;
-export interface ApprovalProvider {validate?(seed:HumanSeed,meta:LiveMetadata):Promise<boolean>;
+/** Seed namespaces. "reviewer:" = independent review evidence (imported package / native receipt).
+ * "self:" = the annotator's own confirmation. A self seed is NEVER independent evidence. */
+export const SELF_PREFIX="self:",REVIEWER_PREFIX="reviewer:";
+export const isSelfSeed=(seed:Pick<HumanSeed,"approvedBy">):boolean=>seed.approvedBy.startsWith(SELF_PREFIX);
+export type SeedMode="independent"|"self";
+export interface ApprovalProvider {
+  /** Which workflow governs a job. Absent = independent. Fixed per job by operator configuration. */
+  modeOf?(jobId:number|undefined):SeedMode;
+  /** Self mode only: mint the seed from the frame on screen when the annotator presses Start. */
+  confirmSeed?(frame:LandmarkFrame,meta:LiveMetadata):Promise<HumanSeed|null>;
+  validate?(seed:HumanSeed,meta:LiveMetadata):Promise<boolean>;
   check?(seed:HumanSeed,meta:LiveMetadata):Promise<AuthorityCheck>;
   resolve(frame:LandmarkFrame,meta:LiveMetadata):Promise<HumanSeed|null>;
   eligibility?(frame:LandmarkFrame,meta:LiveMetadata):Promise<{canReview:boolean;reason:string}>;
