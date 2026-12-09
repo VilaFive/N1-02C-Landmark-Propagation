@@ -1,0 +1,45 @@
+{
+  "experiment_id": "QALT-COARSE-SCRATCH-01",
+  "evidence_class": "synthetic-development-only",
+  "status": "preregistered-before-implementation-and-execution",
+  "source_checkpoint_before_implementation": "001126d0a9e75be9366d7d1ae576b9c5873d42a9",
+  "sequences": [
+    {"id": "medium-textured", "seed": 39107, "width": 256, "height": 192, "texture": "face-proxy", "transform": {"dx": 2, "dy": 1, "scale": 1.02, "rotation": 0.01}},
+    {"id": "low-texture", "seed": 39113, "width": 160, "height": 120, "texture": "low", "transform": {"dx": 1, "dy": 1}},
+    {"id": "repeated-pattern", "seed": 39119, "width": 256, "height": 192, "texture": "checker", "transform": {"dx": 2, "dy": 1}}
+  ],
+  "methods": ["M1", "M2"],
+  "changed_factor": "per-run typed-array scratch reuse for coarse-search source patch and candidate scores, off versus on",
+  "controlled_factors": [
+    "identical deterministic source/target RGBA bytes and seed per paired invocation",
+    "same M1/M2 algorithm, defaults, scheduler, and pyramid-cache-disabled setting",
+    "same Node process; paired off/on order alternates",
+    "two warmups and nine measured pairs per sequence and method",
+    "scratch lifetime is one tracker run and no scratch state escapes the call"
+  ],
+  "reported_metrics": [
+    "wall and tracker runtime p50/p95 by sequence, method, and mode",
+    "exact prediction, diagnostic, and status hashes",
+    "paired runtime ratios and allocation/array-buffer observations",
+    "coarse-search stage runtime when available"
+  ],
+  "selection_gates": {
+    "exact_output_parity_required": true,
+    "median_runtime_improvement_minimum_on_two_of_three_sequences_per_method": 0.05,
+    "p95_runtime_regression_maximum": 0.05,
+    "cancellation_and_no-scratch-default-parity": "required by tests",
+    "all_sequences_and_methods_must_pass": true
+  },
+  "test_policy": "No held-out split. This is a bounded synthetic performance experiment; no parameter tuning or seed substitution after execution.",
+  "runtime_budget": "3 sequences x 2 methods x 2 modes x (2 warmups + 9 measured pairs); one local Node process; no DMD, gold, or real data.",
+  "stop_conditions": [
+    "Any prediction, diagnostic, reason, or state mismatch between scratch off/on.",
+    "Any mutable scratch state shared across tracker runs or retained after the call.",
+    "Any cancellation behavior change or default-path identity/config change.",
+    "P95 runtime regression beyond the frozen limit or incomplete paired observations."
+  ],
+  "limitations": [
+    "Typed-array reuse may reduce allocation without improving wall time; a negative result is retained.",
+    "Synthetic single-step results do not establish browser end-to-end runtime or face-video performance."
+  ]
+}
