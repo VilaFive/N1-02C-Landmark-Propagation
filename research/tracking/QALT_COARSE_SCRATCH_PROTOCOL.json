@@ -9,6 +9,8 @@
     {"id": "repeated-pattern", "seed": 39119, "width": 256, "height": 192, "texture": "checker", "transform": {"dx": 2, "dy": 1}}
   ],
   "methods": ["M1", "M2"],
+  "warmups_per_mode": 2,
+  "measured_repeats_per_mode": 9,
   "changed_factor": "per-run typed-array scratch reuse for coarse-search source patch and candidate scores, off versus on",
   "controlled_factors": [
     "identical deterministic source/target RGBA bytes and seed per paired invocation",
