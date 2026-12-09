@@ -8,6 +8,8 @@ import { CvatPixelReader, decodeOriginal } from "../adapter/pixels.js";
 import { parseApplyGrant } from "./apply-permission.js";
 import { SyntheticApplyWriter } from "./apply.js";
 import { NativeReviewProvider } from "./native-review.js";
+import { SelfConfirmedSeedProvider } from "./self-seed.js";
+import { SeedModeRouter } from "./seed-mode.js";
 const script = Array.from(document.querySelectorAll("script[data-vf-config]"))
     .find(s => s.src === import.meta.url);
 let permission = noPermission(location.origin);
@@ -55,7 +57,10 @@ async function start() {
     catch { /* no Apply grant by default */ }
     const writer = new SyntheticApplyWriter(installed.adapter, permission, applyGrant, installed.publicContext, () => ({ origin: location.origin, path: location.pathname }), text => window.confirm(text), reader);
     const nativeApprovals = new NativeReviewProvider(installed.adapter, permission, installed.publicContext, () => ({ origin: location.origin, path: location.pathname }), (url, options) => window.fetch(url, options), reader, text => window.confirm(text), approvals);
-    controls = new StepControls(installed.adapter, { pixels: reader, approvals: nativeApprovals, tracker, method: "M2", writer, originalFrames: Object.fromEntries(Object.entries(permission.jobs).map(([id, g]) => [id, g.originalFrames])) });
+    const selfApprovals = new SelfConfirmedSeedProvider(installed.adapter, permission, installed.publicContext, () => ({ origin: location.origin, path: location.pathname }));
+    // Per-job operator configuration (permission seedMode) picks the workflow; there is no fallback between them.
+    const seedApprovals = new SeedModeRouter(installed.adapter, permission, nativeApprovals, selfApprovals);
+    controls = new StepControls(installed.adapter, { pixels: reader, approvals: seedApprovals, tracker, method: "M2", writer, originalFrames: Object.fromEntries(Object.entries(permission.jobs).map(([id, g]) => [id, g.originalFrames])) });
     unmount = mountUi(element, installed.adapter, { controls, human: controls });
 }
 function revoke(event) {

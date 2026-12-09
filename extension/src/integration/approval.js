@@ -51,6 +51,10 @@ export async function importReviewedSeed(manifestBytes, normalizedBytes, permiss
         contentHash: await contentHash(frame), approvedBy: "reviewer:" + await hash(new TextEncoder().encode(m.reviewer)), approvedAtMs: Date.parse(m.reviewed_at), decisionHash: m.review_decision_sha256, manifestHash: await hash(manifestBytes), normalizedHash: m.normalized_sha256 };
     return parseApprovals({ origin: permission.origin, entries: [entry] }).entries[0];
 }
+/** Seed namespaces. "reviewer:" = independent review evidence (imported package / native receipt).
+ * "self:" = the annotator's own confirmation. A self seed is NEVER independent evidence. */
+export const SELF_PREFIX = "self:", REVIEWER_PREFIX = "reviewer:";
+export const isSelfSeed = (seed) => seed.approvedBy.startsWith(SELF_PREFIX);
 export class LocalApprovalProvider {
     config;
     constructor(config) { this.config = parseApprovals(config); }
