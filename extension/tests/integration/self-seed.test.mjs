@@ -153,3 +153,15 @@ test('self mode: lost pixel permission stops everything; independent job keeps r
   const g=await session(perm({seedMode:'independent'}),false);await tick();assert.equal(g.c.getState().canStart,false,'independent job without reviewed seed cannot Start');
   assert.equal(g.c.getReviewState().canReseed,false);g.dispose();
 });
+
+test('Stop while the self seed is being confirmed cancels it: no tracking starts after the late answer, no duplicate Start',async()=>{
+  const f=await session();let release,entered=0,tracked=0;const held=new Promise(r=>release=r);
+  const original=f.router.confirmSeed.bind(f.router);f.router.confirmSeed=async(...a)=>{entered++;await held;return original(...a);};
+  f.c.start();await until(()=>entered===1);
+  assert.equal(f.c.getState().phase,'running','preparing is visible and can be stopped');assert.equal(f.c.getState().canStart,false);
+  f.c.start();f.c.start();await tick();assert.equal(entered,1,'no duplicate Start while preparing');
+  f.c.stop();release();for(let i=0;i<20;i++)await tick();await new Promise(r=>setTimeout(r,100));
+  const s=f.c.getState();assert.notEqual(s.phase,'running');assert.equal(s.progress.done,0,'a confirmation arriving after Stop never starts tracking');
+  assert.equal(f.c.getDraft(),null);assert.equal(s.canStart,true,'Start is available again, nothing is stuck');
+  f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));assert(f.c.getDraft());f.dispose();
+});

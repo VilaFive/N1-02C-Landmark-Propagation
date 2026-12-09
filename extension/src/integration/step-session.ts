@@ -147,16 +147,23 @@ if(seed&&!this.seed&&!this.explicitReseed)this.adopt(seed);
   private starting=false;
   private async startSelf(){
     const s=this.adapter.getState(),m=this.adapter.getMetadata();if(this.starting||!this.deps.tracker||s.status!=="ready"||!m)return;
-    this.starting=true;const observation=this.observation,key=s.frame.key;this.message="Đang kiểm nhãn native của seed";this.emit();let go=false;
+    // Preparing is part of the normal cancellation lifecycle: Stop, navigation and dispose abort it, and a late
+    // confirmation is discarded. While it waits the session is "running" (Stop available, no duplicate Start).
+    this.cancel();const epoch=this.epoch,controller=new AbortController();this.controller=controller;this.authorizing=controller;
+    this.starting=true;const observation=this.observation,key=s.frame.key;this.message="Đang chuẩn bị tracking";this.emit();let go=false;
     try{
       const fresh=await this.deps.approvals.confirmSeed!(s.frame,m),now=this.adapter.getState();
-      if(this.disposed||observation!==this.observation||now.status!=="ready"||!sameFrameKey(now.frame.key,key))return;
+      if(this.disposed||controller.signal.aborted||epoch!==this.epoch||observation!==this.observation||now.status!=="ready"||!sameFrameKey(now.frame.key,key))return;
       if(!fresh){this.message="Gán đủ 50 điểm trên frame này rồi bấm Bắt đầu";return;}
       const same=!!this.seed&&!this.requiresRestart&&this.seed.ref.cvatFrame===fresh.ref.cvatFrame&&this.seed.ref.contentHash===fresh.ref.contentHash;
       if(same)this.seed=fresh;else{this.clear();this.adopt(fresh);}
       go=true;
     }catch{this.message="Không xác nhận được seed; kiểm frame rồi bấm Bắt đầu lại";}
-    finally{this.starting=false;this.display();this.emit();}
+    finally{
+      this.starting=false;if(this.authorizing===controller)this.authorizing=null;
+      if(!go&&this.controller===controller)this.controller=null;
+      this.display();this.emit();
+    }
     if(go)void this.run(false);
   }
   resume(){if(this.getState().canResume)void this.run(true);}
