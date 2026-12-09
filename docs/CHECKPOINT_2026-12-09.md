@@ -1,5 +1,43 @@
 # Checkpoint Build Phase — 09/12/2026
 
+## Điều phối hiện hành — sau audit phạm vi chiều 09/12
+
+Phần này thay thế các việc pending/ưu tiên trong snapshot bên dưới, không thay thế lịch sử thực nghiệm. Main tại audit: `627a4c37964321d6bd710568bca8a02c7b41d927` (#70 đã merge); 5 check main success. Không có PR mở tại audit. Các cập nhật local là báo cáo thành viên/agent, chưa phải kiểm lại artifact.
+
+**Mục tiêu duy nhất của sản phẩm:** một annotator gán seed → Start → đề xuất landmark → Apply nếu có quyền → sửa điểm lệch native → Save/reseed khi cần. Giảm thao tác tay, không xây hệ thống quản lý QC. Independent review bắt buộc cho benchmark/gold/reviewed research seed, có thể là chế độ sản phẩm tùy chọn; không bắt reviewer thứ hai trong workflow thông thường sau khi single-annotator được nghiệm thu. Không gọi self-confirmed là independent. Claude đang triển khai thiết kế mới riêng; đây là hướng đích, không tuyên bố code main đã hỗ trợ. Giữ nguyên quyền đọc/ghi, seed hash/identity, invalidation, lineage, lost/null, visibility, no overwrite và native Save. Hiện Apply vẫn chỉ synthetic; mở quyền/triển khai writer DMD là việc riêng, không bypass hoặc suy quyền từ self mode. M3/M4 là thuật toán hỗ trợ, không chặn MVP.
+
+**Bằng chứng mới theo báo cáo local:** 3 seed S03–S05 đã được Hạ QC hai lượt, Lead ghi nhận và Codex seal; 3/3 qua validator/parser, 42 file checksum. Không làm lại seed. 600 ảnh và 15 manifest draft, source baseline `1b2dae5` đã pin; Lead xác nhận request cuối, Codex đang hoàn thiện package. Effective ACL/quyền dữ liệu và preflight thực tế chưa có báo cáo cuối. Claude báo lifecycle 10/10, combined 13/13, package 43/43, trước đó Apply 22/22 và Node 377/377 trên 1b2dae5; đều synthetic. Chrome manual chưa chạy; hai tài khoản không còn là gate của workflow self mới. Không có log pilot mới. QC gold đang làm; chỉ 8 gold P0 đã nghiệm thu trước đây, 52 mới chưa có số release cuối.
+
+| Luồng / người | Làm ngay | Chờ trước khi chạy |
+|---|---|---|
+| Codex data ops | Hoàn tất package 04_tracking, 15 preflight local; tìm đúng 3 batch pilot A/B/practice 11 frame/batch; bàn giao đường dẫn và recipe/ZIP nếu được phép | Quyền DMD/derived, effective ACL trước chuyển data; không đọc gold |
+| Quang | Chuẩn bị checkout/runtime baseline, kiểm truy cập đúng account khi được phép; không mở gold | Package hợp lệ, 15/15 preflight trên máy nhận rồi chạy 15 freeze theo runner; không cần đợi extension hoặc evaluator code |
+| Claude extension | Hoàn thành single-annotator theo task đã giao; tự test, PR và package; cập nhật spec/UI/integration/runbook tương ứng | Không smoke bản đang sửa; synthetic Apply chỉ fixture/grant; DMD read-only chỉ quyền hợp lệ; không mở writer mới trong PR self |
+| Dương | Xác nhận CVAT 2.83.0 và gold cũ nguyên vẹn; practice riêng nếu được cấp dữ liệu/quyền; không xem A/B trước | A/B chính thức sau khóa phiên bản/workflow, clip, order, tiêu chí, reviewer và logger. Manual A có thể trước B nếu thiết kế đã khóa và môi trường không đổi |
+| Hạ | QC gold S01–S03, ghi quyết định theo revision thật; xác nhận metric/split thực tế, không nhập hash/JSON thủ công | Chấm sau prediction freeze + intake tương thích đã nghiệm thu; không cho Quang xem gold |
+| Hùng | Phản hồi/sửa gold theo QC nếu được yêu cầu; giữ M4 evidence | Không thêm hướng nghiên cứu hoặc gold mới trước báo cáo trừ Lead giao |
+| Hải | Điều phối, xác nhận còn thiếu một lần; chuẩn bị demo dự phòng từ package ổn định | Nghiệm thu single-annotator và pilot khi đủ gate; không tự approve nhãn mình |
+
+### Blocker kỹ thuật mới: evaluator intake
+
+Audit main cho thấy `research/tracking/run-manifest-tracking.mjs` xuất `vf046-manifest-freeze-v1` riêng từng method; `benchmark/evaluation/dmd_intake.py` chỉ nhận `vf046-offline-freeze-v1` gộp M0/M1/M2, revision r2, split dev và protocol 06/12. CLI evaluator yêu cầu --score-dev. Đây là không tương thích schema thực sự, không phải thiếu approval. Sau khi Codex hoàn tất handoff và pilot package, giao nhiệm vụ riêng cho lane evaluator (Lead/Codex hoặc Hạ nếu có writer được giao), không đụng tracker. Thiết kế adapter/intake riêng cho round mới, kiểm đủ 3 method/sequence, exact approval/source/runtime/config, mapping/image/seed/review/checksum, immutable lineage/slot state, split và gold release. Test synthetic positive/negative, regression P0, giữ nguyên file freeze cũ/mới; không giả chuyển schema, không nới gate để qua test. Hạ review độc lập trước chấm. Quang vẫn có thể chạy và freeze sau gate handoff, không phải chờ adapter xong.
+
+Metric giữ eye-corner-midpoints-v1 nếu Lead/Hạ thực sự chốt round mới; NME undefined với neo không Visible, vẫn báo pixel/coverage. S01/S02 dev; S03/S04 khóa không tune, S05 báo riêng không tune vì cùng nguồn pilot, không coi là độc lập subject/session. S04/S05 hiện chưa có gold target, chỉ coverage proposal/diagnostics nếu được phép; không chấm NME/coverage theo gold thiếu. Mục tiêu 60 gold hiện tại là inventory, không phải 60 đã QC. Không chọn config theo held-out.
+
+### Pilot và demo
+
+A/B/practice đã chuẩn bị 33 frame theo báo cáo; dùng đúng batch có mapping/checksum, không lấy gold hoặc 600 frame tracking thay thế. Handoff tooling Claude không chứa DMD; Codex cần cung cấp đúng path/recipe riêng. Kiểm quyền, annotator chưa thấy A/B, tương đương độ khó bằng mắt, cùng CVAT/máy, khóa thứ tự trước đo. B dùng self workflow đã nghiệm thu, không thêm chi phí reviewer seed/package không thuộc workflow. Nếu DMD chỉ đọc, gọi read-only assisted, không giả correction rate hoặc full Apply. Manual và assisted cùng số frame (11 mỗi lượt, gồm seed), tính từ bắt đầu tới Save cuối; log active/waiting/pause, QC cuối độc lập cả hai. Không dùng synthetic demo thay DMD pilot. Không đo A/B chính thức khi chưa khóa workflow và package; không đưa Dương xem B sớm.
+
+Demo dự phòng tối 09/12: package ổn định đã kiểm, synthetic fixture được phép, seed/propagation/Apply/sửa/Save theo capability thật; nếu chưa smoke Chrome chỉ trình diễn evidence runtime đã có, ghi giới hạn. P0 NME đã nghiệm thu là bằng chứng dev riêng. Không hứa speedup chưa đo; không ép kết quả đẹp. Hoãn port M3/M4, 40 gold mới S04/S05, UI bổ sung, cleanup code/branch và research mới không chặn hai luồng chính.
+
+### Quy tắc điều phối
+
+Một xác nhận thực chất của Lead/Hạ đủ cho việc đã quyết; agent ghi hồ sơ, hash, manifest và thời điểm thật. Không hỏi lại nếu không có mâu thuẫn/thông tin mới. Không coi việc này là quyền bỏ kiểm kỹ thuật hoặc license/ACL. Không gán trùng nhiệm vụ đang chạy; không tự merge/push main. Không commit private data, thay config/freeze, đổi scope hoặc xóa lịch sử. Phân biệt code CI, runtime tự động, nghiệm thu người dùng và thực nghiệm thật.
+
+---
+
+## Snapshot lịch sử — đầu chiều 09/12
+
 Mốc cập nhật chiều 09/12 trước Mentor Duty 10/12 và Demo Day 17/12. Đây là snapshot điều phối của Lead, không phải biên bản mentor, không cấp quyền dữ liệu hay thay thế quyết định review. Giữ nguyên [sprint 08–10/12](EXPERIMENT_SPRINT_2026-12-08.md) như kế hoạch lịch sử.
 
 ## 1. Trạng thái và nguồn bằng chứng
