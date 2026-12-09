@@ -5,7 +5,7 @@ Mốc cập nhật chiều 09/12 trước Mentor Duty 10/12 và Demo Day 17/12. 
 ## 1. Trạng thái và nguồn bằng chứng
 
 - **Đã kiểm GitHub:** main nền `1b2dae59b4391a71bb2c2fb5ab1d923d50ff0138`; backend, extension-core, Windows setup, extension-package và extension-publish đều success; tại thời điểm audit không còn PR mở. #65, #66, #67, #68, #69 đã merge. Không đồng nhất CI với nghiệm thu người dùng.
-- **Đã kiểm inventory private:** ba revision gold S01/S02/S03 có 48/48/60 PNG tương ứng; mỗi target có original, annotated và face crop; technical có ZIP/XML, mapping và checksum. Đây là kiểm kê file tồn tại, không phải kiểm hash độc lập hay QC thị giác. Dương báo readback SHA256 S01 60/60, S03 72/72 khớp; Hùng đã bàn giao S02. 
+- **Đã kiểm inventory private:** ba revision gold S01/S02/S03 có 48/48/60 PNG tương ứng; mỗi target có original, annotated và face crop; technical có ZIP/XML, mapping và checksum. Đây là kiểm kê file tồn tại, không phải kiểm hash độc lập hay QC thị giác. Dương báo readback SHA256 S01 60/60, S03 72/72 khớp; Hùng đã bàn giao S02.
 - **Theo cập nhật Lead:** Hải đã gán native và Save 3 seed mới, Hạ đã hoàn thành phần review ba seed theo báo cáo và đang QC khoảng một nửa gold mới. Chưa đối chiếu quyết định reviewer, revision/hash và gói release cuối; không ghi reviewed chỉ từ tin nhắn. Codex và Claude đang thực hiện các việc đã giao; Dương đã kiểm môi trường.
 - **Theo báo cáo local:** không có log pilot thực đo, không có kết quả chấm gold mở rộng mới. Không chạy lại test hay benchmark trong lần cập nhật tài liệu này.
 
@@ -93,10 +93,10 @@ Không giao trùng task đang chạy. Hoãn 40 gold S04/S05, port/tích hợp M3
 - [ ] Thu log thực, QC cuối, tính time/correction nếu hợp lệ.
 - [ ] Chốt báo cáo: phương pháp, baseline, ablation/negative results, dữ liệu, sản phẩm, bằng chứng và giới hạn.
 
-**Mức tối thiểu ngày 10/12:** trình bày P0 đã nghiệm thu, tiến độ data/QC, nghiên cứu đã merge, demo synthetic/overlay trong phạm vi thực sự nghiệm thu, và blocker còn lại. Không gọi plan, số synthetic hoặc CI là kết quả pilot thực. Nếu không có time/correction mới, ghi chưa đo. 
+**Mức tối thiểu ngày 10/12:** trình bày P0 đã nghiệm thu, tiến độ data/QC, nghiên cứu đã merge, demo synthetic/overlay trong phạm vi thực sự nghiệm thu, và blocker còn lại. Không gọi plan, số synthetic hoặc CI là kết quả pilot thực. Nếu không có time/correction mới, ghi chưa đo.
 
 **11–16/12:** hoàn thành QC/evaluation và pilot còn thiếu; gán 40 gold còn lại nếu đủ quyền/nhân lực; chọn candidate dựa trên protocol khóa, giữ held-out; nghiên cứu/port M3/M4 chỉ khi bằng chứng và scope được Lead duyệt; ổn định demo 17/12. Đây là ưu tiên đề xuất, không cam kết kết quả.
 
 ## 8. Quyền và bảo mật
 
-Không có thay đổi ACL, license, grant, tracker config, code, benchmark freeze hoặc annotation trong cập nhật này. Quyền dữ liệu dẫn xuất/consent và ACL thực tế từng account vẫn phải xác minh, không suy từ việc upload thành công. Không công bố raw/derived DMD, XML, tọa độ, source identifiers, private links/paths, token hoặc hash ảnh trong Git. Theo [DATA_HANDOFF](DATA_HANDOFF.md) và [AGENTS](../AGENTS.md). 
+Không có thay đổi ACL, license, grant, tracker config, code, benchmark freeze hoặc annotation trong cập nhật này. Quyền dữ liệu dẫn xuất/consent và ACL thực tế từng account vẫn phải xác minh, không suy từ việc upload thành công. Không công bố raw/derived DMD, XML, tọa độ, source identifiers, private links/paths, token hoặc hash ảnh trong Git. Theo [DATA_HANDOFF](DATA_HANDOFF.md) và [AGENTS](../AGENTS.md).
