@@ -14,6 +14,7 @@ import {
   rgbaToGray,
   trackPointLK,
   type GrayImage,
+  type CoarseSearchScratch,
   type LKResearchOptions,
 } from "./image.js";
 import {validateResearchReferencePair, validateStepInput, validateStepOutput, validateStepPair, validateTrackPair} from "./validation.js";
@@ -116,6 +117,7 @@ export type EffectiveStepTrackerConfig = Readonly<{
   motionPriorEnabled?: boolean;
   photometricMode?: LKResearchOptions["photometricMode"];
   fbRefinementEnabled?: boolean;
+  coarseSearchScratchReuseEnabled?: boolean;
 }>;
 
 export type ConfiguredStepTracker = StepTrackerContract & Readonly<{
@@ -130,6 +132,7 @@ export type TrackingExperimentOptions = LKConfigOptions & Readonly<{
   coarsePatchNormalizationEnabled?: boolean;
   photometricMode?: LKResearchOptions["photometricMode"];
   fbRefinementEnabled?: boolean;
+  coarseSearchScratchReuseEnabled?: boolean;
 }>;
 
 export type StepTrackerExperimentOptions = TrackingExperimentOptions & Readonly<{
@@ -324,6 +327,7 @@ async function runLK(
   allowNonAdjacentReference = false,
   photometricMode: LKResearchOptions["photometricMode"] = "none",
   fbRefinementEnabled = false,
+  coarseSearchScratchReuseEnabled = false,
 ): Promise<TrackingRun> {
   if (!input) return {result: unavailable("Invalid tracking input"), diagnostics: []};
   if (!signal || typeof signal.aborted !== "boolean") {
@@ -362,6 +366,10 @@ async function runLK(
   }
 
   const diagnostics: PointTrackingDiagnostic[] = [];
+  const coarseScratch: CoarseSearchScratch | undefined = coarseSearchScratchReuseEnabled
+    ? {sourceValues: new Float32Array(config.windowSize * config.windowSize),
+      scores: new Float64Array((config.coarseSearchRadius * 2 ** Math.max(0, previousPyramid.length - 1) * 2 + 1) ** 2)}
+    : undefined;
   const faces: Face[] = [];
   let processedPoints = 0;
   const scheduler = schedulerStats
@@ -417,6 +425,7 @@ async function runLK(
           ablation.coarsePatchNormalizationEnabled,
           onYield,
           motionPrior,
+          coarseScratch,
         ))
         : null;
       if (signal.aborted) return {result: unavailable("Tracking cancelled"), diagnostics: []};
@@ -672,6 +681,7 @@ export async function trackPairWithDiagnostics(
     coarsePatchNormalizationEnabled,
     photometricMode = "none",
     fbRefinementEnabled = false,
+    coarseSearchScratchReuseEnabled = false,
     ...configOptions
   } = options;
   const config = createLKConfig(configOptions);
@@ -687,8 +697,12 @@ export async function trackPairWithDiagnostics(
       ? method === "m1" ? `lucas-kanade-pyramidal-${config.coarseSearchEnabled ? "v2" : "v1"}`
         : `lucas-kanade-pyramidal-fb-${config.coarseSearchEnabled ? "v2" : "v1"}`
       : undefined;
-  const algorithmOverride = baseAlgorithmOverride === undefined ? undefined
+  const baseIdentity = baseAlgorithmOverride === undefined ? undefined
     : `${baseAlgorithmOverride}${photometricMode === "conditional-affine-gain-bias-v2" ? "-conditional-photometric-v2" : photometricMode === "affine-gain-bias" ? "-affine-photometric-control" : ""}${fbRefinementEnabled ? "-fb-refinement-v1" : ""}`;
+  const algorithmOverride = coarseSearchScratchReuseEnabled
+    ? `${baseIdentity ?? (method === "m1" ? `lucas-kanade-pyramidal-${config.coarseSearchEnabled ? "v2" : "v1"}`
+      : `lucas-kanade-pyramidal-fb-${config.coarseSearchEnabled ? "v2" : "v1"}`)}-coarse-scratch-v1`
+    : baseIdentity;
   return runLK(input, signal, method, config, {
     forwardBackwardEnabled: forwardBackwardEnabled ?? method === "m2",
     pyramidFallbackEnabled: pyramidFallbackEnabled ?? config.coarseSearchEnabled,
@@ -697,7 +711,7 @@ export async function trackPairWithDiagnostics(
     coarsePatchNormalizationEnabled: coarsePatchNormalizationEnabled ?? false,
   }, false, false, undefined, undefined, undefined, undefined,
   algorithmOverride,
-  undefined, false, photometricMode, fbRefinementEnabled);
+  undefined, false, photometricMode, fbRefinementEnabled, coarseSearchScratchReuseEnabled);
 }
 
 /**
@@ -713,6 +727,7 @@ export async function trackReferencePairForResearch(
   if (method !== "m1" && method !== "m2") return {result: unavailable("Unsupported tracking method"), diagnostics: []};
   const {forwardBackwardEnabled, pyramidFallbackEnabled, ambiguityRejectionEnabled,
     backwardInitializationEnabled, coarsePatchNormalizationEnabled, photometricMode = "none", fbRefinementEnabled = false,
+    coarseSearchScratchReuseEnabled = false,
     ...configOptions} = options;
   const config = createLKConfig(configOptions);
   const ablation = {
@@ -724,7 +739,7 @@ export async function trackReferencePairForResearch(
   };
   return runLK(input, signal, method, config, ablation, true, true, undefined, undefined, undefined, undefined,
     `lucas-kanade-reference-research-v1${fbRefinementEnabled ? "-fb-refinement-v1" : ""}`,
-    undefined, true, photometricMode, fbRefinementEnabled);
+    undefined, true, photometricMode, fbRefinementEnabled, coarseSearchScratchReuseEnabled);
 }
 
 async function hashConfig(value: unknown): Promise<string> {
@@ -830,6 +845,7 @@ export async function createStepTracker(
     motionPriorEnabled = false,
     photometricMode = "none",
     fbRefinementEnabled = false,
+    coarseSearchScratchReuseEnabled = false,
     ...configOptions
   } = options;
   if (pyramidReuseStats &&
@@ -860,7 +876,7 @@ export async function createStepTracker(
   const baseAlgorithm = experiment
     ? `lucas-kanade-pyramidal-p2-${experiment.variant}`
     : method === "m1" ? `lucas-kanade-pyramidal-${suffix}` : `lucas-kanade-pyramidal-fb-${suffix}`;
-  const algorithm = `${baseAlgorithm}${motionPriorEnabled ? "-motion-prior-v1" : ""}${photometricMode === "conditional-affine-gain-bias-v2" ? "-conditional-photometric-v2" : photometricMode === "affine-gain-bias" ? "-affine-photometric-control" : ""}${fbRefinementEnabled ? "-fb-refinement-v1" : ""}`;
+  const algorithm = `${baseAlgorithm}${motionPriorEnabled ? "-motion-prior-v1" : ""}${photometricMode === "conditional-affine-gain-bias-v2" ? "-conditional-photometric-v2" : photometricMode === "affine-gain-bias" ? "-affine-photometric-control" : ""}${fbRefinementEnabled ? "-fb-refinement-v1" : ""}${coarseSearchScratchReuseEnabled ? "-coarse-scratch-v1" : ""}`;
   if (fbRefinementEnabled && !ablation.forwardBackwardEnabled) {
     throw new RangeError("FB refinement requires forward-backward validation");
   }
@@ -876,6 +892,7 @@ export async function createStepTracker(
       coarsePatchNormalizationEnabled: ablation.coarsePatchNormalizationEnabled,
     }),
     pyramidReuseEnabled: Boolean(pyramidReuseEnabled),
+    ...(coarseSearchScratchReuseEnabled ? {coarseSearchScratchReuseEnabled: true} : {}),
     ...(motionPriorEnabled ? {motionPriorEnabled: true} : {}),
     ...(photometricMode && photometricMode !== "none" ? {
       photometricMode,
@@ -930,6 +947,7 @@ export async function createStepTracker(
         false,
         photometricMode,
         fbRefinementEnabled,
+        coarseSearchScratchReuseEnabled,
       );
       if (tracked.result.status !== "available") {
         return {status: "unavailable", reason: tracked.result.reason};

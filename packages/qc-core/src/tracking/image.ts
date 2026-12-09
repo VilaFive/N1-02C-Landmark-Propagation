@@ -5,6 +5,7 @@ export type GrayImage = Readonly<{
 }>;
 
 export type Point = Readonly<{x: number; y: number}>;
+export type CoarseSearchScratch = Readonly<{sourceValues: Float32Array; scores: Float64Array}>;
 export type ConditionalPhotometricDecision = Readonly<{
   activated: boolean;
   reason: string;
@@ -348,6 +349,7 @@ export async function estimateCoarseDisplacement(
   normalizePatch = false,
   onSchedulerYield?: SchedulerYieldObserver,
   motionPrior: Point = {x: 0, y: 0},
+  scratch?: CoarseSearchScratch,
 ): Promise<CoarseMatch | null> {
   const radius = Math.floor(windowSize / 2);
   const levels = Math.min(sourcePyramid.length, targetPyramid.length);
@@ -367,7 +369,8 @@ export async function estimateCoarseDisplacement(
 
     const scaledSearchRadius = searchRadius * 2 ** (levels - 1 - level);
     const area = windowSize * windowSize;
-    const sourceValues = new Float32Array(area);
+    const sourceValues = scratch?.sourceValues ?? new Float32Array(area);
+    if (sourceValues.length < area) throw new RangeError("Coarse source scratch buffer is too small");
     let patchIndex = 0;
     for (let oy = -radius; oy <= radius; oy++) {
       for (let ox = -radius; ox <= radius; ox++) {
@@ -388,8 +391,10 @@ export async function estimateCoarseDisplacement(
     const priorCenterX = Math.round(motionPrior.x / scale);
     const priorCenterY = Math.round(motionPrior.y / scale);
     const side = scaledSearchRadius * 2 + 1;
-    const scores = new Float64Array(side * side);
-    scores.fill(Number.POSITIVE_INFINITY);
+    const scoreCount = side * side;
+    const scores = scratch?.scores ?? new Float64Array(scoreCount);
+    if (scores.length < scoreCount) throw new RangeError("Coarse score scratch buffer is too small");
+    scores.fill(Number.POSITIVE_INFINITY, 0, scoreCount);
     let candidateIndex = 0;
     for (let dy = -scaledSearchRadius; dy <= scaledSearchRadius; dy++) {
       for (let dx = -scaledSearchRadius; dx <= scaledSearchRadius; dx++) {
@@ -442,7 +447,7 @@ export async function estimateCoarseDisplacement(
 
     let bestIndex = -1;
     let bestScore = Number.POSITIVE_INFINITY;
-    for (let index = 0; index < scores.length; index++) {
+    for (let index = 0; index < scoreCount; index++) {
       if (scores[index] < bestScore) {
         bestIndex = index;
         bestScore = scores[index];
@@ -454,7 +459,7 @@ export async function estimateCoarseDisplacement(
     const bestY = Math.floor(bestIndex / side) - scaledSearchRadius;
     let secondIndex = -1;
     let secondScore = Number.POSITIVE_INFINITY;
-    for (let index = 0; index < scores.length; index++) {
+    for (let index = 0; index < scoreCount; index++) {
       const candidateX = index % side - scaledSearchRadius;
       const candidateY = Math.floor(index / side) - scaledSearchRadius;
       if (Math.abs(candidateX - bestX) <= 1 && Math.abs(candidateY - bestY) <= 1) continue;
