@@ -1,6 +1,6 @@
 # Assisted B (overlay-assisted read-only) — memo quyết định cho Lead, và checklist acceptance Practice
 
-Trạng thái: **bản đề xuất chờ Lead duyệt** (09/12/2026, main `19d4157`). Không mở A/B, không đổi protocol chính thức, không đổi code. Thuật ngữ: [GLOSSARY](../../docs/GLOSSARY.md). Protocol: [PILOT_PROTOCOL](PILOT_PROTOCOL.md).
+Trạng thái: **bản đề xuất; Lead đã review hướng recovery (09/12/2026, main `19d4157`) nhưng B chưa được khóa** — chỉ khóa sau kết quả Practice và Lead duyệt. Hướng Lead: ưu tiên quy tắc 1. Không mở A/B, không đổi protocol chính thức, không đổi code. Thuật ngữ: [GLOSSARY](../../docs/GLOSSARY.md). Protocol: [PILOT_PROTOCOL](PILOT_PROTOCOL.md).
 
 ## 1. Điều cần quyết
 Trên DMD extension chỉ đọc. B vì vậy là "gán tay có overlay tham khảo": annotator vẫn tạo mọi nhãn native, correction là N/A, chưa có bằng chứng giảm thao tác. Cần Lead chốt: (a) có chạy B thăm dò hay hoãn; (b) nếu chạy, dùng quy tắc cách làm B nào (mục 4). Không có quy tắc khóa trước thì thời gian B không tái lập được.
@@ -36,7 +36,7 @@ Thời gian xử lý một bước M2 trên ảnh DMD 1280×720 trong Chrome **c
 
 Không đề xuất quy tắc "reseed khi cần": chủ quan, không tái lập.
 
-**Đề xuất (chờ dữ liệu Practice):** chọn quy tắc 2 nếu `t10` ≤ ngưỡng Lead đặt (gợi ý để Lead quyết: tổng chờ `5,5 × t10` không vượt một phần nhỏ thời gian gán tay một frame × 10); ngược lại chọn quy tắc 1. Với mọi trường hợp: ghi `processing` riêng, ghi mỗi lần Start vào `notes`, báo `T_active` kèm và không kèm `processing`.
+**Hướng Lead (09/12/2026):** ưu tiên **quy tắc 1** (Start một lần, dùng dấu `+`), nếu Practice chứng minh tham chiếu đủ rõ để người gán sử dụng (mục 10, 11, 14, 15 của checklist). Quy tắc 2 chỉ xem xét nếu quy tắc 1 không phù hợp **và** chi phí reseed chấp nhận được. Không đặt ngưỡng `t10` tùy tiện: `t10` là dữ kiện để Lead cân nhắc chi phí, không phải ngưỡng tự động. B chưa khóa chính thức. Với mọi trường hợp: ghi `processing` riêng, ghi mỗi lần Start vào `notes`, báo `T_active` kèm và không kèm `processing`.
 
 ## 5. Điều kiện hoãn B (khuyến nghị hoãn thay vì đo workflow không ổn định)
 Hoãn B và chỉ giữ Manual A + Practice nếu Practice cho thấy một trong các điều sau: Start/Dừng/Tiếp tục không ổn định trên Chrome thật; `t10` quá lớn để quy tắc nào cũng chấp nhận được; annotator không phân biệt được vòng tròn/dấu `+`/trạng thái "Cần seed mới" sau hướng dẫn; overlay không đọc được trên viewport CVAT thật; lỗi mất đồng bộ frame/job. Khi đó B (nếu còn thời gian) dùng demo synthetic có Apply và gọi đúng là diễn tập.
@@ -50,13 +50,13 @@ Thời gian là thăm dò: tách `processing`/`waiting`/active/`pause`; correcti
 | Nguồn video A/B/Practice | Cùng một video nguồn, riêng; **khác** nguồn của S01/S02, S03, S04, S05_C01 theo `source_recipe` (so sánh SHA256 nguồn) | Đã đối chiếu hồ sơ; không đọc gold |
 | Frame gốc | Ba đoạn 11 frame liên tiếp, không giao nhau và không giao với khoảng frame của S01–S05 (khác video) | Đã đối chiếu |
 | Trùng R01/R02/gold | Không có trong hồ sơ nguồn | Đã đối chiếu hồ sơ |
-| Lưu ý hồ sơ cũ | Kho candidate cũ từng ghi S05 cùng nguồn với pilot; hồ sơ `S05_C01` hiện hành ghi nguồn khác. Cần Lead xác nhận hồ sơ nào đúng (checkpoint 09/12 còn nhắc "cùng nguồn pilot") | **UNVERIFIED**, Lead xác nhận |
+| Lưu ý hồ sơ cũ | Đã Lead xác nhận: `S05_C01` hiện hành **khác** nguồn pilot; chỉ S05 R01 lịch sử cùng nguồn pilot (Codex đã đối chiếu metadata). Provenance cũ là lịch sử. S05 giữ evaluation-only, no-tune, báo riêng | Đã chốt (provenance) |
 | Original frame/identity khớp mapping | Mapping 11 hàng, frame liên tiếp (script tạo task kiểm); Practice đã báo 11/11 checksum PASS | Theo báo cáo, chưa kiểm lại |
 | Độ khó tương đương | Thống kê toàn ảnh của A và B rất gần nhau (độ sáng, độ nét, chuyển động) nhưng **chưa có duyệt thị giác local** của Lead; thống kê ảnh không chứng minh độ khó landmark | **UNVERIFIED** |
 | Thứ tự trial | Chưa khóa | Chờ Lead |
 | Annotator chưa xem A/B | Chưa xác nhận; Practice cùng video, cùng chủ thể (làm quen bình thường nhưng ảnh hưởng học) | **UNVERIFIED**, Lead xác nhận |
 | Logger | Có logger đơn điệu, kiểm khoảng trống/chồng lấn; phase do người bấm tay ở cửa sổ khác; không tự ghi Start/Stop; mất đồng hồ khi reload trang logger; chưa dùng thử bởi annotator | Chưa kiểm thực tế |
-| QC cuối | Chưa chỉ định reviewer | Chờ Lead |
+| QC cuối | Dự kiến giao Hạ; cần xác nhận trước A/B | Chờ xác nhận |
 
 ## Practice — checklist acceptance
 Mục đích: biết extension `19d4157` có dùng được trên DMD thật trong Chrome. **Không ai tự đánh PASS thay Dương**: Dương (và Lead khi quan sát) điền cột kết quả bằng pass/fail kèm ảnh chụp panel, lưu ở vùng private, không đưa lên Git/AI. Không đổi extension giữa buổi.
@@ -78,7 +78,7 @@ Mục đích: biết extension `19d4157` có dùng được trên DMD thật tro
 | 13 | Đổi job / mất quyền | Mở job khác: overlay biến mất, không rò sang job khác; (nếu thử) thu hồi quyền dừng ngay | |
 | 14 | Panel và viewport | Panel 232px có che vùng thao tác không; kéo/thu gọn dùng được; panel có cao quá khi hiện danh sách `+` không | |
 | 15 | Thông báo | Chép nguyên văn mọi thông báo gây hiểu nhầm (đặc biệt "cần seed được duyệt…") | |
-| 16 | Quyết định B | Dựa trên mục 3–5: chốt quy tắc 1, quy tắc 2 hay hoãn B | Lead |
+| 16 | Quyết định B | Dựa trên mục 3–5: Lead khóa quy tắc 1 (ưu tiên), quy tắc 2 hoặc hoãn B | Lead |
 
 ## Đề xuất copy-only (F7) — chưa thực hiện, chờ Dương xong Practice và Lead duyệt
 Chỉ đổi chữ, không đổi contract, mode mặc định, authority hay tracker. Phải rẽ nhánh theo mode vì chế độ independent có test harness kiểm chữ nguyên văn (`research/lead-integration/verify_review_lifecycle_runtime.mjs:88`).

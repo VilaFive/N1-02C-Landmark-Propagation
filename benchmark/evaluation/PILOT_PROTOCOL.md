@@ -8,7 +8,7 @@ Protocol log `vf047-pilot-v1-draft`, theo [BENCHMARK](../../docs/BENCHMARK.md). 
 - **Practice:** làm quen UI, Start/Stop/Resume, dấu `+`, reseed, Save/reload; riêng một đoạn, **không tính vào kết quả**. Checklist: [PILOT_B_DECISION](PILOT_B_DECISION.md#practice--checklist-acceptance).
 - **Manual A:** gán toàn bộ trong CVAT native, không dùng extension.
 - **Assisted B (`overlay-assisted read-only` trên DMD):** annotator gán seed (self-confirmed seed: bấm Bắt đầu tracking là xác nhận), xem proposal làm tham chiếu và **tự tạo mọi nhãn native**. Không reviewer seed, không `seed_package`, không issue/receipt, không hai tài khoản. Không Apply (DMD chưa cấp writer), không đổi tracker/config (M2 mặc định, cache pyramid tắt), không dùng gold để reseed. Không gọi B là gán nhãn tự động hay "giảm thao tác" khi chưa có kết quả.
-- **Quy tắc cách làm B (dùng `+` hay reseed, khi nào): chờ Lead chốt** theo [PILOT_B_DECISION](PILOT_B_DECISION.md); phải khóa trước khi chạy và ghi vào `protocol_revision`/`notes`. Chưa có quy tắc khóa thì không mở B.
+- **Quy tắc cách làm B (dùng `+` hay reseed, khi nào): chờ Lead chốt** theo [PILOT_B_DECISION](PILOT_B_DECISION.md) (hướng hiện tại: ưu tiên quy tắc 1, chỉ khóa sau kết quả Practice); phải khóa trước khi chạy và ghi vào `protocol_revision`/`notes`. Chưa có quy tắc khóa thì không mở B.
 - **QC cuối độc lập cho cả A và B:** reviewer khác annotator kiểm nhãn cuối của cả hai lượt theo guideline, hai lượt. Công của reviewer ghi riêng (trial `reviewer_effort`), không cộng vào `T`. Đây không phải review seed.
 
 **Trước khi mở A/B, kiểm và ghi kết quả thật (không đoán):**
@@ -16,7 +16,7 @@ Protocol log `vf047-pilot-v1-draft`, theo [BENCHMARK](../../docs/BENCHMARK.md). 
 2. Frame gốc và định danh nguồn khớp `mapping.csv`/checksum; ảnh đúng kích thước.
 3. A và B tương đương độ khó (so bằng mắt + thống kê ảnh; thống kê toàn ảnh không đủ chứng minh độ khó landmark).
 4. Thứ tự lượt đã khóa; annotator chưa xem hai đoạn đo chính; cùng máy, CVAT 2.83.0, extension bản đã khóa.
-5. Logger dùng cho **cả A và B** theo cùng cách; reviewer QC cuối đã chỉ định.
+5. Logger dùng cho **cả A và B** theo cùng cách; reviewer QC cuối đã chỉ định (dự kiến Hạ, cần xác nhận trước A/B).
 Thiếu một điều kiện thì ghi blocked, không giả thao tác thành công.
 
 - Một annotator/job mỗi lượt; ẩn gold khỏi annotator. n=1 không cân bằng được thứ tự: hiệu ứng học và nhớ guideline có thể lợi cho lượt sau; chỉ công khai giới hạn, không điều chỉnh bằng suy đoán.
