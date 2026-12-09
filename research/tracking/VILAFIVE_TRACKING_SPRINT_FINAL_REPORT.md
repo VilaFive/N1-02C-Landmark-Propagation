@@ -1,6 +1,17 @@
 # Báo cáo sprint tracking VilaFive Q1–Q8
 
+## Cập nhật R02 — 09/12/2026
+
+Thực thi R02 đã hoàn tất theo phê duyệt Lead; preflight, freeze và kiểm tra toàn vẹn được xác minh trong artifact private. Chi tiết số lượng, coverage, runtime và checksum không đưa vào repository trước khi xác nhận quyền công bố. Nhóm dev, nhóm đánh giá khóa và nhóm pilot-overlap được tách theo protocol; tập khóa không tune. Chưa có NME/PCK/gold coverage R02; chưa nghiệm thu Lead hoặc đánh giá độc lập. Không đổi cấu hình mặc định M1/M2.
+
+
 **Trạng thái:** `SPRINT_PARTIAL_WITH_VERIFIED_BLOCKERS`.
+
+## Checkpoint trước lần chạy R02 — 09/12/2026 (lịch sử)
+
+GitHub CLI xác nhận PR #69 đã merge. Sau khi fetch, `origin/main` ở `a5d4b3c`, `origin/extension-build` ở `7c5900d`; branch được giao `tracking/VF-046-optical-flow` ở `4a2d749`. Local `main` chưa được cập nhật và không được tự merge. Không có trình duyệt/tab mở để xác minh tài khoản Drive, nên quyền truy cập được ghi là `DRIVE_ACCESS_UNVERIFIED`; chưa đọc/tải file con và chưa nhận ZIP R02/checksum/approved-config. Không tuyên bố preflight PASS, không chạy 15 lượt và không tạo freeze dữ liệu thật. Q6.1/Q6.5 tiếp tục `BLOCKED_DATA_HANDOFF`.
+
+Bốn nghiên cứu nâng cao đã có kết quả âm tính/giới hạn: Conditional Photometric V2 cải thiện nhiều ca sáng nhưng trượt gate tổng thể; FB Refinement không kích hoạt retry trong 800 vị trí và chưa chứng minh khả năng cứu điểm; Adaptive Reference V3 giảm NME 28.9%/29.7% ở hai ca nhưng trượt bốn nhóm khác và có hồi quy thời gian; Coarse Scratch Reuse giữ parity nhưng không đạt ngưỡng tốc độ, với p95 trung bình tăng 10.5%/22.8%. Không candidate nào vượt toàn bộ gate. Defaults M1/M2 không đổi. PR/status và R02 được cập nhật ở phần hiện hành này; các mốc lịch sử phía dưới được giữ nguyên.
 
 Phần nghiên cứu dữ liệu tổng hợp và kiểm tra được phép đã tạo ra bằng chứng có thể xác minh. Các chiến lược tham chiếu Q5 được so sánh ngoại tuyến trong phạm vi dữ liệu tổng hợp đã ghi nhận; khả năng thực thi tổng quát Q6 và bàn giao R02 còn thiếu. Bộ nhớ chuỗi dài Q7.3 đã được đo nhưng chỉ trên một máy/tiến trình; một số bộ định thời nội bộ chưa được đo. Q4 có phép so sánh từng cặp trên tập kiểm thử giữ kín và một mốc kiểm tra chuỗi dài riêng, cả hai chỉ dùng đường cơ sở. Không tuyên bố sprint đã hoàn tất hoặc đạt Top 1.
 
@@ -101,7 +112,7 @@ Checkpoint này thay thế các số liệu PR/kiểm thử cũ và các mục c
 
 Q7.3 hiện có phép đo tổng hợp chuỗi dài đã đăng ký trước: một lượt làm nóng 120 khung hình và bốn chuỗi 120 khung hình được đo (476 bước đo) trong một tiến trình Node v22.17.1. Thời gian mỗi chuỗi là 21.67–21.96 s; sau GC, RSS 74.36–78.50 MiB, heap 5.77–5.94 MiB, bộ nhớ ngoài 4.00–8.40 MiB và array buffer 1.26–5.50 MiB. Một lượt chạy trên một host/tiến trình này không xác định có hay không có rò rỉ bộ nhớ. Thời gian tính gradient, nội suy, cấp phát patch, LK ngược, xác thực FB, chuẩn hóa và chọn tham chiếu vẫn chưa được đo riêng.
 
-Checkpoint Git/PR trước khi dọn dẹp: branch làm việc được cấp phép là `tracking/VF-046-optical-flow`; commit đã push `756005893bda3b870cb01f9f7daca3acb2c1d185` khớp origin và PR #69 đang mở. Việc dọn dẹp lịch sử sau đó được cấp phép trong chỉ thị Lead do người dùng cung cấp và hoàn tất với việc bảo toàn mã nguồn. Xem phần tiếp nối bên dưới để biết ref chính xác và bằng chứng sao lưu.
+Checkpoint Git/PR trước khi dọn dẹp (trước khi PR #69 merge): branch làm việc được cấp phép là `tracking/VF-046-optical-flow`; commit đã push `756005893bda3b870cb01f9f7daca3acb2c1d185` khớp origin và PR #69 đang mở tại thời điểm đó. Việc dọn dẹp lịch sử sau đó được cấp phép trong chỉ thị Lead do người dùng cung cấp và hoàn tất với việc bảo toàn mã nguồn. Xem phần tiếp nối bên dưới để biết ref chính xác và bằng chứng sao lưu.
 
 Tại checkpoint trước đó, build TypeScript và `npm test` đạt (377/377); các xác minh sau được ghi trong phần tiếp nối bên dưới. Lệnh kiểm thử Python trong môi trường cục bộ không import được vì thiếu `pydantic`; kiểm thử backend trong CI đạt sau khi workflow cài dependency. Toàn bộ bằng chứng thực thi mới là dữ liệu tổng hợp. Không thực hiện merge.
 
@@ -132,7 +143,7 @@ Bundle riêng bị Git bỏ qua: `.local/backups/vf046-tracking-branch-cleanup-2
 
 SHA-256 của báo cáo nghiệm thu tổng hợp Q6 vẫn là `CD711AA31F25274A4B569E2260FAE0D3CB779D28EFB1345E138E801B38DCAC2B`; cả 60 mục checksum theo từng bản đóng băng đều đạt và toàn bộ thư mục artifact đã được sao chép từ TEMP sang `.local/backups/` bị Git bỏ qua mà không ghi đè. Checkpoint mã nguồn của bản đóng băng là `0b4cd2052a75207377585d3afe89d39d62c4b59d`, khác HEAD báo cáo `9cafeb49ee2e245eb0103486cf158e4003da359e`.
 
-Q6.3 hiện kiểm thử sáu thay đổi sau tiền kiểm (mã nguồn, runtime, khung hình, seed, manifest, cấu hình đã duyệt), lỗi ghi vùng dàn dựng, hủy trước khi phát hành, đầu ra xuất hiện sau tiền kiểm và gọi đồng thời. Kiểm thử lỗi tập trung đạt 10/10; `npm test` đạt 377/377; toàn bộ bộ kiểm thử nghiên cứu tracking đạt 73/73. Các lượt chạy thất bại chỉ dọn vùng dàn dựng/khóa do chúng sở hữu; dấu đánh dấu đầu ra bên ngoài được giữ lại. Khóa có tính phối hợp và không ngăn được tranh chấp từ tiến trình bỏ qua khóa. Q6.1/Q6.5 vẫn `BLOCKED_DATA_HANDOFF`; không đọc gold, DMD hoặc seed held-out và không bổ sung ứng viên độ chính xác nào. PR #69 vẫn mở ở lần kiểm tra GitHub gần nhất; không thực hiện merge.
+Tại checkpoint lịch sử trước khi PR #69 merge, Q6.3 đã kiểm thử sáu thay đổi sau tiền kiểm (mã nguồn, runtime, khung hình, seed, manifest, cấu hình đã duyệt), lỗi ghi vùng dàn dựng, hủy trước khi phát hành, đầu ra xuất hiện sau tiền kiểm và gọi đồng thời. Kiểm thử lỗi tập trung đạt 10/10; `npm test` đạt 377/377; toàn bộ bộ kiểm thử nghiên cứu tracking đạt 73/73. Các lượt chạy thất bại chỉ dọn vùng dàn dựng/khóa do chúng sở hữu; dấu đánh dấu đầu ra bên ngoài được giữ lại. Khóa có tính phối hợp và không ngăn được tranh chấp từ tiến trình bỏ qua khóa. Q6.1/Q6.5 vẫn `BLOCKED_DATA_HANDOFF`; không đọc gold, DMD hoặc seed held-out và không bổ sung ứng viên độ chính xác nào. PR #69 còn mở tại thời điểm checkpoint đó; trạng thái hiện hành đã MERGED như ghi ở phần đầu báo cáo.
 
 Đo thời gian chi tiết Q7 chạy từ `c4b6d1ff9ae7035fe52ade86a28a45e094e7e6f8`; ba ca tổng hợp × M1/M2 × chín lượt đo cho mỗi chế độ thời gian tạo ra kết quả tương đương chính xác ở cả sáu cặp. Chi phí trung vị dao động −4.60% đến +6.69% và có nhiễu; 63–90% thời gian của bộ theo dõi được quy cho các giai đoạn. Phần thời gian còn lại chưa được quy nguyên nhân. Kết quả nằm trong `research/tracking/q7-detailed-stage-results-20261208.json`, SHA-256 `84D378FC806691AA21C2E84F2904BAE7A26DA796EDB8100B4ECF321FBA79F041`. Thời gian chọn tham chiếu và chuẩn hóa đầu ra riêng vẫn chưa được đo vì các thao tác đó không có trong đường xử lý từng bước Pairwise StepTracker. Không chọn ứng viên nào.
 
@@ -146,7 +157,7 @@ Tùy chọn tinh chỉnh LK gain/bias affine độc lập đạt tiêu chí phá
 
 ## Mốc kiểm tra cuối — 2026-12-08, sau cập nhật nghiên cứu nâng cao
 
-- Code và CI đạt trên `tracking/VF-046-optical-flow` tại `0e7d511effbbb0798d0db9d7f352e8dfbe19709f`; sau đó là commit chỉ cập nhật báo cáo cuối. Đây là branch Tracking cục bộ và từ xa duy nhất. Không thay đổi `main` cục bộ. PR #69 ở trạng thái OPEN; không thực hiện merge.
+- Tại mốc 08/12/2026, code và CI đạt trên `tracking/VF-046-optical-flow` tại `0e7d511effbbb0798d0db9d7f352e8dfbe19709f`; sau đó là commit chỉ cập nhật báo cáo cuối. Đây là branch Tracking cục bộ và từ xa duy nhất. Không thay đổi `main` cục bộ. PR #69 còn OPEN tại checkpoint này; trạng thái hiện hành đã MERGED (xem phần đầu báo cáo).
 - Các branch cục bộ lịch sử đã xóa: `tracking/VF-046-p2-ablation`, `tracking/VF-046-p2-audit`, `tracking/VF-046-p3-dev-accuracy`. Remote P2 Ablation đã xóa; P2 Audit/P3 vốn đã vắng mặt. Thẻ lưu trữ tip chính xác cùng SHA được liệt kê bên trên. Bundle riêng hợp lệ và có thể khôi phục độc lập; SHA-256 `8B8E455CEA1D92DA1EA662D56350024E421B50893ECAEE739AED4A61292AB9AD`.
 - Nghiên cứu nâng cao: tiên nghiệm chuyển động V1 khớp chất lượng đường cơ sở trên hai seed chuyển động tăng dần và không được chọn. Adaptive Reference V2 đạt tiêu chí dev tổng hợp hai seed (độ bao phủ/PCK 100%, NME trên hỗ trợ chung giảm −44.52%/−35.88%). Bù gain/bias affine LK đạt tiêu chí dev tổng hợp hai seed (độ bao phủ chiếu sáng 4–28% → 100%, sai số giảm 96.8–99.6%, chênh lệch đối chứng sạch/nhiễu ≤0.0092 px). Giảm chấn LK có giới hạn không được chọn. Phân tích loại bỏ khởi tạo ngược còn phụ thuộc ca; không chọn thử lại ngược có giới hạn. Tất cả seed kiểm thử dành riêng mới vẫn chưa mở và không đổi giá trị mặc định M1/M2.
 - Hồ sơ chi tiết Q7: sáu cặp ca M1/M2 có dự đoán tương đương chính xác; chi phí đo −4.60% đến +6.69%; quy thời gian theo giai đoạn 63–90%; thời gian nội suy song tuyến tính lấy mẫu có giới hạn/ước lượng. Nghiên cứu bộ nhớ một lượt làm nóng + 4 × 120 khung hình và nghiệm thu Q6 năm chuỗi vẫn là artifact gốc đã xác minh checksum, không chạy lại.
@@ -159,7 +170,7 @@ Kiểm thử tổng hợp Adaptive Reference V2 đã đăng ký trước đạt 
 
 Bù gain/bias affine LK không đạt kiểm thử đã khóa vì sai số ảnh sạch tăng 0.01041 px trên seed 46619, vượt ngân sách 0.01 px không đổi. Kết quả vẫn chỉ là bằng chứng một bước. Nghiên cứu phát triển tổng quát hóa V2 mới (xoay, biến dạng cục bộ, che khuất kéo dài, sai khác tham chiếu) không đạt tiêu chí NME 10% trong cả tám phép so sánh; một ca che khuất cũng vượt ngân sách thời gian xử lý. Các seed tổng quát hóa dành riêng 46713/46719 vẫn chưa mở. Không thay đổi mặc định; phê duyệt sản phẩm và đánh giá dữ liệu thực vẫn đang chờ. R02 vẫn bị chặn do thiếu bàn giao seed đã duyệt được cấp phép. Xem báo cáo tham chiếu/LK và manifest checksum đã đóng băng để biết đầy đủ kết quả.
 
-Cập nhật ngắn cho Lead Hải: đã hoàn tất dọn dẹp branch VF-046 và sao lưu provenance; PR #69 vẫn mở, CI đạt. Adaptive Reference V2 và tinh chỉnh quang trắc LK đạt tiêu chí dev tổng hợp, còn tiên nghiệm chuyển động và giảm chấn không được chọn. R02 vẫn bị chặn; các seed held-out không bị đụng tới; không đổi giá trị mặc định và không merge.
+Cập nhật ngắn cho Lead Hải tại checkpoint lịch sử trước khi PR #69 merge: đã hoàn tất dọn dẹp branch VF-046 và sao lưu provenance; PR #69 còn mở tại thời điểm soạn, CI đạt. Adaptive Reference V2 và tinh chỉnh quang trắc LK đạt tiêu chí dev tổng hợp, còn tiên nghiệm chuyển động và giảm chấn không được chọn. R02 vẫn bị chặn; các seed held-out không bị đụng tới; không đổi giá trị mặc định và chưa merge.
 
 ## Cập nhật audit ứng viên đã đóng băng VF-046 — 2026-12-09
 

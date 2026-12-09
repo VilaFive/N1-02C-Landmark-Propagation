@@ -1,5 +1,9 @@
 # Frozen M0/M1/M2 evaluation handoff for S01–S05
 
+## Status update — 2026-12-09
+
+R02 execution has completed under Lead approval. Detailed reports and prediction freezes remain private; no upload/recipient has been designated, the evaluator has not received the package, and Lead acceptance is pending. Publication permission for R02 aggregates is not confirmed, so this repository does not publish per-sequence/method results, coverage, runtime, or checksums. Gold was not opened, the locked evaluation split was not tuned, defaults were not changed, and no run was repeated. See `VF046_R02_REAL_DATA_REPORT.md` for the publication boundary; the full report is held in the private handoff area.
+
 ## Status and purpose
 
 This is an execution plan for a future authorized real-data evaluation. It does not contain real images, seeds, gold, or an approval file. Q6 synthetic acceptance already exercised M0/M1/M2 on synthetic sequences named S01–S05 (15 freezes, 89,250 nominal slots); that acceptance is runner evidence, not real-data evaluation. Real execution remains `BLOCKED_DATA_HANDOFF` until the Lead supplies a reviewed-seed package and an independently approved config for the exact source checkout.

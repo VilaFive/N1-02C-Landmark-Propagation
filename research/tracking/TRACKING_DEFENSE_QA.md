@@ -1,5 +1,12 @@
 # Hỏi đáp bảo vệ nghiên cứu theo dõi
 
+## Cập nhật R02 — 09/12/2026
+
+Lượt R02 đã hoàn tất theo phê duyệt Lead và các bản đóng băng được kiểm tra toàn vẹn trong vùng private. Báo cáo chi tiết, số liệu theo sequence/method, thời gian và checksum giữ ngoài repository cho tới khi Lead xác nhận quyền công bố. Chưa có NME, PCK hoặc gold coverage R02; đánh giá độc lập và nghiệm thu Lead đang chờ. Mọi nội dung công bố phải phân biệt tỷ lệ có đề xuất với độ chính xác.
+
+Nhóm đánh giá tiếp tục được giữ khóa, không tune; nhóm pilot-overlap được báo riêng. Thời gian tracker không đại diện thời gian annotator. Prediction chưa upload hoặc chuyển evaluator; cấu hình mặc định M1/M2 không đổi.
+
+
 **Vì sao M0 có độ bao phủ 100% nhưng độ chính xác kém?** M0 luôn sao chép tọa độ seed nên đưa ra tọa độ cho mọi vị trí. Độ bao phủ chỉ cho biết có đề xuất hay không, chứ không đánh giá điểm đó có được ghép đúng hay không.
 
 **Sai số xuôi–ngược thấp có chứng minh điểm đặc trưng ngữ nghĩa là đúng không?** Không. Chỉ số này đo tính nhất quán khi đi-về. Hoa văn lặp lại có thể đưa điểm đến sai vị trí rồi quay về một cách nhất quán.
@@ -13,6 +20,34 @@
 **Vì sao không có phương pháp ứng viên nào được chọn?** Không yếu tố đơn lẻ nào đạt mức cải thiện NME trên tập hỗ trợ chung mà vẫn giữ độ bao phủ, PCK, sai số đuôi và thời gian xử lý trong giới hạn. Chúng tôi giữ phương pháp nền và lưu lại toàn bộ kết quả âm tính.
 
 **Tiên nghiệm chuyển động có cải thiện theo dõi không?** Không trong kiểm tra phát triển đã đăng ký trước trên hai seed, với chuyển động tịnh tiến đều. Nó khớp chính xác với M1 về độ bao phủ, sai số trung bình trên tập hỗ trợ chung và PCK; thời gian xử lý dao động và không khôi phục được điểm mất. Đây vẫn là nguyên mẫu bật tùy chọn, chưa được nâng thành phương pháp ứng viên và không có tuyên bố nào về DMD.
+
+**R02 có chứng minh accuracy hay chưa?** Chưa. Artifact R02 chưa được chấm với gold độc lập; NME, PCK và gold coverage chưa được tính. Bảng số liệu chi tiết đang giữ private cho tới khi xác nhận quyền công bố.
+
+**Độ bao phủ khác accuracy thế nào?** Độ bao phủ là phần slot đủ điều kiện có proposal hợp lệ. Accuracy cần so tọa độ proposal với nhãn chuẩn theo metric và protocol đã khóa. Một proposal vẫn có thể sai; một điểm lost vẫn thuộc mẫu số theo định nghĩa metric tương ứng.
+
+**NME và PCK đo gì?** NME chuẩn hóa khoảng cách sai số hình học theo normalizer đã khóa; PCK là tỷ lệ điểm có sai số chuẩn hóa không vượt ngưỡng đã định. Phải báo mẫu số, xử lý lost/occluded/outside và cách gộp điểm cùng metric; không thể tính từ proposal coverage.
+
+**Vì sao M2 có thể có nhiều điểm lost hơn M1?** M2 thêm kiểm tra thuận–ngược và loại mơ hồ, nên có thể từ chối proposal mà M1 giữ. Cấu hình R02 bật đồng thời các điều kiện đã duyệt; không thể quy phần chênh lệch riêng cho FB. Từ chối không chứng minh điểm sai, cũng không chứng minh M2 chính xác hơn.
+
+**Sequence có nhiều lost có phải dữ liệu lỗi không?** Bản công bố không nêu kết quả theo sequence. Chưa có phân tích nguyên nhân được duyệt; không kết luận seed thiếu landmark, ảnh kém hay lỗi dữ liệu. Mọi giả thuyết về seed hoặc loại failure cần được kiểm tra trong phạm vi Lead cho phép.
+
+**Vì sao chọn Lucas–Kanade?** Đây là baseline optical flow cục bộ nhẹ, có thể chạy từng cặp frame và không cần huấn luyện model. Nó phù hợp với phạm vi MVP, nhưng nhạy với blur, occlusion, thay đổi sáng, texture lặp và chuyển động lớn.
+
+**Forward–Backward hoạt động thế nào?** Theo dõi điểm thuận từ frame trước sang frame sau, rồi ngược về frame ban đầu; sai khác vượt ngưỡng có thể làm proposal bị loại. Tính nhất quán xuôi–ngược không xác nhận landmark đúng về ngữ nghĩa.
+
+**Vì sao chưa dùng deep learning?** MVP ưu tiên tracker browser-local nhẹ, không cần weights hay dịch vụ suy luận. Chưa có quyết định sản phẩm hoặc bằng chứng đánh giá cho thấy một model mới phù hợp hơn với quyền dữ liệu và tiêu chí hiện hành.
+
+**Vì sao không tune tập đánh giá đã khóa?** Dùng kết quả để điều chỉnh ngưỡng sẽ làm nhiễm tập đánh giá và khiến báo cáo sau đó không còn độc lập. Cần protocol và dữ liệu dev mới cho mọi nghiên cứu tiếp theo.
+
+**Runtime tracker có phải thời gian annotator không?** Không. Runtime chỉ tính thời gian xử lý của tracker theo transition; không đo thời gian xem, sửa, lưu hoặc hoàn tất công việc của người gán nhãn.
+
+**Các nghiên cứu nâng cao có thay baseline không?** Không. Motion Prior, các phiên bản Adaptive Reference, photometric normalization, FB refinement và Coarse Scratch Reuse được giữ như nghiên cứu riêng. Kết quả âm tính hoặc giới hạn không vượt toàn bộ gate; M1/M2 mặc định được giữ.
+
+**Làm sao tái lập mà không chạy lại R02?** Reviewer được Lead chỉ định dùng source SHA, effective config, source/runtime hashes, manifest, lineage và checksum đã lưu ở vùng private. Tái lập kiểm toán không đồng nghĩa chạy lại tracker hay sửa freeze.
+
+**Vì sao freeze prediction trước evaluation?** Đóng băng và ghi checksum trước khi evaluator mở nhãn giúp bảo toàn provenance và hạn chế điều chỉnh proposal theo gold. Mọi đánh giá độc lập phải dùng đúng freeze đã bàn giao và protocol đã khóa.
+
+**Giới hạn hiện tại là gì?** Chưa có NME/PCK/gold coverage R02, chưa có đánh giá độc lập hoặc nghiệm thu Lead; quyền công bố aggregate và đích upload còn chờ. Tập đánh giá không được tune, nhóm pilot-overlap không chứng minh tính độc lập, và runtime không đại diện hiệu quả annotator.
 
 **Tham chiếu thích ứng có giảm sai lệch không?** Trên hai chuỗi tịnh tiến tổng hợp 60 khung hình, khung tham chiếu thích ứng giảm sai số cuối trên tập hỗ trợ chung 19.5–36.9% so với M2 liên tiếp, nhưng giảm độ bao phủ tổng thể 8.1–10.2 điểm phần trăm và tăng số lần mất điểm. Phương pháp không đạt tiêu chí độ bao phủ đã đăng ký trước, nên M2 liên tiếp vẫn là nền. Tham chiếu cố định theo seed cho kết quả xấu hơn khi tham chiếu ngày càng cũ.
 
@@ -30,9 +65,9 @@
 
 **Có thể dùng tham chiếu thích ứng làm seed của con người không?** Không. Ảnh tham chiếu là trạng thái nghiên cứu nội bộ; đề xuất của máy vẫn là bản nháp. Chỉ người có thẩm quyền sau khi rà soát mới được tạo hoặc sửa seed.
 
-**Vì sao chưa chạy R02?** Chưa có bàn giao R02 được cho phép hoặc cấu hình đã khóa. Chúng tôi không chạy lại các lượt P0/P1/P2 lịch sử. Bộ chạy manifest tổng quát có bằng chứng trên S01–S05 tổng hợp và khớp với bộ chạy cũ, nhưng chưa có bàn giao dữ liệu thực. Bàn giao mới phải có quyền sử dụng nguồn, ACL/giấy phép, ánh xạ/checksum, seed đã duyệt, phân loại, cấu hình đã khóa và phiên bản đầu ra mới.
+**Vì sao tại checkpoint trước chưa chạy R02?** Chưa có bàn giao R02 được cho phép hoặc cấu hình đã khóa. Chúng tôi không chạy lại các lượt P0/P1/P2 lịch sử. Bộ chạy manifest tổng quát có bằng chứng trên S01–S05 tổng hợp và khớp với bộ chạy cũ, nhưng chưa có bàn giao dữ liệu thực. Bàn giao mới phải có quyền sử dụng nguồn, ACL/giấy phép, ánh xạ/checksum, seed đã duyệt, phân loại, cấu hình đã khóa và phiên bản đầu ra mới.
 
-**Q6 đã thay đổi điều gì?** Một giao diện dòng lệnh theo manifest riêng hiện chạy theo dõi M0/M1/M2 thực tế và xuất bản nguyên tử các bản đóng băng tổng hợp có checksum. Năm chuỗi 120 khung hình tạo 15 bản đóng băng và 89,250 vị trí danh nghĩa. Đây là bằng chứng thực thi trên dữ liệu tổng hợp, không phải độ chính xác DMD. R02 vẫn cần gói seed đã duyệt được cho phép và cấu hình được phê duyệt độc lập.
+**Q6 đã thay đổi điều gì?** Một giao diện dòng lệnh theo manifest riêng hiện chạy theo dõi M0/M1/M2 thực tế và xuất bản nguyên tử các bản đóng băng tổng hợp có checksum. Năm chuỗi 120 khung hình tạo 15 bản đóng băng và 89,250 vị trí danh nghĩa. Đây là bằng chứng thực thi trên dữ liệu tổng hợp, không phải độ chính xác DMD. Sau checkpoint này, R02 đã được chạy theo bàn giao được duyệt; 15/15 freeze đã PASS kiểm tra toàn vẹn. Đánh giá độc lập vẫn đang chờ.
 
 **Hồ sơ thời gian Q7 chi tiết mới chứng minh điều gì?** Hồ sơ so sánh thời gian theo giai đoạn khi tắt/bật đo trên ba ca tổng hợp cho M1/M2; hash dự đoán khớp chính xác ở cả sáu cặp. Phần chênh lệch trung vị dao động (−4.60% đến +6.69%); phép đo giai đoạn giải thích 63–90%, phần còn lại chưa quy được. Thời lượng song tuyến tính là ước lượng lấy mẫu có giới hạn; bộ theo dõi từng bước ghép cặp không chọn tham chiếu, và thời gian phần đó chưa được đo riêng.
 
@@ -57,5 +92,15 @@ Kiểm thử đã khóa không đạt ngân sách suy giảm trên đối chứn
 **V2 có tổng quát hóa sang xoay, biến dạng, che khuất hay sai khác tham chiếu không?** Cổng phát triển độc lập không đạt: không so sánh nào trong tám so sánh đạt mức cải thiện NME 10% trên tập hỗ trợ chung; một tỷ lệ thời gian ở ca che khuất vượt 1.25×. Không mở các seed tổng quát hóa dành riêng 46713/46719. Khả năng bền vững rộng hơn chưa được xác lập.
 
 **Trạng thái cuối của ứng viên và sản phẩm là gì?** Adaptive Reference V2: `DEV_GATE_PASS`, `SYNTHETIC_TEST_PASS`, `RESEARCH_CANDIDATE` ngoại tuyến cho một nhóm tổng hợp, nhưng phát triển tổng quát hóa rộng hơn không đạt. LK affine: `DEV_GATE_PASS`, `SYNTHETIC_TEST_FAIL`, không có ứng viên. Với cả hai, `PRODUCT_APPROVAL_PENDING` và `REAL_DATA_EVALUATION_PENDING`. Cấu hình mặc định M1/M2 không đổi; R02 vẫn `BLOCKED_DATA_HANDOFF`.
+
+## Checkpoint trước lần chạy R02 — 09/12/2026 (lịch sử)
+
+**PR #69 còn mở không?** Không. GitHub xác nhận PR #69 đã merge vào `main` ngày 09/12/2026. Tại lần đồng bộ này, `origin/main` là `a5d4b3c`, branch tracking là `4a2d749`, còn `extension-build` là `7c5900d`. Các SHA chỉ mô tả trạng thái tại thời điểm kiểm tra.
+
+**Đã xác minh quyền Drive và nhận package R02 chưa?** Chưa. Không có phiên trình duyệt đang mở để kiểm tra bằng tài khoản được cấp quyền; trạng thái là `DRIVE_ACCESS_UNVERIFIED`, không phải bị từ chối. Chưa đọc được file con, chưa nhận ZIP/checksum, nên không thể xác nhận nguồn, cấu hình hoặc manifest R02.
+
+**Bốn nghiên cứu nâng cao có thay đổi mặc định không?** Không. Conditional Photometric V2 cải thiện nhiều ca chiếu sáng nhưng trượt đầy đủ gate do giới hạn gain/bias kết hợp, bỏ sót kích hoạt, hồi quy thời gian và sai khác preregistration về ngưỡng 0.04. FB Refinement không kích hoạt lần nào trong 800 vị trí chẩn đoán nên chưa chứng minh được khả năng cứu điểm; điều đó không chứng minh retry vô dụng. Adaptive Reference V3 giảm NME 28.9%/29.7% ở ca tăng tốc/đảo chiều nhưng trượt bốn nhóm thử thách khác và có ca vượt ngân sách thời gian. Coarse Scratch Reuse cho dự đoán/diagnostic parity, nhưng không đạt ngưỡng tăng tốc; p95 trung bình tăng 10.5%/22.8%. Không candidate nào vượt toàn bộ gate.
+
+**Có chạy R02 hoặc đánh giá độc lập chưa?** Chưa. Q6.1/Q6.5 vẫn `BLOCKED_DATA_HANDOFF`; không có preflight hay freeze dữ liệu thật nào được xác nhận. Không có NME/PCK/accuracy R02 để báo cáo. Các mặc định M1/M2 vẫn giữ nguyên.
 
 **Còn cần đánh giá độc lập nào?** Bàn giao seed đã duyệt và được cho phép, xác minh ACL/giấy phép, ánh xạ và hash; cấu hình nền đã khóa, được phê duyệt độc lập; đóng băng đầu ra trước khi người đánh giá tiếp cận; người rà soát không tạo seed/nhãn chuẩn; cùng các số liệu tổng hợp NME, độ bao phủ/PCK, điểm mất và số lần sửa/thời gian theo quy trình đã duyệt. Vai trò tracking không được tinh chỉnh theo nhãn chuẩn hoặc S03/S04/S05.

@@ -1,5 +1,17 @@
 # Cập nhật nghiên cứu theo dõi — 10/12/2026
 
+## Cập nhật R02 — 09/12/2026
+
+Lượt R02 đã hoàn tất theo phê duyệt Lead; preflight, freeze và kiểm tra toàn vẹn được xác minh từ artifact private. Bảng số liệu theo sequence/method, runtime, hash và prediction giữ trong vùng bàn giao private do quyền công bố aggregate R02 chưa được xác nhận. Nhóm phát triển, nhóm đánh giá khóa và nhóm pilot-overlap được tách theo protocol; tập khóa không dùng để tune. Chưa tính NME/PCK/gold coverage; evaluator độc lập và nghiệm thu Lead đang chờ. Cấu hình mặc định M1/M2 không đổi.
+
+
+
+## Checkpoint trước lần chạy R02 — 09/12/2026 (lịch sử)
+
+PR #69 đã merge. Sau `git fetch origin`, `origin/main` ở `a5d4b3c`, branch `tracking/VF-046-optical-flow` ở `4a2d749` và `origin/extension-build` ở `7c5900d`; đây là các mốc tại thời điểm kiểm tra, không phải baseline được phê duyệt cho R02. Chưa có phiên trình duyệt đăng nhập khả dụng để xác minh file con trong Drive, vì vậy quyền Drive là `DRIVE_ACCESS_UNVERIFIED`. Chưa nhận ZIP/checksum chính thức hoặc ba approved-config; Q6.1/Q6.5 vẫn `BLOCKED_DATA_HANDOFF`. Không chạy preflight, prediction freeze hay đánh giá R02.
+
+Các nghiên cứu Conditional Photometric V2, Forward–Backward Refinement, Adaptive Reference V3 và Coarse-search Scratch Reuse đều không vượt toàn bộ gate. Chi tiết và giới hạn được cập nhật trong các báo cáo theo từng nghiên cứu và tài liệu hướng dẫn; không thay đổi mặc định M1/M2, không mở held-out và không suy ra kết quả trên dữ liệu thật.
+
 ## 1. Bài toán tracking
 
 Với một seed VF50-BP1 đã được duyệt và các khung hình nguồn liền kề, M0–M2 tạo ra các đề xuất tọa độ. Đề xuất không phải là nhãn đã được duyệt. Điểm bị mất vẫn là null; bộ theo dõi không suy đoán visibility hoặc tạo seed mới của con người.
