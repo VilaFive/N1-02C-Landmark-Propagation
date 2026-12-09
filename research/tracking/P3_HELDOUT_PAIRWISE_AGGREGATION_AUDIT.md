@@ -1,17 +1,17 @@
-# P3 pairwise held-out aggregation audit
+﻿# Kiểm toán tổng hợp tập giữ riêng theo cặp P3
 
-Revision: 2026-12-08. Evidence class: synthetic-only; this is an aggregation implementation correction.
+Revision: 2026-12-08. Phân loại bằng chứng: chỉ dữ liệu tổng hợp; đây là hiệu chỉnh phần triển khai tổng hợp.
 
-## Finding
+## Phát hiện
 
-`run-p3-heldout-baseline.mjs` already grouped eligible, proposed, lost, coverage, NME, and PCK by difficulty. Its `heldout_methods.csv` writer incorrectly repeated overall pixel and runtime summaries in each difficulty row.
+`run-p3-heldout-baseline.mjs` đã nhóm số lượng đủ điều kiện, được đề xuất, bị mất, độ bao phủ, NME và PCK theo độ khó. Bộ ghi `heldout_methods.csv` lại lặp các tóm tắt pixel và thời gian xử lý toàn cục trên từng hàng độ khó.
 
-## Correction
+## Hiệu chỉnh
 
-The runner now derives each difficulty row's pixel mean, median, p95, runtime median, and runtime p95 from only that group's saved frame results. Group sample counts are emitted with the group row. `heldout-aggregation.mjs` contains the aggregation function and its unit test uses deliberately different easy and hard values to catch reuse of overall metrics.
+Bộ chạy hiện tính trung bình, trung vị, P95 pixel, trung vị và P95 thời gian xử lý của từng hàng độ khó chỉ từ kết quả khung hình đã lưu thuộc nhóm đó. Số lượng mẫu của nhóm được xuất cùng hàng nhóm. `heldout-aggregation.mjs` chứa hàm tổng hợp; kiểm thử đơn vị dùng các giá trị dễ/khó được cố ý tạo khác nhau để phát hiện việc tái sử dụng chỉ số toàn cục.
 
-## Historical result status
+## Trạng thái kết quả lịch sử
 
-The repository contains no raw per-frame pairwise artifact from which to correct the historical CSV, and the raw output was not available for this audit. The historical difficulty-level pixel/runtime values therefore remain uncorrected and are not repeated as valid group metrics here. The held-out experiment was not rerun, and no held-out result was used for candidate selection.
+Repository không có artifact thô theo từng khung hình của lượt chạy theo cặp để hiệu chỉnh CSV lịch sử; đầu ra thô cũng không có sẵn cho lần kiểm toán này. Vì vậy các giá trị pixel/thời gian xử lý theo độ khó trong lịch sử chưa được hiệu chỉnh và không được nhắc lại ở đây như chỉ số nhóm hợp lệ. Thí nghiệm tập giữ riêng không chạy lại và không dùng kết quả nào để chọn ứng viên.
 
-The corrected runner applies to future executions under a new valid freeze and output revision. Existing frozen reports and checksums are unchanged.
+Bộ chạy đã hiệu chỉnh áp dụng cho các lượt thực thi tương lai dưới một freeze hợp lệ mới và revision đầu ra mới. Các báo cáo và checksum đã đóng băng hiện có không thay đổi.

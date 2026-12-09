@@ -1,21 +1,21 @@
-# P3 candidate selector correction audit
+# Kiểm toán hiệu chỉnh bộ chọn ứng viên P3
 
-Revision: 2026-12-08, synthetic development evidence only.
+Bản sửa đổi: 2026-12-08; chỉ có bằng chứng phát triển tổng hợp.
 
-## Finding
+## Phát hiện
 
-The prior one-factor runner evaluated overall common-support NME gain, overall coverage, overall PCK, pixel p95, and runtime. It did not enforce the locked per-difficulty coverage budget, hard-case PCK, gross-error count, or proposal correctness gate. The metrics were not all consumed by candidate selection.
+Bộ chạy từng yếu tố trước đây đánh giá mức tăng NME trên tập hỗ trợ chung tổng thể, độ bao phủ tổng thể, PCK tổng thể, p95 sai số pixel và thời gian chạy. Bộ chạy không thực thi giới hạn độ bao phủ đã khóa theo từng mức độ khó, PCK ca khó, số lỗi lớn hoặc tiêu chí tính đúng của đề xuất. Không phải tất cả chỉ số đều được dùng khi chọn ứng viên.
 
-## Correction
+## Hiệu chỉnh
 
-`candidate-selection.mjs` now applies every locked gate and fails closed for missing or non-finite evidence, empty common support, invalid runtimes, or incorrect/out-of-bounds proposals. The one-factor runner now supplies correctness, per-difficulty coverage and PCK, hard-case PCK, and gross errors above 5 px. The NME minimum gain, coverage/PCK/tail budgets, and runtime limits remain those in `p3-synthetic-protocol.json`.
+Bây giờ `candidate-selection.mjs` áp dụng mọi tiêu chí đã khóa và từ chối khi thiếu bằng chứng, có giá trị không hữu hạn, tập hỗ trợ chung rỗng, thời gian chạy không hợp lệ hoặc đề xuất sai/nằm ngoài biên. Bộ chạy từng yếu tố hiện cung cấp tính đúng, độ bao phủ và PCK theo từng mức độ khó, PCK ca khó, cùng số lỗi lớn trên 5 px. Mức tăng NME tối thiểu, giới hạn độ bao phủ/PCK/đuôi phân bố và giới hạn thời gian chạy vẫn theo `p3-synthetic-protocol.json`.
 
-The synthetic scorer now treats an invalid normalizer as NME N/A while preserving pixel, coverage, and PCK metrics. It rejects unknown/duplicate semantic IDs and malformed lost/proposed states.
+Bộ chấm tổng hợp hiện xem hệ số chuẩn hóa không hợp lệ là NME N/A, đồng thời giữ nguyên các chỉ số pixel, độ bao phủ và PCK. Bộ chấm từ chối ID ngữ nghĩa không xác định/bị trùng và trạng thái mất/đề xuất sai định dạng.
 
-## Historical result check
+## Kiểm tra kết quả lịch sử
 
-The tracked development comparison contains 17 experiment decisions; the historical selector selected zero candidates. The per-run CSV retains fixture, difficulty, eligible/proposed counts, PCK, pixel p95, and runtime, but not raw prediction coordinates. It therefore cannot establish the newly required no-invalid/out-of-bounds-proposal condition retrospectively. No candidate is promoted or reclassified as passing. The historical matrix was not rerun, and held-out artifacts were not used for selection.
+Bảng so sánh phát triển được theo dõi trong kho mã gồm 17 quyết định thí nghiệm; bộ chọn lịch sử không chọn ứng viên nào. CSV theo từng lượt giữ lại bộ ca thử, mức độ khó, số lượng đủ điều kiện/được đề xuất, PCK, p95 sai số pixel và thời gian chạy, nhưng không có tọa độ dự đoán thô. Vì vậy không thể hồi cứu xác nhận điều kiện mới yêu cầu rằng không có đề xuất sai/nằm ngoài biên. Không nâng cấp hay phân loại lại ứng viên nào thành đạt. Không chạy lại ma trận lịch sử và không dùng hiện vật tập giữ riêng để chọn.
 
-## Evidence and limits
+## Bằng chứng và giới hạn
 
-Unit tests cover hard-case PCK regression, per-difficulty coverage loss, gross-error increase, invalid proposals, empty support, null metrics, invalid runtime, and a candidate that passes all gates. Scorer tests cover invalid-normalizer behavior and semantic identity validation. These tests verify implementation behavior; they are not a new benchmark result. Candidate eligibility for the historical runs remains unverified because the saved artifacts omit proposal coordinates.
+Kiểm thử đơn vị bao gồm hồi quy PCK ca khó, giảm độ bao phủ theo mức độ khó, tăng lỗi lớn, đề xuất không hợp lệ, tập hỗ trợ rỗng, chỉ số null, thời gian chạy không hợp lệ và trường hợp ứng viên đạt mọi tiêu chí. Kiểm thử bộ chấm bao gồm cách xử lý hệ số chuẩn hóa không hợp lệ và xác thực định danh ngữ nghĩa. Các kiểm thử này xác minh hành vi triển khai; chúng không phải kết quả đánh giá hiệu năng mới. Tính đủ điều kiện của ứng viên trong các lượt lịch sử vẫn chưa được xác minh vì hiện vật đã lưu không có tọa độ đề xuất.

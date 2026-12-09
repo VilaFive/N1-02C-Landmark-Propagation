@@ -1,25 +1,25 @@
-# P3 synthetic development results
+# Kết quả phát triển tổng hợp P3
 
-Evidence class: synthetic only. These results describe the preregistered fixture set and do not estimate DMD accuracy or annotator effort.
+Phân loại bằng chứng: chỉ dữ liệu tổng hợp. Các kết quả này mô tả tập fixture đăng ký trước, không ước tính độ chính xác DMD hay công sức người gán nhãn.
 
-The final corrected R3 execution contains 318 method runs across 17 one-factor experiments, the locked development cases, and three seeds. Earlier R1 and R2 outputs remain private and invalidated; only R3 is used here. The scorer weights common-support NME by the number of shared eligible slots and counts lost proposals in unconditional coverage and PCK denominators.
+Lượt chạy R3 cuối cùng đã hiệu chỉnh gồm 318 lần chạy method trên 17 thí nghiệm một yếu tố, các trường hợp phát triển đã khóa và ba seed. Kết quả R1 và R2 trước đó vẫn được giữ riêng và đã vô hiệu; ở đây chỉ dùng R3. Bộ chấm tính trọng số NME trên hỗ trợ chung theo số vị trí đủ điều kiện được chia sẻ, đồng thời tính các đề xuất bị mất vào mẫu số độ bao phủ và PCK không điều kiện.
 
-No candidate passed the complete preregistered selection gate. Therefore the candidate set is empty and the selected configuration remains the established M1/M2 baseline. The held-out split is reserved for one baseline-only verification; it cannot select a candidate.
+Không ứng viên nào vượt qua toàn bộ tiêu chí chọn đã đăng ký trước. Vì vậy tập ứng viên để trống và cấu hình được chọn vẫn là phương pháp nền M1/M2 đã thiết lập. Phần chia tập giữ riêng dành cho một lần xác minh chỉ dùng baseline; không thể dùng để chọn ứng viên.
 
-Notable dev observations:
+Các quan sát phát triển đáng chú ý:
 
-- Window 15 reduced runtime in the measured cases but worsened common-support NME by about 18.7% and slightly reduced coverage and PCK.
-- Window 31 improved common-support NME by about 0.4% and raised coverage by 4 percentage points, but did not meet the required 5% quality gain and its measured p95 runtime roughly doubled.
-- Pyramid level 4 and the other tested parameter changes did not meet the quality gate. Level 4 increased runtime without measurable quality gain in these cases.
-- Disabling pyramid fallback reduced coverage and PCK in the tested cases.
-- No factor met every quality, coverage, PCK, tail-error, and runtime gate.
+- Cửa sổ 15 giảm thời gian xử lý trong các trường hợp đo được nhưng làm NME trên hỗ trợ chung xấu đi khoảng 18.7%, đồng thời giảm nhẹ độ bao phủ và PCK.
+- Cửa sổ 31 cải thiện NME trên hỗ trợ chung khoảng 0.4% và tăng độ bao phủ 4 điểm phần trăm, nhưng không đạt mức cải thiện chất lượng 5% yêu cầu; P95 thời gian xử lý đo được tăng gần gấp đôi.
+- Pyramid level 4 và các thay đổi tham số khác được kiểm tra đều không đạt tiêu chí chất lượng. Level 4 tăng thời gian xử lý mà không đem lại cải thiện chất lượng đo được trong các trường hợp này.
+- Tắt pyramid fallback làm giảm độ bao phủ và PCK trong các trường hợp đã kiểm tra.
+- Không yếu tố nào đồng thời đạt tất cả tiêu chí về chất lượng, độ bao phủ, PCK, sai số đuôi và thời gian xử lý.
 
-The one-factor matrix did not test all pairwise combinations or establish a universal ranking. Machine timing is synthetic research timing on one environment. It is not production latency. The 120-frame seed 46046 exercise is a separate debug run and is excluded from selection. Raw reports and predictions remain in the private local output directory; only summarized synthetic CSVs and this interpretation are tracked.
+Ma trận một yếu tố không kiểm tra mọi tổ hợp theo cặp và không xác lập thứ hạng phổ quát. Thời gian máy là phép đo nghiên cứu tổng hợp trên một môi trường, không phải độ trễ sản phẩm. Bài thử seed 46046 kéo dài 120 khung hình là lượt gỡ lỗi riêng và không được dùng để chọn. Báo cáo thô và dự đoán vẫn nằm trong thư mục đầu ra cục bộ riêng; chỉ các CSV tổng hợp và phần diễn giải này được theo dõi trong repository.
 
-## Artifacts
+## Artifact
 
-- `p3-dev-experiment-registry.csv`: hypotheses, controls, seed/case scope, and experiment IDs.
-- `p3-dev-one-factor-results.csv`: per-run synthetic summaries.
-- `p3-dev-one-factor-comparison.csv`: paired factor comparison and gate outcomes; also the Pareto evidence table.
-- `p3-dev-negative-results.csv`: retained negative results.
-- `P3_EXPERIMENT_PROTOCOL.md`: split and metric protocol.
+- `p3-dev-experiment-registry.csv`: giả thuyết, đối chứng, phạm vi seed/trường hợp và experiment ID.
+- `p3-dev-one-factor-results.csv`: tóm tắt tổng hợp theo từng lượt chạy.
+- `p3-dev-one-factor-comparison.csv`: so sánh các yếu tố theo cặp và kết quả tiêu chí; cũng là bảng bằng chứng Pareto.
+- `p3-dev-negative-results.csv`: các kết quả âm tính được lưu lại.
+- `P3_EXPERIMENT_PROTOCOL.md`: giao thức phân chia dữ liệu và chỉ số.
