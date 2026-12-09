@@ -1,4 +1,4 @@
-strategy,status,anchor_age_median_frames,anchor_age_p95_frames,reference_switches,notes
-consecutive,baseline semantically adjacent,1,1,0,No non-adjacent anchor state
-fixed_seed,not_run,,,,Requires isolated non-adjacent reference API
-adaptive_keyframe,not_run,,,,Proposed thresholds are unvalidated
+"strategy","status","anchor_age_median_frames","anchor_age_p95_frames","reference_switches","notes"
+"consecutive","baseline semantically adjacent","1","1","0","Không có trạng thái mốc tham chiếu không liền kề"
+"fixed_seed","not_run","","","","Cần API tham chiếu không liền kề được tách riêng"
+"adaptive_keyframe","not_run","","","","Các ngưỡng đề xuất chưa được xác thực"

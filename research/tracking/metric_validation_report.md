@@ -1,11 +1,11 @@
-# Synthetic metric validation
+# Xác thực chỉ số trên dữ liệu tổng hợp
 
-The metric scorer is implemented in `p3-synthetic-metrics.mjs` and was tested with hand-checkable fixtures. The five tests pass.
+Bộ chấm chỉ số được triển khai trong `p3-synthetic-metrics.mjs` và được kiểm thử bằng fixture có thể đối chiếu thủ công. Cả năm kiểm thử đều đạt.
 
-- Eye-corner midpoint normalizer uses target ground truth IDs 14/18 and 22/26 and rejects invalid/zero scale.
-- Pixel errors, micro/macro NME, coverage, unconditional PCK and conditional PCK are checked against explicit denominators.
-- Lost proposals remain in eligible denominators; empty support is N/A; noneligible IDs do not enter scores.
-- Common-support scoring intersects IDs proposed by every compared method.
-- Duplicate/malformed identities, invalid coordinates, and invalid normalizers fail closed.
+- Normalizer trung điểm khóe mắt dùng các ID ground truth đích 14/18 và 22/26, đồng thời từ chối tỷ lệ không hợp lệ/bằng không.
+- Sai số pixel, NME vi mô/vĩ mô, độ bao phủ, PCK không điều kiện và PCK có điều kiện được kiểm tra theo các mẫu số tường minh.
+- Đề xuất bị mất vẫn nằm trong mẫu số đủ điều kiện; tập hỗ trợ rỗng được ghi là N/A; ID không đủ điều kiện không được tính điểm.
+- Chấm trên hỗ trợ chung lấy giao các ID được mọi phương pháp so sánh đề xuất.
+- Danh tính trùng/lỗi định dạng, tọa độ không hợp lệ và normalizer không hợp lệ đều bị từ chối an toàn.
 
-The scorer is synthetic research code and does not alter the official evaluator.
+Bộ chấm là mã nghiên cứu cho dữ liệu tổng hợp và không thay đổi evaluator chính thức.

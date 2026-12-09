@@ -1,9 +1,9 @@
-# P3 one-factor development results
+# Kết quả phát triển P3 theo từng yếu tố
 
-Evidence: synthetic-only, dev split. 318 method-runs across 12 preregistered dev cases and 3 texture seeds, evaluated per factor only on its locked case subset.
+Bằng chứng: chỉ dữ liệu tổng hợp, tập phát triển. Có 318 lượt chạy phương pháp trên 12 ca phát triển đã đăng ký trước và 3 seed kết cấu; từng yếu tố chỉ được đánh giá trên nhóm ca đã khóa tương ứng.
 
-Selection used the pre-registered criteria. Candidate factors meeting all gates: none.
+Việc lựa chọn dùng các tiêu chí đã đăng ký trước. Số yếu tố ứng viên đạt toàn bộ tiêu chí: không có.
 
-No factor met every quality, coverage, PCK, tail, and runtime gate; retain M1/M2 baseline. Do not open held-out for candidate selection.
+Không yếu tố nào đạt đồng thời mọi tiêu chí chất lượng, độ bao phủ, PCK, sai số đuôi và thời gian xử lý; giữ đường cơ sở M1/M2. Không mở tập held-out để chọn ứng viên.
 
-Full negative results and Pareto metrics are in the CSV/JSON artifacts. Runtime is one-machine synthetic research timing; it is not production or DMD latency.
+Toàn bộ kết quả âm tính và chỉ số Pareto nằm trong các artifact CSV/JSON. Thời gian xử lý được đo cho nghiên cứu tổng hợp trên một máy; đây không phải độ trễ sản phẩm hoặc DMD.

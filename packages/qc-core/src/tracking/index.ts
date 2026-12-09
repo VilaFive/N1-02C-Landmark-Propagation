@@ -11,6 +11,7 @@ export {
   createLucasKanadeTracker,
   createStepTracker,
   trackPairWithDiagnostics,
+  trackReferencePairForResearch,
   type PointTrackingDiagnostic,
   type StepTracker,
   type TrackingExperimentOptions,
@@ -22,3 +23,7 @@ export {
   type ConfiguredStepTracker,
 } from "./pairwise.js";
 export {forwardBackwardError, passesForwardBackwardCheck} from "./forward-backward.js";
+export {estimateMotionPrior} from "./motion-prior.js";
+export type {MotionSample} from "./motion-prior.js";
+export {CONDITIONAL_PHOTOMETRIC_V2} from "./image.js";
+export type {ConditionalPhotometricDecision} from "./image.js";

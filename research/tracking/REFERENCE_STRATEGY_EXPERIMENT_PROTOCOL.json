@@ -1,0 +1,37 @@
+{
+  "experiment_id": "Q5-REFERENCE-DEV-01",
+  "status": "preregistered-before-execution",
+  "hypothesis": "An age-limited adaptive image reference may reduce accumulated coordinate drift relative to consecutive LK while retaining coverage, whereas a fixed seed may lose capture range as appearance/motion diverge.",
+  "baseline": "M2 consecutive adjacent StepTracker",
+  "changed_factor": "reference image/coordinate policy only; shared M2 config and image schedule",
+  "controlled_factors": {
+    "frame_count": 60,
+    "image_size": [256, 192],
+    "motion_per_frame_px": [1.0, 0.35],
+    "methods": ["consecutive", "fixed-seed", "adaptive-keyframe"],
+    "seeds": [46401, 46407],
+    "warmups": 0,
+    "cache": "off",
+    "max_level": 3,
+    "coarse_search_radius": 4
+  },
+  "adaptive_policy": {
+    "minimum_anchor_age_frames": 8,
+    "minimum_current_proposal_coverage": 0.8,
+    "maximum_median_finite_fb_error_px": 0.75,
+    "lost_points": "remain null and are never reacquired by an automatic reference switch"
+  },
+  "source": {
+    "source_sha": "emitted by runner at execution",
+    "research_api": "trackReferencePairForResearch",
+    "algorithm_identity": "lucas-kanade-reference-research-v1",
+    "effective_config": "shared M2 defaults with cache off; emitted hash for consecutive M2"
+  },
+  "metrics": ["eligible coverage", "common-support mean pixel error", "pixel p95", "unconditional PCK@5", "gross errors >5px", "first/carried losses", "final-frame drift", "anchor age/switch count", "median/p95 runtime"],
+  "selection_rule": "Exploratory only. Adaptive reference is retained as a candidate only if both development seeds reduce final-frame common-support mean error by at least 10%, do not reduce coverage by more than 1 percentage point, add no gross error, and remain within 25% median runtime of consecutive M2. No candidate is selected on held-out data.",
+  "heldout_seed": 46413,
+  "heldout_policy": "Do not run unless a dev candidate passes all frozen gates and its config/source are frozen first.",
+  "resource_budget": "10 minutes total; stop a sequence after 3 minutes or process RSS 2 GiB",
+  "stop_rule": "Stop on invalid identities, non-finite/out-of-frame prediction, lost-point revival, config mismatch, or resource-budget breach.",
+  "limitations": ["Synthetic 2D gradual translation only.", "One sequence per seed/policy and one runtime environment.", "Fixed-interval anchor readiness is a research policy, not a product design.", "No DMD or human-review claims."]
+}

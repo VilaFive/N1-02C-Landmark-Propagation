@@ -1,0 +1,25 @@
+{
+  "experiment_id": "Q5-REFERENCE-V2-GENERALIZATION-01",
+  "evidence_class": "synthetic-development-then-locked-test",
+  "parent_candidate": "Adaptive Reference V2; anchor age <= 8; same-step consecutive fallback; no M1/M2 default change",
+  "hypothesis": "Adaptive Reference V2 retains consecutive M2 coverage while reducing common-support drift under four prespecified departures from pure translation: in-plane rotation, localized facial deformation, partial occlusion, and visual reference mismatch.",
+  "dev_seeds": [46701, 46707],
+  "untouched_test_seeds": [46713, 46719],
+  "width": 256,
+  "height": 192,
+  "frame_count": 60,
+  "challenges": {
+    "rotation": {"kind": "cumulative_rotation", "radians_per_frame": 0.0015},
+    "facial_deformation": {"kind": "localized_gaussian_deformation", "center_fraction": [0.5, 0.52], "sigma_px": 24, "amplitude_xy_at_frame_59_px": [0, 4]},
+    "occlusion": {"kind": "persistent_black_occlusion", "center_fraction": [0.5, 0.48], "size_fraction": [0.18, 0.16]},
+    "reference_mismatch": {"kind": "anchor_image_from_independent_texture_seed", "texture_seed_offset": 100000}
+  },
+  "strategies": ["consecutive-M2", "adaptive-v2-bounded-age-8-with-consecutive-fallback"],
+  "controlled_factors": ["same generated frames within each seed/challenge pair", "same VF50 seed annotations", "same M2 config", "cache disabled", "same dimensions and taxonomy", "ground truth used only by offline scoring", "same challenge schedule for both strategies"],
+  "metrics": ["coverage", "common-support NME", "PCK@5px", "gross errors >5px", "first/carried loss", "anchor age", "fallback count", "runtime median/p95", "drift at offsets 1/10/30/45/59"],
+  "offsets": [1, 10, 30, 45, 59],
+  "selection_gates": {"coverage_drop_max_absolute": 0.01, "common_support_nme_relative_improvement_minimum": 0.10, "gross_errors_must_not_increase": true, "runtime_median_ratio_maximum": 1.25, "both_dev_seeds_must_pass_all_challenges": true},
+  "runtime_budget": "At most two 60-frame development seeds x four challenges x two strategies, plus same-step fallback calls; test split may be opened only if every dev seed/challenge pair passes.",
+  "provenance": "Record protocol SHA, exact algorithm source SHA, effective config hash, per-frame mapping, challenge identity and all metrics. Test seeds are never used to alter challenge severity, gates, configuration or selection.",
+  "limits": ["Synthetic proxies do not establish real-face accuracy.", "This is a robustness check of the existing research candidate, not product validation or a change to M1/M2 defaults.", "The occlusion is persistent and black; it does not model all occluders or recovery."]
+}

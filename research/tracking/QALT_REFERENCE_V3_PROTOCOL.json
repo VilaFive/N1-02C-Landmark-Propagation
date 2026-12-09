@@ -1,0 +1,62 @@
+{
+  "experiment_id": "QALT-REFERENCE-V3-01",
+  "evidence_class": "synthetic-development-then-locked-test",
+  "status": "preregistered-before-implementation-and-execution",
+  "source_checkpoint_before_implementation": "c13b2a25fa57625616e29a5e59b2f370156b9a99",
+  "dev_seeds": [47301, 47307],
+  "reserved_test_seeds": [47313, 47319],
+  "width": 256,
+  "height": 192,
+  "frame_count": 120,
+  "maximum_reference_age": 8,
+  "maximum_reference_candidates_per_step": 3,
+  "selection_policy": {
+    "eligible_reference": "Active per-ID draft with valid finite point and 21x21 source patch within image bounds, age 1..8, patch variance >= 0.0001, and normalized patch correlation >= 0.5 against the current target patch centered on the latest active prediction.",
+    "score": "correlation + 0.1 * log1p(gradient_energy) - 0.01 * (age - 1)",
+    "tie_break": "newer reference frame first, then lower semantic ID",
+    "candidate_bound": "Select at most three distinct frames per step by mean eligible per-ID score; each active ID chooses the best eligible frame among them; otherwise use the consecutive reference.",
+    "fallback": "If selected-reference tracking rejects an active point, try that point once from the current consecutive reference before committing loss. Never retry a prior-frame lost point."
+  },
+  "strategies": ["consecutive-M2", "frozen-adaptive-V2-age-8", "per-landmark-quality-reference-V3"],
+  "challenges": {
+    "acceleration_reversal": {"kind": "existing_locked_acceleration_reversal_schedule"},
+    "rotation": {"kind": "cumulative_in_plane_rotation", "radians_per_frame": 0.0015},
+    "localized_deformation": {"kind": "localized_gaussian_deformation", "center_fraction": [0.5, 0.52], "sigma_px": 24, "amplitude_xy_at_last_frame_px": [0, 4]},
+    "persistent_occlusion": {"kind": "persistent_black_occlusion", "center_fraction": [0.5, 0.48], "size_fraction": [0.18, 0.16]},
+    "reference_texture_mismatch": {"kind": "anchor_texture_mismatch", "texture_seed_offset": 100000}
+  },
+  "controlled_factors": [
+    "Same per-seed generated frames, VF50 semantic IDs, M2 numerical config, and frame offsets for all strategies.",
+    "Runtime selection uses only image pixels, current tracker state, prior drafts, and reference provenance; synthetic truth is used only by the offline scorer.",
+    "Prior-frame lost IDs remain null and are never eligible for reference selection or fallback.",
+    "No DMD, gold, photometric candidate, FB retry, or product default changes.",
+    "Pyramid cache is disabled; source/config/protocol identities are hashed."
+  ],
+  "metrics": [
+    "eligible/proposed coverage and common-support micro/macro NME",
+    "PCK@5px, pixel mean/median/p95, gross errors >5px",
+    "first/carried loss and loss duration",
+    "reference age distribution, selected reference frame, switch/fallback frequency",
+    "per-landmark and per-region drift at offsets 1, 10, 30, 60, 90, 119",
+    "reference selection cost and paired runtime p50/p95",
+    "inactive fallback parity, semantic IDs, lost/null/unknown semantics"
+  ],
+  "selection_gates": {
+    "coverage_drop_max_absolute": 0.01,
+    "common_support_nme_relative_improvement_minimum_per_challenge": 0.05,
+    "gross_errors_must_not_increase": true,
+    "first_loss_must_not_increase": true,
+    "runtime_median_and_p95_ratio_maximum": 1.25,
+    "maximum_reference_age_must_hold": true,
+    "all_dev_seeds_and_challenges_must_pass": true
+  },
+  "test_policy": "Open the reserved test seeds once only if the complete development gate passes; freeze exact source/config/manifest hashes first. No test tuning.",
+  "runtime_budget": "Two dev seeds x five challenge families x three strategies x 120 frames; at most three distinct reference-pair groups plus one consecutive fallback pass per step. No test execution unless the dev gate passes.",
+  "stop_conditions": [
+    "Any non-adjacent pair misrepresented as adjacent, reference lineage mutation, ID mismatch, or automatic resurrection after loss.",
+    "Any runtime truth/future-frame access, unbounded reference search, more than three candidate references, or more than one same-step fallback.",
+    "Any gross-error increase, coverage regression beyond gate, age-bound violation, cancellation or provenance failure.",
+    "Development gate failure; reserved test seeds remain unopened."
+  ],
+  "limitations": ["Synthetic 120-frame results do not establish face-video or DMD behavior.", "Patch quality and correlation are selection signals, not calibrated confidence.", "References remain research-local internal state and never become human-reviewed seeds."]
+}

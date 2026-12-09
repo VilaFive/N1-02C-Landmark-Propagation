@@ -107,7 +107,7 @@ export async function validateOutputPath(batchRoot, repoRoot, requestedPath) {
   return {lexicalOut, canonicalOut, parent: canonicalParent};
 }
 
-async function captureProvenance(repoRoot) {
+export async function captureProvenance(repoRoot) {
   const sourceFiles = {
     runner: fileURLToPath(import.meta.url),
     multiframe_runner: fileURLToPath(new URL("./multiframe-runner.mjs", import.meta.url)),
@@ -150,7 +150,7 @@ async function captureProvenance(repoRoot) {
   };
 }
 
-function assertSameProvenance(locked, current) {
+export function assertSameProvenance(locked, current) {
   if (JSON.stringify(locked) !== JSON.stringify(current)) {
     throw new Error("Tracking source or compiled runtime changed after provenance was locked; refusing to publish output");
   }
@@ -205,7 +205,7 @@ function validatePngChunks(bytes, filename, expectedWidth, expectedHeight) {
   if (!sawHeader || !sawData || !sawEnd || offset !== bytes.length) throw new Error(`${filename}: incomplete PNG or trailing data`);
 }
 
-function decodePngBounded(bytes, filename) {
+export function decodePngBounded(bytes, filename) {
   const channelsByType = {0: 1, 2: 3, 4: 2, 6: 4};
   let width = 0, height = 0, colorType = -1;
   const idat = [];

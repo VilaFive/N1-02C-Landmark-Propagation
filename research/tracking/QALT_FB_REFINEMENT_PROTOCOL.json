@@ -1,0 +1,76 @@
+{
+  "experiment_id": "QALT-FB-REFINEMENT-01",
+  "evidence_class": "synthetic-development-then-locked-test",
+  "status": "preregistered-before-implementation-and-execution",
+  "source_checkpoint_before_implementation": "7e87cb6bda51ee5f521265d067a0cdf0a9cf0715",
+  "dev_seeds": [47201, 47207],
+  "reserved_test_seeds": [47213, 47219],
+  "width": 256,
+  "height": 192,
+  "methods": ["baseline-m2", "single-bounded-fb-correction-retry"],
+  "changed_factor": "At most one additional proposal attempt, and only after a forward/backward inconsistency, initialized from the backward residual-corrected forward estimate. The retry must pass unchanged forward convergence, backward convergence, FB threshold, ambiguity, identity, finite-value, and bounds checks.",
+  "failure_policy": {
+    "retry_only_for": ["forward-backward-inconsistent"],
+    "do_not_retry": ["prior-frame-lost", "seed-outside", "insufficient-texture", "singular-gradient", "coarse-ambiguity", "out-of-bounds", "non-finite", "forward-non-convergence", "backward-non-convergence"],
+    "max_retry_attempts_per_active_landmark_per_step": 1,
+    "max_correction_px": 32,
+    "on_retry_failure": "retain lost/null/unknown with a retry-specific reason; never substitute the old coordinate or alter visibility",
+    "on_retry_success": "accept only the retry coordinate after all unchanged baseline checks pass"
+  },
+  "lk_config": {
+    "windowSize": 21,
+    "maxLevel": 3,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchEnabled": true,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001
+  },
+  "single_step_families": {
+    "clean": {"transform": {"dx": 1, "dy": 0.35}},
+    "large_displacement": {"transform": {"dx": 18, "dy": 6}},
+    "direction_reversal": {"transform": {"dx": -3, "dy": 0.5}},
+    "rotation": {"transform": {"dx": 1, "dy": 0.35, "angle": 0.025}},
+    "partial_occlusion": {"transform": {"dx": 1, "dy": 0.35}, "effects": {"occlusion": {"center": [0.5, 0.5], "size": [0.18, 0.18]}}},
+    "mild_blur": {"transform": {"dx": 1, "dy": 0.35}, "effects": {"gaussianBlurRadius": 2}},
+    "low_texture": {"transform": {"dx": 1, "dy": 0.35}, "texture": "low"},
+    "repetitive_texture": {"transform": {"dx": 1, "dy": 0.35}, "texture": "checker"}
+  },
+  "controlled_factors": [
+    "Identical image bytes, VF50 semantic IDs, frame transforms, LK configuration, and scoring for each paired method.",
+    "Ground truth is used only by the offline scorer; the tracker sees current image pixels and tracker state only.",
+    "No photometric candidate, motion prior, adaptive reference, DMD, gold, or held-out inputs are used.",
+    "Method order rotates by seed and fixture; pyramid cache is disabled."
+  ],
+  "metrics": [
+    "eligible/proposed coverage and PCK@5px",
+    "common-support and all-proposed pixel/NME mean, median, and p95",
+    "gross errors >5px and false acceptance among points lost by baseline",
+    "first-loss, retry attempts, accepted retries, correct rescues, incorrect rescues",
+    "failure reason and retry reason counts",
+    "exact baseline parity when retry is not attempted",
+    "paired runtime median/p95 and ratio"
+  ],
+  "selection_gates": {
+    "every_targeted_family_pck_improvement_minimum_absolute": 0.02,
+    "negative_control_coverage_drop_max_absolute": 0.01,
+    "no_gross_error_increase_any_family": true,
+    "incorrect_rescued_point_count_maximum": 0,
+    "unattempted_path_exact_prediction_state_visibility_reason_parity_required": true,
+    "runtime_median_and_p95_ratio_maximum_per_family": 1.25,
+    "all_dev_seeds_must_pass": true
+  },
+  "targeted_families": ["large_displacement", "direction_reversal", "rotation"],
+  "negative_control_families": ["clean", "partial_occlusion", "mild_blur", "low_texture", "repetitive_texture"],
+  "test_policy": "Run reserved test seeds once only if every frozen development gate passes; freeze exact implementation/config/source hashes first. No tuning on opened test seeds.",
+  "runtime_budget": "At most two dev seeds × eight fixtures × two methods, one warmup and three paired measurements. No sequence run or held-out run unless the single-step dev gate passes.",
+  "stop_conditions": [
+    "Any retry on a disallowed failure reason, repeated retry, stale/lost point retry, or retry beyond the correction bound.",
+    "Any retry acceptance that bypasses baseline checks, raises gross errors, or changes IDs/visibility/lineage.",
+    "Any cancellation, output parity, numerical, runtime, or provenance failure.",
+    "Development gate failure; reserved test seeds remain unopened."
+  ],
+  "limitations": ["Synthetic single-step results do not establish long-sequence drift or DMD behavior.", "A rescue is not correct unless independently confirmed against offline fixture truth.", "The research option remains opt-in; M1/M2 defaults are not changed."]
+}

@@ -1,0 +1,97 @@
+{
+  "experiment_id": "QALT-PHOTO-V2-01",
+  "evidence_class": "synthetic-development-then-locked-test",
+  "status": "preregistered-before-implementation-and-execution",
+  "hypothesis": "An affine photometric refinement activated only when a well-textured, unsaturated, coarse-aligned patch shows a strong, spatially coherent gain/bias relationship can recover illumination-shifted LK tracks while preserving baseline output exactly whenever the activation gate rejects the patch.",
+  "source_checkpoint_before_implementation": "4f7c04f24ac1ce05de4d443c3f0a3a709b8dde6e",
+  "dev_seeds": [46801, 46807],
+  "reserved_test_seeds": [46813, 46819],
+  "width": 256,
+  "height": 192,
+  "motion_px": {"dx": 1.0, "dy": 0.35},
+  "lk_config": {
+    "window_size": 21,
+    "max_level": 3,
+    "max_iterations": 30,
+    "epsilon": 0.01,
+    "min_eigenvalue": 0.00001,
+    "coarse_search_radius": 4,
+    "coarse_search_min_margin": 0.00001
+  },
+  "methods": ["legacy-m2", "always-on-affine-control", "conditional-affine-v2"],
+  "activation_hypothesis": "Single gate: at the coarse-aligned location, require valid in-bounds samples, source and target variance above the frozen floor, low clipping, finite bounded affine fit, substantial zero-mean correlation and affine residual improvement, and a non-trivial fitted gain or bias. All statistics are computed from current source/target tracker-visible pixels only. If any check fails, invoke the untouched legacy LK path and preserve its prediction/state exactly.",
+  "activation_constants_frozen_before_run": {
+    "minimum_source_and_target_variance": 0.0001,
+    "maximum_clipped_sample_fraction_per_patch": 0.02,
+    "minimum_absolute_gain_delta": 0.08,
+    "maximum_absolute_gain_delta": 0.5,
+    "maximum_absolute_bias": 0.25,
+    "minimum_zero_mean_correlation": 0.9,
+    "maximum_affine_residual_over_raw_residual": 0.55,
+    "minimum_target_to_source_gradient_energy_ratio": 0.5,
+    "maximum_target_to_source_gradient_energy_ratio": 2.0
+  },
+  "fixture_families": {
+    "positive_photometric": {
+      "brightness_offset": {"brightness": 24},
+      "exposure_gain": {"exposure": 1.2},
+      "contrast_change": {"contrast": 1.15},
+      "mixed_gain_bias": {"exposure": 1.2, "contrast": 1.1, "brightness": 16},
+      "gradual_illumination": {"brightness": 24, "gradient": 0.08},
+      "sudden_illumination": {"brightness": 32}
+    },
+    "negative_controls": [
+      "clean",
+      "gaussian_noise_sigma_5",
+      "mild_blur_radius_2",
+      "partial_occlusion_20_percent",
+      "motion_only_translation",
+      "low_texture",
+      "saturated_patch",
+      "repetitive_texture",
+      "boundary_patch"
+    ]
+  },
+  "changed_factor": "Photometric policy activation and, only when accepted, affine gain/bias refinement; all LK, FB, coarse-search, image, seed, and scoring settings otherwise held fixed.",
+  "controlled_factors": [
+    "Each method receives identical immutable input bytes and semantic IDs.",
+    "Runtime policy receives image pixels and current tracker state only; fixture-family labels and expected coordinates are available only to offline scoring.",
+    "No DMD, gold, held-out, future-frame, or ground-truth input is permitted in tracking or activation.",
+    "M1/M2 defaults, legacy config hashes, and frozen historical artifacts remain unchanged.",
+    "Method order is paired and rotated by seed/family; cache is disabled for the accuracy screen."
+  ],
+  "metrics": [
+    "eligible/proposed coverage",
+    "common-support NME and pixel mean/median/p95",
+    "PCK@5px and gross errors >5px",
+    "first loss and carried loss",
+    "per-family activation, false activation, missed activation, and rejection reasons",
+    "inactive exact prediction/state/semantic-ID parity",
+    "runtime median/p95 and candidate-to-baseline ratio"
+  ],
+  "selection_gates": {
+    "inactive_output_exact_parity_required": true,
+    "illumination_mean_error_relative_improvement_minimum_per_family": 0.1,
+    "negative_control_coverage_drop_max_absolute": 0.01,
+    "clean_and_noise_mean_error_increase_max_px": 0.01,
+    "no_negative_control_gross_error_increase": true,
+    "false_activation_rate_max_negative_controls": 0.02,
+    "false_activation_rate_max_each_occlusion_blur_low_texture_repetitive_saturated_boundary_family": 0,
+    "missed_activation_rate_max_positive_controls": 0.25,
+    "runtime_median_and_p95_ratio_maximum_per_family": 1.25,
+    "every_dev_seed_and_each_illumination_family_must_pass": true
+  },
+  "stop_conditions": [
+    "Any inactive-path prediction, status, visibility, reason, or semantic-ID parity failure.",
+    "Any low-variance, invalid, clipped, blurred, occluded, repetitive, or boundary patch accepted contrary to the frozen activation policy.",
+    "Any NaN, unbounded parameter, semantic mismatch, cancellation regression, gross-error increase, or runtime budget breach.",
+    "Development gate failure; reserved test seeds remain unopened."
+  ],
+  "test_policy": "Run the reserved test split once only if the frozen development gate passes; freeze implementation/source/config hashes first. No tuning or gate changes after either split is opened.",
+  "runtime_budget": "Single-step paired screening only until its gate passes; at most two 120-frame sequences on dev before any sequence test is considered. No held-out sequence run without a separate frozen protocol.",
+  "limitations": [
+    "Synthetic patch results do not establish real-face behavior or DMD accuracy.",
+    "A photometric fit is not a calibrated confidence estimate.",
+    "No product default or product candidate is approved by this experiment."
+  ]
+}

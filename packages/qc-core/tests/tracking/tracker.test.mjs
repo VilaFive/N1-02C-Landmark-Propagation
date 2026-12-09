@@ -7,8 +7,10 @@ import {
   createLucasKanadeTracker,
   createStepTracker,
   forwardBackwardError,
+  estimateMotionPrior,
   passesForwardBackwardCheck,
   trackPairWithDiagnostics,
+  trackReferencePairForResearch,
 } from "../../../../dist/packages/qc-core/src/tracking/index.js";
 import {validateStepInput, validateStepOutput} from "../../../../dist/packages/qc-core/src/tracking/validation.js";
 import {buildPyramid, centralGradient, estimateCoarseDisplacement, rgbaToGray, sampleBilinear} from "../../../../dist/packages/qc-core/src/tracking/image.js";
@@ -1183,7 +1185,19 @@ test("opt-in step diagnostics classify stages and preserve exact output", async 
   assert.ok(traces[0].every(trace => trace.previousFrameIndex === 0 && trace.nextFrameIndex === 1));
   assert.equal(stages.length, 1);
   assert.ok(stages[0].trackerMs > 0);
+  assert.ok("lk_patch_allocation_ms" in stages[0].stagesMs);
+  assert.ok("lk_gradient_calculation_exclusive_ms" in stages[0].stagesMs);
+  assert.ok("lk_bilinear_interpolation_estimated_ms" in stages[0].stagesMs);
+  assert.ok("lk_residual_calculation_exclusive_ms" in stages[0].stagesMs);
+  assert.ok("lk_forward_exclusive_ms" in stages[0].stagesMs);
+  assert.ok("lk_backward_exclusive_ms" in stages[0].stagesMs);
+  assert.ok(stages[0].stagesMs.lk_forward_exclusive_ms > 0);
+  assert.ok(stages[0].stagesMs.lk_backward_exclusive_ms > 0);
+  assert.ok("fb_check" in stages[0].stagesMs);
+  assert.ok("output_validation" in stages[0].stagesMs);
   for (const duration of Object.values(stages[0].stagesMs)) assert.ok(Number.isFinite(duration) && duration >= 0);
+  const stageTotal = Object.values(stages[0].stagesMs).reduce((sum, duration) => sum + duration, 0);
+  assert.ok(stageTotal <= stages[0].trackerMs * 1.2 + 5, `stage counters appear nested or over-counted: ${stageTotal}ms / ${stages[0].trackerMs}ms`);
   assert.ok(traces.flat().every(trace => "failureUpdateStepMagnitude" in trace));
   assert.ok(traces.flat().every(trace => !("failureConvergenceResidual" in trace)));
   const throwing = await createStepTracker("m2", {...config, diagnosticSink: () => {throw Error("observer");}});
@@ -1425,4 +1439,59 @@ test("textureless and boundary stress outputs contain no invalid coordinates", a
     point.position === null ||
     (Number.isFinite(point.position.x) && Number.isFinite(point.position.y) &&
       point.position.x >= 0 && point.position.x < width && point.position.y >= 0 && point.position.y < height)));
+});
+
+test("motion prior robustly rejects a gross displacement outlier", () => {
+  assert.deepEqual(estimateMotionPrior([
+    {x: 3, y: -2}, {x: 3.2, y: -1.9}, {x: 2.9, y: -2.1}, {x: 80, y: 40},
+  ]), {x: 3, y: -2});
+  assert.equal(estimateMotionPrior([{x: 1, y: 2}, {x: Number.NaN, y: 0}]), null);
+  assert.equal(estimateMotionPrior([{x: 1, y: 2}]), null);
+});
+
+test("opt-in motion prior shifts coarse search around prior motion", async () => {
+  const width = 96;
+  const height = 96;
+  const sourcePixels = makeTexture(width, height, 46046);
+  const targetPixels = transformTexture(sourcePixels, width, height, {dx: 12, dy: -6});
+  const source = await rgbaToGray(sourcePixels, width, height, signal());
+  const target = await rgbaToGray(targetPixels, width, height, signal());
+  const sourcePyramid = await buildPyramid(source, 0, 21, signal());
+  const targetPyramid = await buildPyramid(target, 0, 21, signal());
+  const noPrior = await estimateCoarseDisplacement(sourcePyramid, targetPyramid, {x: 48, y: 48}, 21, 4, 0, signal());
+  const withPrior = await estimateCoarseDisplacement(sourcePyramid, targetPyramid, {x: 48, y: 48}, 21, 4, 0, signal(), true, false, undefined, {x: 12, y: -6});
+  assert.ok(!noPrior?.ok || Math.hypot(noPrior.displacement.x - 12, noPrior.displacement.y + 6) > 3,
+    "search without a prior should not recover the known translation accurately");
+  assert.equal(withPrior?.ok, true);
+  assert.deepEqual(withPrior.displacement, {x: 12, y: -6});
+});
+
+test("motion prior is opt-in and has a distinct algorithm/config identity", async () => {
+  const baseline = await createStepTracker("m1");
+  const experimental = await createStepTracker("m1", {motionPriorEnabled: true});
+  assert.equal(baseline.effectiveConfig.motionPriorEnabled, undefined);
+  assert.equal(experimental.effectiveConfig.motionPriorEnabled, true);
+  assert.notEqual(experimental.algorithm, baseline.algorithm);
+  assert.notEqual(experimental.configHash, baseline.configHash);
+});
+
+test("research reference-to-target entry point accepts honest non-adjacent frame identities", async () => {
+  const pair = makePair({transform: {dx: 2, dy: -1}});
+  pair.input.next.key.frameIndex = 5;
+  const regular = await trackPairWithDiagnostics(pair.input, signal(), "m1", config);
+  assert.equal(regular.result.status, "unavailable", "production pair API must keep adjacent-frame validation");
+  const research = await trackReferencePairForResearch(pair.input, signal(), "m1", config);
+  assert.equal(research.result.status, "available");
+  assert.equal(research.result.frame.key.frameIndex, 5);
+  assert.equal(research.result.frame.algorithm, "lucas-kanade-reference-research-v1");
+  const badOrder = {...pair.input, next: {...pair.input.next, key: {...pair.input.next.key, frameIndex: 0}}};
+  assert.equal((await trackReferencePairForResearch(badOrder, signal(), "m1", config)).result.status, "unavailable");
+  const withLost = structuredClone(pair.input);
+  const lostPoint = pointById(withLost.seed, 0);
+  lostPoint.position = null;
+  lostPoint.visibility = "unknown";
+  lostPoint.state = "lost";
+  const preserved = await trackReferencePairForResearch(withLost, signal(), "m1", config);
+  assert.equal(preserved.result.status, "available");
+  assert.equal(pointById(preserved.result.frame, 0).position, null, "research reference tracking must not revive lost points");
 });

@@ -3,12 +3,27 @@ import {createHash} from "node:crypto";
 import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {deflateSync} from "node:zlib";
 import test, {after, before} from "node:test";
 import {validateTrackingManifest} from "./manifest-preflight.mjs";
 
 let tempRoot, batchRoot, outputPath, manifestPath, pngBytes, manifest;
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const json = value => `${JSON.stringify(value)}\n`;
+function crc32(bytes) {
+  let crc=0xffffffff;
+  for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+  return (crc^0xffffffff)>>>0;
+}
+function pngChunk(type,data) {
+  const typeBytes=Buffer.from(type), result=Buffer.alloc(data.length+12);
+  result.writeUInt32BE(data.length,0); typeBytes.copy(result,4); data.copy(result,8);
+  result.writeUInt32BE(crc32(result.subarray(4,8+data.length)),8+data.length); return result;
+}
+function makePng(compressed=deflateSync(Buffer.from([0,12,34,56,255]))) {
+  const ihdr=Buffer.alloc(13); ihdr.writeUInt32BE(1,0); ihdr.writeUInt32BE(1,4); ihdr[8]=8; ihdr[9]=6;
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),pngChunk("IHDR",ihdr),pngChunk("IDAT",compressed),pngChunk("IEND",Buffer.alloc(0))]);
+}
 
 async function writeFixture(nextManifest = manifest, seedValue = null) {
   const seed = seedValue ?? {sequence_id:"S03", original_frame:700, revision:"synthetic-reviewed-seed",
@@ -33,7 +48,7 @@ before(async () => {
   await mkdir(batchRoot);
   outputPath = join(tempRoot,"freeze-r01");
   manifestPath = join(batchRoot,"manifest.json");
-  pngBytes = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mocAAAAASUVORK5CYII=","base64");
+  pngBytes = makePng();
   const config = {method:"M1",windowSize:21,maxLevel:3};
   const configSha = hash(Buffer.from(JSON.stringify(config)));
   manifest = {schema:"vf046-tracking-manifest-v1",schema_version:1,round_id:"R02-synthetic",sequence_id:"S03",
@@ -86,6 +101,19 @@ test("rejects mapping gaps, changed dimensions, bad image hashes and unsupported
   await writeFixture();
 });
 
+test("rejects truncated PNGs and valid-header PNGs with corrupt compressed pixels", async () => {
+  await writeFixture();
+  const badCrc=Buffer.from(pngBytes); badCrc[badCrc.length-1]^=1;
+  for (const [badBytes, expected] of [[pngBytes.subarray(0,pngBytes.length-5),/incomplete PNG payload/],
+    [makePng(Buffer.from("not a zlib stream")),/invalid PNG compressed image data/], [badCrc,/PNG chunk CRC mismatch/]]) {
+    const badPath=join(batchRoot,"S03-0.png"); await writeFile(badPath,badBytes);
+    const value=JSON.parse(await readFile(manifestPath,"utf8")); value.frames[0].sha256=hash(badBytes);
+    await writeFile(manifestPath,json(value));
+    await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath}),expected);
+    await writeFixture();
+  }
+});
+
 test("rejects prototype path escape, forbidden roles, and a symlink", async t => {
   const traversal = structuredClone(manifest); traversal.frames[0].path = "../outside.png";
   await writeFixture(traversal);
@@ -109,9 +137,27 @@ test("fails closed on config/source/runtime mutations, missing real review, outp
   await writeFixture();
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,expectedSourceHead:"c".repeat(40)}),/Source revision mismatch/);
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,expectedRuntimeSha256:{tracker:"c".repeat(64)}}),/Runtime checksum identity mismatch/);
+  const approved = await validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedConfigSha256:manifest.algorithm.config_sha256, expectedAlgorithmId:manifest.algorithm.algorithm_id,
+    expectedMethod:manifest.algorithm.method, expectedCandidateId:manifest.algorithm.candidate_id});
+  assert.equal(approved.status,"validated");
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedConfigSha256:"c".repeat(64)}),/trusted approved config/);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedAlgorithmId:"trusted-algorithm"}),/trusted approved algorithm/);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedMethod:"M2"}),/trusted approved method/);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedCandidateId:"trusted-candidate"}),/trusted approved candidate/);
   const invalid = structuredClone(manifest); invalid.algorithm.effective_config.windowSize = 31;
   await writeFixture(invalid);
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath}),/Effective config checksum mismatch/);
+  const selfDeclared = structuredClone(manifest);
+  selfDeclared.algorithm.effective_config.windowSize = 31;
+  selfDeclared.algorithm.config_sha256 = hash(Buffer.from(JSON.stringify(selfDeclared.algorithm.effective_config)));
+  await writeFixture(selfDeclared);
+  await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath,
+    expectedConfigSha256:manifest.algorithm.config_sha256}),/trusted approved config/);
   const real = structuredClone(manifest); real.evidence_class = "authorized-local-dmd"; real.reviewed_seed.status = "pending_review";
   await writeFixture(real);
   await assert.rejects(validateTrackingManifest({manifestPath,batchRoot,outputPath}),/Real-data manifest requires reviewed seed/);

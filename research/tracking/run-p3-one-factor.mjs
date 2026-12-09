@@ -7,6 +7,7 @@ import {dirname, isAbsolute, relative, resolve, sep} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 import {createCopyTracker, trackPairWithDiagnostics} from "../../dist/packages/qc-core/src/tracking/index.js";
 import {aggregateSyntheticFrames, commonSupportNme, eyeCornerMidpointNormalizer, scoreSyntheticFrame} from "./p3-synthetic-metrics.mjs";
+import {selectOneFactorCandidate, validateProposalCorrectness} from "./candidate-selection.mjs";
 import {makeValidationPair} from "./validation-fixtures.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -32,6 +33,8 @@ function summarizePair(runResult, fixture, normalizer, id, seed, difficulty, gro
     thresholdPx: 5, regionForId: semanticId => semanticId <= 4 ? "left_eyebrow" : semanticId <= 9 ? "right_eyebrow" :
       semanticId <= 13 ? "nose" : semanticId <= 21 ? "left_eye" : semanticId <= 29 ? "right_eye" :
         semanticId <= 41 ? "outer_lip" : "inner_lip"});
+  const correctnessPass = validateProposalCorrectness({status:runResult.result.status, predictions,
+    expectedIds:fixture.expected.map(point => point.semanticId), width:fixture.metadata.width, height:fixture.metadata.height});
   return {experiment_id: experimentId, fixture_id: id, seed, difficulty, family: group, arm, method,
     eligible: score.eligible, proposed: score.proposed, lost: score.lost, coverage: score.coverage,
     pixel_mean: score.pixelMean, pixel_median: score.pixelMedian, pixel_p95: score.pixelP95,
@@ -39,6 +42,7 @@ function summarizePair(runResult, fixture, normalizer, id, seed, difficulty, gro
     conditional_pck_at_5px: score.conditionalPck, runtime_ms: runResult.elapsedMs,
     first_loss_ids: runResult.result.status === "available" ? runResult.result.frame.faces.flatMap(face => face.points
       .filter(point => point.position === null).map(point => point.semanticId)) : fixture.eligible,
+    correctness_pass: correctnessPass,
     diagnostics: runResult.diagnostics.map(row => ({semanticId: row.semanticId, reason: row.reason,
       failureMinEigenvalue: row.failureMinEigenvalue, failedLevel: row.failedLevel,
       forwardIterationsByLevel: row.forwardIterationsByLevel, backwardIterationsByLevel: row.backwardIterationsByLevel})),
@@ -114,31 +118,45 @@ async function main() {
         : expPairs.reduce((sum, row) => sum + (row.common_nme_candidate ?? 0) * row.common_slots, 0);
       const groupCoverage = Object.fromEntries([...new Set(rows.map(row => row.difficulty))].map(group => [group,
         (() => { const xs = rows.filter(row => row.difficulty === group); const eligible = xs.reduce((sum, row) => sum + row.eligible, 0); return eligible ? xs.reduce((sum, row) => sum + row.proposed, 0) / eligible : null; })()]));
+      const groupPck = Object.fromEntries([...new Set(rows.map(row => row.difficulty))].map(group => [group,
+        (() => { const xs = rows.filter(row => row.difficulty === group); const eligible = xs.reduce((sum, row) => sum + row.eligible, 0); return eligible ? xs.reduce((sum, row) => sum + row.score.rows.filter(point => point.pck).length, 0) / eligible : null; })()]));
+      const hardRows = rows.filter(row => row.difficulty === "hard");
+      const hardEligible = hardRows.reduce((sum, row) => sum + row.eligible, 0);
       summaries.push({experiment_id: experiment.id, arm, ...aggregate,
         runtime_median_ms: median(rows.map(row => row.runtime_ms)), runtime_p95_ms: percentile(rows.map(row => row.runtime_ms), 0.95),
         common_nme_mean: supportSlots ? commonNmeWeighted / supportSlots : null,
-        coverage_by_difficulty: groupCoverage});
+        common_support_slots: supportSlots, coverage_by_difficulty: groupCoverage, pck_by_difficulty: groupPck,
+        hard_pck: hardEligible ? hardRows.reduce((sum, row) => sum + row.score.rows.filter(point => point.pck).length, 0) / hardEligible : null,
+        gross_errors: rows.reduce((sum, row) => sum + row.score.errors.filter(error => error > 5).length, 0),
+        correctness_pass: rows.every(row => row.correctness_pass)});
     }
   }
   const comparison = matrix.planned_experiments.map(experiment => {
     const baseline = summaries.find(row => row.experiment_id === experiment.id && row.arm === "baseline");
     const candidate = summaries.find(row => row.experiment_id === experiment.id && row.arm === "candidate");
-    const nmeGain = baseline.common_nme_mean > 0 ? (baseline.common_nme_mean - candidate.common_nme_mean) / baseline.common_nme_mean : null;
+    const selection = selectOneFactorCandidate({commonNme: baseline.common_nme_mean, commonSupportSlots: baseline.common_support_slots,
+      coverage: baseline.coverage, coverageByDifficulty: baseline.coverage_by_difficulty,
+      pck: baseline.pck, pckByDifficulty: baseline.pck_by_difficulty, hardPck: baseline.hard_pck,
+      pixelP95: baseline.pixelP95, grossErrors: baseline.gross_errors,
+      runtimeMedian: baseline.runtime_median_ms, runtimeP95: baseline.runtime_p95_ms},
+    {commonNme: candidate.common_nme_mean, commonSupportSlots: candidate.common_support_slots,
+      coverage: candidate.coverage, coverageByDifficulty: candidate.coverage_by_difficulty,
+      pck: candidate.pck, pckByDifficulty: candidate.pck_by_difficulty, hardPck: candidate.hard_pck,
+      pixelP95: candidate.pixelP95, grossErrors: candidate.gross_errors,
+      runtimeMedian: candidate.runtime_median_ms, runtimeP95: candidate.runtime_p95_ms,
+      correctnessPass: candidate.correctness_pass});
     const coverageChange = candidate.coverage - baseline.coverage;
-    const pckPass = candidate.pck >= baseline.pck;
-    const p95Pass = candidate.pixelP95 <= baseline.pixelP95 + 0.5;
-    const runtimePass = candidate.runtime_median_ms <= baseline.runtime_median_ms * 1.2 && candidate.runtime_p95_ms <= baseline.runtime_p95_ms * 1.2;
-    const coveragePass = coverageChange >= -0.01 - 1e-12;
-    const qualityPass = nmeGain !== null && nmeGain >= 0.05;
     return {experiment_id: experiment.id, factor: experiment.factor, candidate_value: experiment.values[1],
-      common_nme_relative_gain: nmeGain, absolute_coverage_change: coverageChange,
+      common_nme_relative_gain: selection.commonNmeRelativeGain, absolute_coverage_change: coverageChange,
       baseline_coverage: baseline.coverage, candidate_coverage: candidate.coverage,
       baseline_pck: baseline.pck, candidate_pck: candidate.pck,
+      baseline_hard_pck: baseline.hard_pck, candidate_hard_pck: candidate.hard_pck,
+      baseline_coverage_by_difficulty: baseline.coverage_by_difficulty, candidate_coverage_by_difficulty: candidate.coverage_by_difficulty,
+      baseline_gross_errors: baseline.gross_errors, candidate_gross_errors: candidate.gross_errors,
       baseline_pixel_p95: baseline.pixelP95, candidate_pixel_p95: candidate.pixelP95,
       baseline_runtime_median_ms: baseline.runtime_median_ms, candidate_runtime_median_ms: candidate.runtime_median_ms,
       baseline_runtime_p95_ms: baseline.runtime_p95_ms, candidate_runtime_p95_ms: candidate.runtime_p95_ms,
-      quality_pass: qualityPass, coverage_pass: coveragePass, pck_pass: pckPass, p95_pass: p95Pass,
-      runtime_pass: runtimePass, selection_eligible: qualityPass && coveragePass && pckPass && p95Pass && runtimePass};
+      ...selection.gates, selection_eligible: selection.selectionEligible};
   });
   const env = {node: process.version, platform: process.platform, arch: process.arch, cpu: cpus()[0]?.model ?? "unknown"};
   const manifest = {evidence: "synthetic-only", protocol_sha256: hash(protocolBytes), matrix_sha256: hash(matrixBytes),

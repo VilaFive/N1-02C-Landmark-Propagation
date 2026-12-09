@@ -1,0 +1,39 @@
+{
+  "experiment_id": "Q7-MEMORY-SYNTH-01",
+  "status": "preregistered-before-execution",
+  "hypothesis": "Repeated short synthetic StepTracker sequences with cache off will not show monotonic post-GC growth in JS heap and array-buffer memory beyond normal allocator/runtime retention.",
+  "source_sha": "emitted by runner at execution",
+  "algorithm_identity": "M1 lucas-kanade-pyramidal-v2; cache off",
+  "effective_config": {
+    "windowSize": 21,
+    "maxLevel": 2,
+    "maxIterations": 30,
+    "epsilon": 0.01,
+    "minEigenvalue": 0.00001,
+    "fbThreshold": 2,
+    "coarseSearchEnabled": true,
+    "coarseSearchRadius": 4,
+    "coarseSearchMinMargin": 0.00001,
+    "pyramidReuseEnabled": false
+  },
+  "sequences": {
+    "warmup_count": 1,
+    "measured_count": 4,
+    "measured_seeds": [46307, 46313, 46319, 46321],
+    "frames_per_sequence": 12,
+    "image_size": [128, 96],
+    "motion_px_per_frame": [0.7, 0.3]
+  },
+  "samples": ["rss", "heapUsed", "external", "arrayBuffers", "peak sampled values", "sequence runtime", "frame-level checkpoints"],
+  "resource_budget": {
+    "max_runtime_minutes": 10,
+    "max_rss_bytes": 2147483648
+  },
+  "stop_rule": "Stop on failed validation, non-finite memory sample, provenance/config mismatch, output overwrite or resource-budget breach.",
+  "interpretation_limits": [
+    "Synthetic-only and one process/runtime.",
+    "RSS retention alone does not establish a memory leak.",
+    "GC is sampled explicitly when available; allocator retention and runtime caches remain possible.",
+    "No private image, DMD seed or gold is read."
+  ]
+}

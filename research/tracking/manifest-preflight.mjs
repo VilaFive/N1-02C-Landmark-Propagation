@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {inflateSync} from "node:zlib";
 import {lstat, readFile, realpath} from "node:fs/promises";
 import {isAbsolute, relative, resolve, sep} from "node:path";
 
@@ -28,13 +29,88 @@ async function containedFile(root, relativePath, label) {
   return canonical;
 }
 
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function paeth(a, b, c) {
+  const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+
 function readPngDimensions(bytes, label) {
   const signature = Buffer.from([137,80,78,71,13,10,26,10]);
-  if (bytes.length < 24 || !bytes.subarray(0,8).equals(signature) || bytes.toString("ascii",12,16) !== "IHDR") {
+  if (bytes.length < 45 || !bytes.subarray(0,8).equals(signature)) {
     throw new Error(`${label}: unsupported or malformed PNG header`);
   }
-  const width = bytes.readUInt32BE(16), height = bytes.readUInt32BE(20);
-  if (!width || !height) throw new Error(`${label}: invalid PNG dimensions`);
+  let offset = 8, width, height, channels, sawHeader = false, sawPalette = false, sawData = false, endedData = false, sawEnd = false;
+  const compressed = [];
+  while (offset + 12 <= bytes.length) {
+    const length = bytes.readUInt32BE(offset);
+    const chunkEnd = offset + 12 + length;
+    if (chunkEnd > bytes.length) throw new Error(`${label}: truncated PNG chunk`);
+    const typeBytes = bytes.subarray(offset + 4, offset + 8);
+    const type = typeBytes.toString("ascii");
+    if (!/^[A-Za-z]{4}$/.test(type) || typeBytes[2] & 0x20) throw new Error(`${label}: invalid PNG chunk type`);
+    const data = bytes.subarray(offset + 8, offset + 8 + length);
+    const expectedCrc = bytes.readUInt32BE(offset + 8 + length);
+    if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== expectedCrc) throw new Error(`${label}: PNG chunk CRC mismatch (${type})`);
+    if (!sawHeader && type !== "IHDR") throw new Error(`${label}: IHDR must be the first PNG chunk`);
+    if (type === "IHDR") {
+      if (sawHeader || length !== 13) throw new Error(`${label}: invalid PNG IHDR`);
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      const bitDepth = data[8], colorType = data[9];
+      channels = ({0: 1, 2: 3, 4: 2, 6: 4})[colorType];
+      if (!width || !height || bitDepth !== 8 || !channels || data[10] !== 0 || data[11] !== 0 || data[12] !== 0) {
+        throw new Error(`${label}: unsupported PNG dimensions, color type, bit depth, or encoding`);
+      }
+      sawHeader = true;
+    } else if (type === "PLTE") {
+      if (sawData || sawPalette || channels === 1 || length < 3 || length > 768 || length % 3) throw new Error(`${label}: invalid PNG palette`);
+      sawPalette = true;
+    } else if (type === "IDAT") {
+      if (endedData || sawEnd) throw new Error(`${label}: nonconsecutive PNG image data`);
+      compressed.push(data); sawData = true;
+    } else if (type === "IEND") {
+      if (length !== 0 || !sawData || sawEnd) throw new Error(`${label}: invalid PNG end chunk`);
+      sawEnd = true;
+      offset = chunkEnd;
+      break;
+    } else {
+      if (sawData) endedData = true;
+      if ((typeBytes[0] & 0x20) === 0) throw new Error(`${label}: unsupported critical PNG chunk (${type})`);
+    }
+    if (sawData && type !== "IDAT") endedData = true;
+    offset = chunkEnd;
+  }
+  if (!sawHeader || !sawData || !sawEnd || offset !== bytes.length) throw new Error(`${label}: incomplete PNG payload`);
+  const rowBytes = width * channels;
+  const decodedLength = (rowBytes + 1) * height;
+  if (!Number.isSafeInteger(decodedLength) || decodedLength > 256 * 1024 * 1024) throw new Error(`${label}: decoded PNG payload is too large`);
+  let scanlines;
+  try { scanlines = inflateSync(Buffer.concat(compressed), {maxOutputLength: decodedLength}); }
+  catch { throw new Error(`${label}: invalid PNG compressed image data`); }
+  if (scanlines.length !== decodedLength) throw new Error(`${label}: decoded PNG payload length mismatch`);
+  let previous = Buffer.alloc(rowBytes), cursor = 0;
+  for (let y = 0; y < height; y++) {
+    const filter = scanlines[cursor++];
+    if (filter > 4) throw new Error(`${label}: unsupported PNG scanline filter`);
+    const row = Buffer.from(scanlines.subarray(cursor, cursor + rowBytes)); cursor += rowBytes;
+    for (let x = 0; x < rowBytes; x++) {
+      const left = x >= channels ? row[x - channels] : 0;
+      const above = previous[x];
+      const upperLeft = x >= channels ? previous[x - channels] : 0;
+      const predictor = filter === 0 ? 0 : filter === 1 ? left : filter === 2 ? above :
+        filter === 3 ? Math.floor((left + above) / 2) : paeth(left, above, upperLeft);
+      row[x] = (row[x] + predictor) & 0xff;
+    }
+    previous = row;
+  }
   return {width,height};
 }
 
@@ -61,6 +137,18 @@ function validateIdentity(manifest, expected) {
   if (hash(Buffer.from(JSON.stringify(algorithm.effective_config))) !== algorithm.config_sha256.toLowerCase()) {
     throw new Error("Effective config checksum mismatch");
   }
+  if (expected.configSha256 && algorithm.config_sha256.toLowerCase() !== expected.configSha256.toLowerCase()) {
+    throw new Error("Manifest config does not match trusted approved config");
+  }
+  if (expected.algorithmId && algorithm.algorithm_id !== expected.algorithmId) {
+    throw new Error("Manifest algorithm does not match trusted approved algorithm");
+  }
+  if (expected.method && algorithm.method !== expected.method) {
+    throw new Error("Manifest method does not match trusted approved method");
+  }
+  if (expected.candidateId && algorithm.candidate_id !== expected.candidateId) {
+    throw new Error("Manifest candidate does not match trusted approved candidate");
+  }
   if (expected.sourceHead && algorithm.source_head !== expected.sourceHead) throw new Error("Source revision mismatch");
   if (expected.runtimeSha256 && JSON.stringify(algorithm.runtime_sha256) !== JSON.stringify(expected.runtimeSha256)) {
     throw new Error("Runtime checksum identity mismatch");
@@ -76,14 +164,17 @@ function validateIdentity(manifest, expected) {
 }
 
 export async function validateTrackingManifest({manifestPath, batchRoot, outputPath, expectedSourceHead,
-  expectedRuntimeSha256, signal} = {}) {
+  expectedRuntimeSha256, expectedConfigSha256, expectedAlgorithmId, expectedMethod, expectedCandidateId,
+  signal} = {}) {
   if (!manifestPath || !batchRoot || !outputPath) throw new TypeError("Manifest, batch root, and output path are required");
   cancelled(signal);
   const root = await realpath(batchRoot);
   const manifestFile = await containedFile(root, relative(root, resolve(manifestPath)), "manifest");
   const manifestBytes = await readFile(manifestFile);
   const manifest = JSON.parse(manifestBytes.toString("utf8"));
-  validateIdentity(manifest, {sourceHead:expectedSourceHead, runtimeSha256:expectedRuntimeSha256});
+  if (expectedConfigSha256 && !SHA256.test(expectedConfigSha256)) throw new TypeError("Trusted config SHA-256 must be a 64-character hex digest");
+  validateIdentity(manifest, {sourceHead:expectedSourceHead, runtimeSha256:expectedRuntimeSha256,
+    configSha256:expectedConfigSha256, algorithmId:expectedAlgorithmId, method:expectedMethod, candidateId:expectedCandidateId});
   const output = resolve(outputPath);
   try { await lstat(output); throw new Error(`Refusing existing output revision: ${output}`); }
   catch (error) { if (error.code !== "ENOENT") throw error; }

@@ -1,0 +1,21 @@
+{
+  "experiment_id": "Q5-REFERENCE-DEV-02",
+  "evidence_class": "synthetic-development",
+  "source_sha": "emitted by runner from the committed protocol checkpoint",
+  "hypothesis": "Bounding adaptive anchor age at eight frames limits stale-reference mismatch; a same-step consecutive fallback for points rejected by the anchor can recover some coverage without automatically reviving points lost on earlier steps.",
+  "dev_seeds": [46501, 46507],
+  "untouched_test_seeds": [46513, 46519],
+  "width": 256,
+  "height": 192,
+  "frame_count": 120,
+  "motion": "x translation accelerates from 0.35 px/frame by 0.012 px/frame each step for frames 1–60, then reverses at −1.05 px/frame for frames 61–119; y translation is zero",
+  "strategies": ["consecutive-M2", "fixed-seed-reference", "adaptive-v2-bounded-age-8-with-consecutive-fallback"],
+  "changed_factor": "adaptive anchor maximum age and same-step fallback for active point slots rejected by the anchor reference",
+  "controlled_factors": ["same generated frame bytes per seed", "same VF50 seed", "same M2 config", "cache disabled", "same dimensions and taxonomy", "ground truth is used only by offline scoring"],
+  "metrics": ["coverage", "common-support NME", "PCK@5px", "gross errors >5px", "first/carried loss", "anchor age", "fallback count", "runtime median/p95", "drift at offsets 1/10/30/60/90/119"],
+  "offsets": [1, 10, 30, 60, 90, 119],
+  "selection_gates": {"coverage_drop_max_absolute": 0.01, "common_support_nme_relative_improvement_minimum": 0.10, "gross_errors_must_not_increase": true, "runtime_median_ratio_maximum": 1.25, "both_dev_seeds_must_pass": true},
+  "runtime_budget": "At most two 120-frame dev sequences × three strategies plus same-step fallback calls; no held-out run unless the dev gate passes.",
+  "provenance": "Record effective config hash, source SHA, protocol SHA, frame mapping and metrics. Do not inspect held-out seeds to tune or select.",
+  "notes": ["Fallback is attempted before a current-step lost decision and only for currently active IDs.", "IDs in the prior lost set are null in both anchor and consecutive references and remain lost.", "Synthetic results do not establish real-face accuracy; references remain offline-only internal state and never become reviewed seeds."]
+}

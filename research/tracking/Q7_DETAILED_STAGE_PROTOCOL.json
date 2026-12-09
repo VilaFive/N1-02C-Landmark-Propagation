@@ -1,0 +1,20 @@
+{
+  "schema": "vf046-q7-detailed-stage-protocol-v1",
+  "evidence_class": "synthetic-dev-only",
+  "hypothesis": "Sampled LK substage timers can attribute patch preparation, gradient/residual work and bilinear sampling without changing predictions; opt-in profiling overhead is measurable and remains separate from uninstrumented runtime.",
+  "source_sha": "emitted by the runner from the committed preregistration checkpoint",
+  "methods": ["M1", "M2"],
+  "changed_factor": "opt-in detailed LK stage timing enabled versus disabled",
+  "controlled_factors": ["same synthetic frame bytes and seed", "same algorithm defaults", "same method", "same Node process", "alternating measured order", "pyramid reuse disabled"],
+  "sequences": [
+    {"id": "medium-textured", "seed": 39107, "width": 256, "height": 192, "texture": "face-proxy", "transform": {"dx": 2, "dy": 1, "scale": 1.02, "rotation": 0.01}},
+    {"id": "low-texture", "seed": 39113, "width": 160, "height": 120, "texture": "low", "transform": {"dx": 1, "dy": 1}},
+    {"id": "repeated-pattern", "seed": 39119, "width": 256, "height": 192, "texture": "checker", "transform": {"dx": 2, "dy": 1}}
+  ],
+  "warmups_per_mode": 2,
+  "measured_repeats_per_mode": 9,
+  "reported_metrics": ["wall_ms median/p95", "tracker_ms median/p95", "stage median/p95", "exact prediction hash parity", "stage attribution sum / tracker time", "profiled versus unprofiled wall overhead"],
+  "selection_gates": "No algorithm candidate selection. Any prediction mismatch invalidates the profiling implementation. Timing overhead is reported, not used to change tracking defaults.",
+  "runtime_budget": "At most 120 measured tracker invocations plus 24 warmups; one local Node process; no DMD, gold, or held-out assets.",
+  "notes": ["Bilinear interpolation duration is an estimate from every 32nd sample call and is capped to its enclosing gradient or residual region if timer quantization overestimates it.", "Gradient and residual stages are exclusive of the sampled interpolation estimate; LK remainder is exclusive of those detail stages.", "Reference selection and output normalization are not operations in this pairwise StepTracker path; output validation is timed separately and reference-selection timing is not applicable here."]
+}
