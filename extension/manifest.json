@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "VilaFive N1-02C — CVAT Assistant (Dev)",
-  "version": "0.9.0",
-  "description": "Tracking proposals for approved CVAT local 2.83.0 jobs; separate synthetic-only Apply permission.",
+  "version": "0.10.2",
+  "description": "Tracking proposals for approved CVAT local 2.83.0 jobs; Apply only with a Lead per-job grant.",
   "permissions": ["storage"],
   "action": {
     "default_popup": "extension/demo.html"

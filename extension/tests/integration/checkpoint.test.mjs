@@ -45,7 +45,9 @@ test('native review points never appear as tracker proposals; stale explicit pro
  const frame={key,source:'live',profile:'vf50',width:100,height:100,algorithm:'native-unreviewed',faces:[{faceId:'driver',points:[{semanticId:0,position:{x:10,y:20},visibility:'visible',state:'review'}]}]};
  let s={status:'ready',frame,viewport:{a:1,b:0,c:0,d:1,e:0,f:0}};
  const adapter={mode:'live',getState:()=>s,subscribe:l=>{listener=l;return()=>{};}};
- const off=mountUi(env.root,adapter);const shadow=env.root.children[0].shadow;assert.equal(shadow.find('ring').getAttribute('d')||'','');
+ const off=mountUi(env.root,adapter);const shadow=env.root.children[0].shadow;
+ // Single overlay ring for proposals without the annotator group view (per-group rings come first).
+ const ring=shadow.all().filter(e=>e.attrs?.class==='ring'&&e.attrs.stroke==='#ffffff')[0];shadow.find=(c=>c==='ring'?ring:null);assert.equal(shadow.find('ring').getAttribute('d')||'','');
  s={...s,proposals:{...frame,algorithm:'synthetic-test-proposal'}};listener(s);env.win.runFrame();assert.match(shadow.find('ring').getAttribute('d'),/^M/);
  s={...s,proposals:{...s.proposals,key:{...key,revision:'old'}}};listener(s);env.win.runFrame();assert.equal(shadow.find('ring').getAttribute('d'),'');off();
 });

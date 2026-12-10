@@ -12,7 +12,8 @@ test('Apply while running retains Stop; Apply failure stays visible for retry',(
  assert.equal(running.action.id,'stop');assert.equal(running.secondaryAction.id,'apply');assert.equal(running.secondaryAction.enabled,true);
  const blocked=derive(a,'live',{phase:'running',canApply:false,reason:'Occluded cần xử lý: ID 6'},false,1);
  assert.equal(blocked.secondaryAction,undefined);assert.match(blocked.why,/Occluded.*6/);
- const failed=derive(a,'live',{phase:'done',canApply:true,reason:'Lỗi Apply: HTTP 503'},false,1);assert.match(failed.why,/Lỗi Apply/);assert.equal(failed.action.enabled,true);
+ // VF-FINAL: Apply is never the main action; after tracking it is the secondary (legacy) action, retry stays possible.
+ const failed=derive(a,'live',{phase:'done',canApply:true,reason:'Lỗi Apply: HTTP 503'},false,1);assert.match(failed.why,/Lỗi Apply/);assert.equal(failed.action,null);assert.equal(failed.secondaryAction.id,'apply');assert.equal(failed.secondaryAction.enabled,true);
 });
 
 test("overlay: projects proposals only; skips null, lost, seed, corrected", () => {
@@ -50,7 +51,9 @@ test("derive: Stop always available; resume needs capability; apply only when al
  assert.equal(derive(ready(frame([])),"live",{phase:"needs-seed"},false,0).action.enabled,false);
  assert.equal(derive(ready(frame([])),"live",{phase:"needs-seed",canResume:true},false,0).action.enabled,true);
  assert.equal(derive(ready(frame([])),"live",{phase:"done"},false,3).action,null);
- assert.equal(derive(ready(frame([])),"live",{phase:"done",canApply:true},false,3).action.id,"apply");
+ assert.equal(derive(ready(frame([])),"live",{phase:"done",canApply:true},false,3).action,null,"Apply is never the main action");
+ assert.equal(derive(ready(frame([])),"live",{phase:"done",canApply:true},false,3).secondaryAction.id,"apply");
+ assert.equal(derive(ready(frame([])),"live",{phase:"done",canApply:false},false,3).secondaryAction,undefined,"apply only when allowed");
  assert.match(derive(ready(frame([])),"live",{phase:"done"},false,3).note,/chưa duyệt/);
 });
 test("derive: meta shows adapter frame and range only when supplied; simulated flag marks mock", () => {

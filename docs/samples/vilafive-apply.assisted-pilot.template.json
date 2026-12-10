@@ -1,0 +1,25 @@
+{
+  "origin": "http://localhost:8080",
+  "version": "2.83.0",
+  "kind": "job",
+  "use": "assisted-pilot",
+  "grantedBy": "<TÊN LEAD>",
+  "grantedAt": "<ISO-8601, ví dụ 2026-12-11T09:00:00.000Z>",
+  "purpose": "<Mục đích, ví dụ: Assisted pilot của annotator X, task Assisted>",
+  "confirm": {
+    "localOnly": false,
+    "notGold": false,
+    "notManual": false,
+    "assistedPilot": false,
+    "reviewRequired": false,
+    "dataUse": false
+  },
+  "jobs": {
+    "<JOB_ID>": {
+      "taskId": "<TASK_ID>",
+      "sequenceId": "<SEQUENCE_ID, không chứa manual/gold/qc/r02>",
+      "first": "<FRAME ĐẦU ĐƯỢC APPLY>",
+      "last": "<FRAME CUỐI ĐƯỢC APPLY>"
+    }
+  }
+}
