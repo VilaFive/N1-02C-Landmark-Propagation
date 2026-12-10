@@ -22,6 +22,19 @@ from evaluator import (METHODS, NORMALIZER, checked_bytes, child, finite,
 DEV_NORMALIZER = {"id": NORMALIZER, "approval_status": "lead_approved_dev",
                   "approved_by": "PHai237", "approved_on": "2026-12-06",
                   "scope": "dev", "mentor_confirmed": False}
+R02_SPLITS = ("dev", "locked_eval", "eval_only")
+R02_REQUIRED_SEQUENCES = ("S01", "S02", "S03", "S04", "S05")
+R02_DMD_EXPECTED_COUNTS = {"sequences": 5, "methods": 3, "manifests": 15,
+                           "input_frames_unique": 600, "nominal_target_slots": 89250,
+                           "landmarks_per_target": 50}
+LOCKED_SEQUENCE_SPLITS = {"S01": "dev", "S02": "dev", "S03": "locked_eval",
+                          "S04": "locked_eval", "S05": "eval_only"}
+R02_PROTOCOL = {"id": "vf047-r02-protocol-v1", "normalizer_id": NORMALIZER,
+                "pck_threshold_px": 5.0, "pck_visibility_scope": "visible_eligible",
+                "pck_lost_counts_as_fail": True, "pixel_percentiles": ["median", "p95"],
+                "approval_status": "lead_approved_r02", "approved_by": "PHai237",
+                "approved_on": "2026-12-09", "splits": LOCKED_SEQUENCE_SPLITS,
+                "mentor_confirmed": False}
 
 
 def digest(value, length=64):
@@ -80,18 +93,20 @@ def has_identity(text, identity):
     return isinstance(text, str) and re.search(r"(?<![a-z0-9_-])" + re.escape(identity) + r"(?![a-z0-9_-])", text, re.I) is not None
 
 
-def reviewed_xml_gold(root, entry):
+def reviewed_xml_gold(root, entry, allowed_batch_revisions=("r02",)):
     """Bind an actual human decision to the whole conversion request first.
 
     XML is the authoritative export here, not a fabricated native JSON. Source
-    annotation r3/r2/r02 and evaluation batch r02 are separate identities.
+    annotation r3/r2/r02/Sxx-BP1-YYYYMMDD-rNN and evaluation batch revision are
+    separate identities.
     """
     from gold_xml import CONVERTER, SOURCE_FORMAT, check_source_manifest, convert
-    require(entry.get("revision") == "r02" and entry.get("review_status") == "reviewed",
+    batch_rev = entry.get("revision")
+    require(batch_rev in allowed_batch_revisions and entry.get("review_status") == "reviewed",
             "Gold batch revision/review missing; labels not opened")
     request = read_json(artifact(root, entry["review_request"]))
     decision = read_json(artifact(root, entry["decision"]))
-    require(request.get("schema") == "vf047-gold-review-request-v1" and request.get("batch_revision") == "r02"
+    require(request.get("schema") == "vf047-gold-review-request-v1" and request.get("batch_revision") == batch_rev
             and request.get("guideline") == "VF50-BP1" and request.get("converter") == CONVERTER
             and request.get("source_format") == SOURCE_FORMAT and request.get("frame_index_kind") == "original",
             "Gold request protocol mismatch; labels not opened")
@@ -127,17 +142,17 @@ def reviewed_xml_gold(root, entry):
     return normalized, index_objects(normalized), request
 
 
-def reviewed_bundle(root, entry, kind):
+def reviewed_bundle(root, entry, kind, allowed_batch_revisions=("r02",)):
     """Review metadata/decision are read and checked BEFORE annotation bytes.
 
-    Supports existing seed release manifests. New gold r02 releases use the same
+    Supports existing seed release manifests. New gold r02/R02 releases use the same
     fields plus release_revision and original_frames. Never creates approvals.
     """
     require(entry.get("review_status") == "reviewed", f"{kind}: missing independent review; labels not opened")
     if kind == "gold" and entry.get("source_format") == "cvat-images-xml-v1":
-        return reviewed_xml_gold(root, entry)
+        return reviewed_xml_gold(root, entry, allowed_batch_revisions=allowed_batch_revisions)
     revision = entry.get("revision")
-    require(revision == "r02" if kind == "gold" else isinstance(revision, str) and revision,
+    require(revision in allowed_batch_revisions if kind == "gold" else isinstance(revision, str) and revision,
             f"{kind}: wrong release revision; labels not opened")
     annotator, reviewer = entry.get("annotator_id"), entry.get("reviewer_id")
     require(isinstance(annotator, str) and annotator.strip() and isinstance(reviewer, str) and reviewer.strip()
@@ -447,18 +462,540 @@ def load_reviewed_inputs(path):
     return gold, predictions, seeds, metadata
 
 
+def open_r02_manifest(path):
+    path = Path(path).resolve()
+    raw = path.read_bytes()
+    manifest = read_json(raw)
+    require(isinstance(manifest, dict) and manifest.get("schema") == "vf047-evaluation-r02-v1",
+            "Expected R02 evaluator manifest vf047-evaluation-r02-v1")
+    require(manifest.get("evidence_class") in ("authorized-local-dmd", "synthetic-fixture"),
+            "Unsupported evidence class")
+    require(isinstance(manifest.get("round_id"), str) and manifest["round_id"].strip(),
+            "Missing R02 round_id")
+    require(manifest.get("normalizer") == DEV_NORMALIZER,
+            "Only the locked eye-corner-midpoints-v1 normalizer protocol is authorized")
+    require(manifest.get("protocol") == R02_PROTOCOL,
+            "R02 evaluation requires the exact Lead-approved R02 protocol binding")
+    require(isinstance(manifest.get("sequences"), list) and manifest["sequences"],
+            "Missing R02 sequences")
+    return path.parent, manifest, sha256(raw)
+
+
+def load_trusted_round_spec(root, manifest, expected_spec_sha256=None):
+    """Load and verify trusted-round-spec.v1.json against independent Lead SHA256."""
+    spec_ref = manifest.get("trusted_round_spec")
+    require(isinstance(spec_ref, dict), "Missing trusted_round_spec descriptor in R02 manifest")
+    pinned_sha = spec_ref.get("sha256")
+    require(digest(pinned_sha), "Invalid trusted_round_spec SHA256")
+    if expected_spec_sha256 is not None:
+        require(digest(expected_spec_sha256) and pinned_sha == expected_spec_sha256.lower(),
+                "trusted_round_spec SHA256 differs from Lead-confirmed expected SHA256")
+    elif manifest["evidence_class"] == "authorized-local-dmd":
+        raise ValueError("Real DMD R02 evaluation requires --trusted-spec-sha256 from Lead")
+    spec = read_json(artifact(root, spec_ref))
+    require(isinstance(spec, dict) and spec.get("schema") == "vf047-trusted-round-spec-v1",
+            "Expected vf047-trusted-round-spec-v1 trust specification")
+    require(isinstance(spec.get("round_id"), str) and spec["round_id"].strip()
+            and spec["round_id"] == manifest["round_id"],
+            "Manifest round_id differs from trusted_round_spec round_id")
+    counts = spec.get("counts")
+    require(isinstance(counts, dict) and counts.get("sequences") == 5
+            and counts.get("methods") == 3 and counts.get("manifests") == 15
+            and counts.get("landmarks_per_target") == 50
+            and integer(counts.get("input_frames_unique")) and counts["input_frames_unique"] > 0
+            and integer(counts.get("nominal_target_slots")) and counts["nominal_target_slots"] > 0,
+            "Invalid counts in trusted_round_spec")
+    if manifest["evidence_class"] == "authorized-local-dmd":
+        require(counts == R02_DMD_EXPECTED_COUNTS,
+                "Real DMD R02 round requires exact 15 freezes, 600 input frames, and 89250 nominal target slots")
+    approved = spec.get("approved_methods")
+    require(isinstance(approved, dict) and set(approved) == set(METHODS),
+            "trusted_round_spec must declare approved_methods for M0, M1, M2")
+    for method in METHODS:
+        am = approved[method]
+        require(isinstance(am, dict) and digest(am.get("approved_config_sha256"))
+                and digest(am.get("config_sha256")) and digest(am.get("source_head"), 40)
+                and isinstance(am.get("candidate_id"), str) and am["candidate_id"].strip()
+                and isinstance(am.get("algorithm_id"), str) and am["algorithm_id"].strip()
+                and isinstance(am.get("effective_config"), dict)
+                and js_hash(am["effective_config"]) == am["config_sha256"],
+                f"{method}: malformed approved_methods entry in trusted_round_spec")
+        for key in ("source_sha256", "runtime_sha256"):
+            hashes = am.get(key)
+            require(isinstance(hashes, dict) and hashes and all(digest(h) for h in hashes.values()),
+                    f"{method}: malformed {key} in trusted_round_spec")
+        if manifest["evidence_class"] == "authorized-local-dmd":
+            for key in ("approval_id", "approved_by", "approved_at"):
+                require(isinstance(am.get(key), str) and am[key].strip(),
+                        f"{method}: missing Lead approval metadata ({key}) in trusted_round_spec")
+    seqs = spec.get("sequences")
+    require(isinstance(seqs, dict) and set(seqs) == set(R02_REQUIRED_SEQUENCES),
+            "trusted_round_spec must declare exact sequences S01-S05")
+    for seq in R02_REQUIRED_SEQUENCES:
+        sq = seqs[seq]
+        require(sq.get("split") == LOCKED_SEQUENCE_SPLITS[seq],
+                f"{seq}: trusted_round_spec split mismatch")
+        require(isinstance(sq.get("methods"), dict) and set(sq["methods"]) == set(METHODS),
+                f"{seq}: trusted_round_spec missing M0/M1/M2 method bindings")
+        require(isinstance(sq.get("ordered_frames"), list) and len(sq["ordered_frames"]) == sq.get("frame_count")
+                and len(sq["ordered_frames"]) > 1, f"{seq}: invalid ordered_frames in trusted_round_spec")
+    return spec, pinned_sha
+
+
+def _check_r02_freeze_against_spec(freeze, summary, spec, sequence, method, evidence_class):
+    spec_method_cfg = spec["approved_methods"][method]
+    spec_seq = spec["sequences"][sequence]
+    spec_bind = spec_seq["methods"][method]
+    require(freeze.get("round_id") == spec["round_id"],
+            f"{sequence}/{method}: freeze round_id differs from trusted_round_spec")
+    require(freeze.get("manifest_sha256") == spec_bind["manifest_sha256"],
+            f"{sequence}/{method}: freeze manifest_sha256 differs from trusted_round_spec")
+    require(summary.get("output_revision") == spec_bind["output_revision"],
+            f"{sequence}/{method}: summary output_revision differs from trusted_round_spec")
+    require(freeze.get("approved_config_sha256") == spec_bind["approved_config_sha256"]
+            == spec_method_cfg["approved_config_sha256"],
+            f"{sequence}/{method}: freeze approved_config_sha256 differs from trusted_round_spec")
+    algo = freeze.get("algorithm", {})
+    require(algo.get("method") == method
+            and algo.get("candidate_id") == spec_method_cfg["candidate_id"]
+            and algo.get("algorithm_id") == spec_method_cfg["algorithm_id"]
+            and algo.get("effective_config") == spec_method_cfg["effective_config"]
+            and algo.get("config_sha256") == spec_method_cfg["config_sha256"]
+            and js_hash(algo["effective_config"]) == algo["config_sha256"],
+            f"{sequence}/{method}: freeze algorithm/config differs from trusted_round_spec")
+    require(freeze.get("source_head") == spec_method_cfg["source_head"]
+            and freeze.get("source_provenance") == spec_method_cfg["source_sha256"]
+            and freeze.get("runtime_provenance") == spec_method_cfg["runtime_sha256"],
+            f"{sequence}/{method}: freeze source/runtime provenance differs from trusted_round_spec")
+    spec_seed = spec_seq["reviewed_seed"]
+    frozen_seed = freeze.get("seed", {})
+    expected_seed_status = "synthetic_fixture" if evidence_class == "synthetic-fixture" else "reviewed"
+    require(spec_seed.get("status") == expected_seed_status
+            and frozen_seed.get("review_status") == expected_seed_status
+            and frozen_seed.get("revision") == spec_seed.get("revision")
+            and frozen_seed.get("sha256") == spec_seed.get("sha256")
+            and frozen_seed.get("reviewer") == spec_seed.get("reviewer"),
+            f"{sequence}/{method}: freeze seed identity differs from trusted_round_spec")
+    spec_frames = spec_seq["ordered_frames"]
+    frozen_frames = freeze.get("input_frames")
+    require(isinstance(frozen_frames, list) and len(frozen_frames) == len(spec_frames),
+            f"{sequence}/{method}: freeze input_frames count differs from trusted_round_spec")
+    for sf, ff in zip(spec_frames, frozen_frames):
+        require(ff.get("frame_index") == sf["frame_index"]
+                and ff.get("original_frame") == sf["original_frame"]
+                and ff.get("frame_id") == sf["frame_id"]
+                and ff.get("sha256") == sf["sha256"],
+                f"{sequence}/{method}: freeze input_frames differ from trusted_round_spec")
+    return spec_method_cfg, spec_bind
+
+
+def _check_manifest_approval(root, ref, freeze, method, evidence_class):
+    approval = read_json(artifact(root, ref))
+    require(freeze.get("approved_config_sha256") == ref["sha256"],
+            f"{method}: freeze approved_config_sha256 mismatch")
+    require(approval.get("schema") == "vf046-approved-config-v1" and approval.get("method") == method,
+            f"{method}: invalid approved config schema/method")
+    algo = freeze["algorithm"]
+    require(approval.get("candidate_id") == algo.get("candidate_id")
+            and approval.get("algorithm_id") == algo.get("algorithm_id")
+            and approval.get("effective_config") == algo.get("effective_config")
+            and approval.get("config_sha256") == algo.get("config_sha256")
+            and digest(algo.get("config_sha256"))
+            and js_hash(algo["effective_config"]) == algo["config_sha256"],
+            f"{method}: approved config/algorithm/hash mismatch")
+    require(approval.get("source_head") == freeze.get("source_head") and digest(freeze.get("source_head"), 40),
+            f"{method}: approved source_head mismatch")
+    for a_key, f_key in (("source_sha256", "source_provenance"), ("runtime_sha256", "runtime_provenance")):
+        hashes = freeze.get(f_key)
+        require(isinstance(hashes, dict) and hashes and all(digest(h) for h in hashes.values())
+                and approval.get(a_key) == hashes, f"{method}: {f_key} mismatch with approval")
+    is_synthetic = evidence_class == "synthetic-fixture"
+    require(approval.get("synthetic_only") is is_synthetic,
+            f"{method}: approval synthetic_only conflicts with evidence_class")
+    if not is_synthetic:
+        for key in ("approval_id", "approved_by", "approved_at"):
+            require(isinstance(approval.get(key), str) and approval[key].strip(),
+                    f"{method}: missing real-data Lead approval metadata ({key})")
+    return approval
+
+
+def _check_r02_mapping(root, entry, input_frames):
+    rows = list(csv.DictReader(io.StringIO(artifact(root, entry["mapping"]).decode("utf-8-sig"))))
+    selected = [r for r in rows if r["sequence_id"] == entry["sequence_id"]]
+    require(len(selected) == len(input_frames), "R02 mapping missing frames")
+    selected.sort(key=lambda r: int(r["cvat_frame_index"]))
+    by_orig = {}
+    for cvat, (row, frozen) in enumerate(zip(selected, input_frames)):
+        require(int(row["cvat_frame_index"]) == cvat == frozen["frame_index"]
+                and int(row["original_frame"]) == frozen["original_frame"]
+                and row["filename"] == frozen["frame_id"]
+                and row.get("png_sha256", row.get("sha256")) == frozen["sha256"],
+                "R02 mapping CVAT/original/frame_id/SHA256 mismatch")
+        require(int(row["width"]) == entry["width"] and int(row["height"]) == entry["height"],
+                "R02 mapping dimensions mismatch")
+        by_orig[frozen["original_frame"]] = row
+    return by_orig
+
+
+def _check_r02_lineage(rows, objects, freeze, method, seed_content_hash):
+    require(isinstance(rows, list) and len(rows) == len(objects), "Missing R02 lineage frames")
+    by_frame = {}
+    sequence = freeze["sequence_id"]
+    frames = freeze["input_frames"]
+    seed_original = frames[0]["original_frame"]
+    revision = freeze["seed"]["revision"]
+    algo = freeze["algorithm"]
+    for row in rows:
+        cvat = row["target"]["frameIndex"]
+        require(integer(cvat) and cvat > 0 and cvat not in by_frame, "Invalid/duplicate R02 lineage target")
+        by_frame[cvat] = row
+    previous_lost = set()
+    reasons_allowed = {"seed-outside", "edge", "tracker-lost", "fb-inconsistent", "ambiguous", "step-failed"}
+    for obj in sorted(objects, key=lambda o: o["frame_index"]):
+        cvat = obj["frame_index"]
+        require(cvat in by_frame, "Missing R02 lineage target")
+        row, lineage = by_frame[cvat], by_frame[cvat]["lineage"]
+        previous_original = frames[cvat - 1]["original_frame"]
+        require(row["target"] == {"sequenceId": sequence, "frameIndex": cvat, "revision": revision}
+                and row["target_original_frame"] == obj["original_frame"]
+                and row["image_id"] == obj["image_id"], "R02 lineage target/revision/image mismatch")
+        require(row["source_draft_key"] == {"sequenceId": sequence, "frameIndex": cvat - 1, "revision": revision}
+                and row["source_frame_index"] == lineage["parentOriginalFrame"] == previous_original,
+                "R02 lineage parent/revision mismatch")
+        require(lineage["humanSeed"] == {"sequenceId": sequence, "originalFrame": seed_original,
+                                         "cvatFrame": 0, "contentHash": seed_content_hash},
+                "R02 lineage humanSeed mismatch")
+        require(integer(lineage["hops"]) and integer(lineage["generation"])
+                and lineage["method"] == method and lineage["algorithm"] == algo["algorithm_id"]
+                and lineage["configHash"] == algo["config_sha256"] and lineage["hops"] == cvat
+                and lineage["generation"] == 1, "R02 lineage method/config/hops/generation mismatch; open-loop only")
+        require(finite(row["runtime_ms"]) and row["runtime_ms"] >= 0, "Invalid R02 frozen runtime")
+        lost = {p["semantic_id"] for p in obj["points"] if p["state"] == "lost"}
+        require(previous_lost <= lost, "Lost point recovered without authorized open-loop recovery")
+        previous_lost = lost
+        reasons = row["loss_reasons"]
+        require(isinstance(reasons, list) and len(reasons) == len(lost)
+                and {r["semanticId"] for r in reasons} == lost
+                and all(r["faceId"] == obj["face_id"] and r["reason"] in reasons_allowed for r in reasons),
+                "R02 lineage loss reasons/IDs mismatch")
+
+
+def validate_r02_predictions(path, expected_spec_sha256=None):
+    """Validate R02 per-method vf046-manifest-freeze-v1 freezes against trusted-round-spec WITHOUT touching gold."""
+    root, manifest, manifest_sha = open_r02_manifest(path)
+    spec, spec_sha = load_trusted_round_spec(root, manifest, expected_spec_sha256=expected_spec_sha256)
+    evidence_class = manifest["evidence_class"]
+    predictions = {m: [] for m in METHODS}
+    seeds, mappings, splits, seed_meta, audit = {}, {}, {}, {}, []
+    total_input_frames = 0
+    total_nominal_slots = 0
+    for entry in manifest["sequences"]:
+        sequence = entry.get("sequence_id")
+        require(isinstance(sequence, str) and sequence.strip() and sequence in R02_REQUIRED_SEQUENCES
+                and sequence not in seeds, "Invalid/duplicate/unexpected R02 sequence_id")
+        spec_seq = spec["sequences"][sequence]
+        split = entry.get("split")
+        require(split == LOCKED_SEQUENCE_SPLITS[sequence] == spec_seq["split"],
+                f"{sequence}: split must be {LOCKED_SEQUENCE_SPLITS[sequence]!r}")
+        splits[sequence] = split
+        require(entry.get("freeze_format", "vf046-manifest-freeze-v1") == "vf046-manifest-freeze-v1",
+                f"{sequence}: expected vf046-manifest-freeze-v1")
+        method_freezes = entry.get("method_freezes")
+        require(isinstance(method_freezes, dict) and set(method_freezes) == set(METHODS),
+                f"{sequence}: must provide M0, M1, and M2 per-method freezes")
+        require(digest(entry.get("seed_content_hash")), f"{sequence}: missing seed_content_hash")
+        spec_frames = spec_seq["ordered_frames"]
+        expected_w, expected_h = spec_frames[0]["width"], spec_frames[0]["height"]
+        shared_identity = None
+        shared_frame_meta = None
+        method_audit = {}
+        for method in METHODS:
+            mf = method_freezes[method]
+            folder = child(root, mf["directory"])
+            freeze = read_json(checked_bytes(folder, "freeze.json", mf["sha256"]))
+            require(freeze.get("schema") == "vf046-manifest-freeze-v1"
+                    and freeze.get("sequence_id") == sequence
+                    and freeze.get("evidence_class") == evidence_class
+                    and freeze.get("taxonomy", {}).get("guideline") == "VF50-BP1",
+                    f"{sequence}/{method}: wrong freeze schema/sequence/evidence/guideline")
+            require(freeze.get("checksums_file") == "checksums.sha256", f"{sequence}/{method}: wrong checksums_file")
+            checks = checked_bytes(folder, "checksums.sha256", mf["checksums_sha256"])
+            artifacts = {}
+            for line in checks.decode("utf-8").splitlines():
+                h, name = line.split("  ", 1)
+                require(name not in artifacts, f"{sequence}/{method}: duplicate checksum entry")
+                artifacts[name] = checked_bytes(folder, name, h)
+            require("freeze.json" in artifacts and sha256(artifacts["freeze.json"]) == mf["sha256"],
+                    f"{sequence}/{method}: unchecksummed freeze.json")
+            summary_name = freeze.get("summary_file")
+            require(summary_name == f"run_{sequence}.json" and summary_name in artifacts,
+                    f"{sequence}/{method}: missing checksummed run summary")
+            summary = read_json(artifacts[summary_name])
+            spec_method_cfg, spec_bind = _check_r02_freeze_against_spec(
+                freeze, summary, spec, sequence, method, evidence_class)
+            if "approved_config" in mf:
+                _check_manifest_approval(root, mf["approved_config"], freeze, method, evidence_class)
+            frames = freeze["input_frames"]
+            originals = [f["original_frame"] for f in frames]
+            require(all(integer(f) for f in originals)
+                    and originals == list(range(originals[0], originals[0] + len(frames)))
+                    and freeze["original_frame_range"] == [originals[0], originals[-1]],
+                    f"{sequence}/{method}: noncontiguous original_frame_range")
+            require(len({f["frame_id"] for f in frames}) == len(frames)
+                    and all(digest(f["sha256"]) for f in frames),
+                    f"{sequence}/{method}: invalid input_frames identity/SHA256")
+            require(summary.get("schema") == "vf046-manifest-run-summary-v1"
+                    and summary.get("status") == "complete"
+                    and summary.get("evidence_class") == evidence_class
+                    and summary.get("sequence_id") == sequence
+                    and summary.get("method") == method
+                    and summary.get("algorithm_id") == freeze["algorithm"]["algorithm_id"]
+                    and summary.get("config_sha256") == freeze["algorithm"]["config_sha256"]
+                    and summary.get("frame_count") == len(frames)
+                    and summary.get("target_steps") == len(frames) - 1,
+                    f"{sequence}/{method}: incomplete/mismatched run summary")
+            identity = (freeze["input_frames"], freeze["original_frame_range"], freeze["seed"],
+                        freeze["taxonomy"], freeze["source_head"], freeze["source_provenance"],
+                        freeze["runtime_provenance"])
+            require(shared_identity is None or shared_identity == identity,
+                    f"{sequence}/{method}: M0/M1/M2 freezes differ in input/seed/source/runtime identity")
+            shared_identity = identity
+            pred_name = f"pred_{sequence}_{method}.json"
+            lineage_name = f"pred_{sequence}_{method}.lineage.json"
+            require(pred_name in artifacts and lineage_name in artifacts,
+                    f"{sequence}/{method}: missing checksummed prediction or lineage")
+            raw_objects = read_json(artifacts[pred_name])
+            require(isinstance(raw_objects, list) and len(raw_objects) == len(frames) - 1,
+                    f"{sequence}/{method}: prediction frame count mismatch")
+            # Adapt frame_id -> image_id in RAM only; never modify frozen bytes.
+            objects = []
+            seen = set()
+            for obj in raw_objects:
+                require(isinstance(obj, dict) and isinstance(obj.get("frame_id"), str) and obj["frame_id"],
+                        f"{sequence}/{method}: missing prediction frame_id")
+                adapted = dict(obj, image_id=obj["frame_id"])
+                cvat = adapted.get("frame_index")
+                require(integer(cvat) and 0 < cvat < len(frames) and cvat not in seen,
+                        f"{sequence}/{method}: invalid/duplicate CVAT frame")
+                seen.add(cvat)
+                sf = spec_frames[cvat]
+                require(adapted["sequence_id"] == sequence and adapted["original_frame"] == originals[cvat]
+                        and adapted["image_id"] == frames[cvat]["frame_id"]
+                        and adapted["width"] == sf["width"] and adapted["height"] == sf["height"],
+                        f"{sequence}/{method}: prediction mapping/dimensions mismatch")
+                require(all(p.get("visibility") == "unknown" for p in adapted["points"]),
+                        f"{sequence}/{method}: tracker visibility must remain unknown")
+                objects.append(adapted)
+            require(seen == set(range(1, len(frames))), f"{sequence}/{method}: missing target frame")
+            indexed = index_objects(objects, True)
+            require(len({k[2] for k in indexed}) == 1, f"{sequence}/{method}: driver changed in sequence")
+            frame_meta = {k: (o["image_id"], o["width"], o["height"]) for k, o in indexed.items()}
+            require(shared_frame_meta is None or shared_frame_meta == frame_meta,
+                    f"{sequence}/{method}: M0/M1/M2 target/driver identities differ")
+            shared_frame_meta = frame_meta
+            proposed = sum(p["state"] == "proposed" for o in objects for p in o["points"])
+            lost = len(objects) * 50 - proposed
+            nominal = len(objects) * 50
+            require(summary["nominal_slots"] == nominal
+                    and summary["proposed"] == proposed and summary["lost"] == lost,
+                    f"{sequence}/{method}: summary slot counts mismatch")
+            total_nominal_slots += nominal
+            _check_r02_lineage(read_json(artifacts[lineage_name]), objects, freeze, method, entry["seed_content_hash"])
+            predictions[method].extend(objects)
+            method_audit[method] = {
+                "freeze_sha256": mf["sha256"], "checksums_sha256": mf["checksums_sha256"],
+                "manifest_sha256": spec_bind["manifest_sha256"],
+                "approved_config_sha256": spec_bind["approved_config_sha256"],
+                "output_revision": spec_bind["output_revision"],
+                "candidate_id": spec_method_cfg["candidate_id"], "algorithm_id": spec_method_cfg["algorithm_id"],
+                "config_sha256": spec_method_cfg["config_sha256"],
+                "nominal_slots": nominal, "proposed": proposed, "lost": lost,
+            }
+        total_input_frames += len(spec_frames)
+        seeds[sequence] = spec_frames[0]["original_frame"]
+        mappings[sequence] = {sf["original_frame"]: sf for sf in spec_frames}
+        seed_meta[sequence] = {
+            "frozen_seed": shared_identity[2], "seed_content_hash": entry["seed_content_hash"],
+            "width": expected_w, "height": expected_h,
+            "image_id": spec_frames[0]["frame_id"],
+            "original_frame": spec_frames[0]["original_frame"],
+            "png_sha256": spec_frames[0]["sha256"],
+        }
+        audit.append({
+            "sequence_id": sequence, "split": split, "frame_count": len(spec_frames),
+            "target_count_per_method": len(spec_frames) - 1,
+            "source_head": shared_identity[4], "methods": method_audit,
+        })
+    require(set(seeds) == set(R02_REQUIRED_SEQUENCES) and len(audit) == len(R02_REQUIRED_SEQUENCES),
+            "Incomplete/unexpected R02 sequence set; complete round requires exact S01-S05 (15/15 freezes)")
+    expected_counts = spec["counts"]
+    require(total_input_frames == expected_counts["input_frames_unique"],
+            f"R02 input frame total ({total_input_frames}) differs from trusted_round_spec ({expected_counts['input_frames_unique']})")
+    require(total_nominal_slots == expected_counts["nominal_target_slots"],
+            f"R02 nominal slot total ({total_nominal_slots}) differs from trusted_round_spec ({expected_counts['nominal_target_slots']})")
+    if evidence_class == "authorized-local-dmd":
+        require(total_input_frames == 600 and total_nominal_slots == 89250,
+                "Real DMD R02 round must have exact 600 input frames and 89250 nominal target slots")
+    return root, manifest, manifest_sha, spec, spec_sha, predictions, seeds, mappings, splits, seed_meta, audit
+
+
+def check_r02_seeds(root, manifest, predictions, seeds, seed_meta):
+    evidence_class = manifest["evidence_class"]
+    seed_entries = manifest.get("seeds", [])
+    require({s["sequence_id"] for s in seed_entries} == set(seeds) and len(seed_entries) == len(seeds),
+            "Missing/duplicate R02 seed bundle")
+    statuses = []
+    for entry in seed_entries:
+        sequence = entry["sequence_id"]
+        meta = seed_meta[sequence]
+        if evidence_class == "synthetic-fixture":
+            require(entry.get("review_status") == "synthetic_fixture", "Synthetic R02 seed must declare synthetic_fixture")
+            require(entry["runner_seed"]["sha256"] == meta["frozen_seed"]["sha256"], "Synthetic seed SHA256 mismatch")
+            raw = read_json(artifact(root, entry["runner_seed"]))
+            require(raw.get("revision") == meta["frozen_seed"]["revision"]
+                    and raw.get("review_status") == "synthetic_fixture"
+                    and raw.get("guideline") == "VF50-BP1", "Synthetic seed metadata mismatch")
+            indexed = index_objects([raw])
+            seed = next(iter(indexed.values()))
+        else:
+            _, indexed, release = reviewed_bundle(root, entry, "seed")
+            seed = next(iter(indexed.values()))
+            require(release["source_revision"] == meta["frozen_seed"]["revision"], "Reviewed seed revision mismatch")
+            require(entry["runner_seed"]["sha256"] == meta["frozen_seed"]["sha256"], "Producer seed file SHA256 mismatch")
+            raw = read_json(artifact(root, entry["runner_seed"]))
+            require(raw.get("revision") == release["source_revision"]
+                    and raw.get("review_status") == "reviewed"
+                    and raw.get("guideline") == "VF50-BP1", "Producer seed metadata mismatch")
+            require(index_objects([raw]) == indexed, "Producer seed differs from reviewed normalized seed")
+        require(seed["key"][1] == seeds[sequence]
+                and seed["width"] == meta["width"] and seed["height"] == meta["height"],
+                "R02 seed identity/dimensions mismatch")
+        require(semantic_hash(seed) == meta["seed_content_hash"], "R02 seed semantic hash differs from lineage")
+        for obj in predictions["M0"]:
+            if obj["sequence_id"] == sequence:
+                require(obj["face_id"] == seed["key"][2], "Seed/M0 driver mismatch")
+                for p in obj["points"]:
+                    ref = seed["points"][p["semantic_id"]]
+                    require((p["x"], p["y"]) == (ref["x"], ref["y"]), "M0 differs from reviewed seed")
+        statuses.append({"sequence_id": sequence, "seed_verified": True})
+    return statuses
+
+
+def load_r02_inputs(path, expected_spec_sha256=None):
+    root, manifest, manifest_sha, spec, spec_sha, predictions, seeds, mappings, splits, seed_meta, audit = validate_r02_predictions(
+        path, expected_spec_sha256=expected_spec_sha256)
+    round_id = manifest["round_id"]
+    allowed_gold_revisions = ("r02", round_id, "R02_20261208")
+    gold_meta = manifest.get("gold", {})
+    require(gold_meta.get("review_status") == "reviewed" and isinstance(gold_meta.get("files"), list) and gold_meta["files"],
+            "R02 reviewed gold handoff missing; gold not opened")
+    # Preflight all gold entries before opening any label file.
+    # All 60 R02 gold frames (8 legacy + 52 new) use cvat-images-xml-v1 with PNG SHA256 mapping;
+    # refuse native reviewed bundles in R02 so image identity is always bound to trusted_round_spec PNG SHA256.
+    require(all(g.get("revision") in allowed_gold_revisions and g.get("review_status") == "reviewed"
+                for g in gold_meta["files"]),
+            "R02 gold batch contains unapproved/wrong revision labels; gold not opened")
+    require(all(g.get("source_format") == "cvat-images-xml-v1" for g in gold_meta["files"]),
+            "R02 gold intake requires cvat-images-xml-v1 with PNG SHA256 verification; native reviewed bundles are refused")
+    check_r02_seeds(root, manifest, predictions, seeds, seed_meta)
+    gold, hashes = [], []
+    gold_image_by_frame = {}
+    for entry in gold_meta["files"]:
+        normalized, objects, review = reviewed_bundle(root, entry, "gold", allowed_batch_revisions=allowed_gold_revisions)
+        request_dir = child(root, entry["review_request"]["file"]).parent
+        gold_mapping = list(csv.DictReader(io.StringIO(artifact(request_dir, review["artifacts"]["mapping"]).decode("utf-8-sig"))))
+        seq_map = mappings[entry["sequence_id"]]
+        verified_filenames = {}
+        for row in gold_mapping:
+            if row["sequence_id"] != entry["sequence_id"]:
+                continue
+            orig = int(row["original_frame"])
+            require(orig in seq_map, "R02 gold mapping frame not in trusted_round_spec")
+            sf = seq_map[orig]
+            require(int(row["width"]) == sf["width"] and int(row["height"]) == sf["height"]
+                    and row["png_sha256"] == sf["sha256"],
+                    "R02 gold/spec mapping image SHA/dimensions mismatch")
+            verified_filenames[(entry["sequence_id"], orig)] = row["filename"]
+        for (sequence, frame, _), obj in objects.items():
+            require(sequence in mappings and frame != seeds[sequence]
+                    and (sequence, frame) in verified_filenames,
+                    "R02 gold mapping/seed/frame mismatch")
+            spec_frame = mappings[sequence][frame]
+            require(obj["width"] == spec_frame["width"] and obj["height"] == spec_frame["height"]
+                    and obj["image_id"] == verified_filenames[(sequence, frame)],
+                    "R02 gold image identity/dimensions differ from PNG-hash-verified mapping")
+            gold_image_by_frame[(sequence, frame)] = verified_filenames[(sequence, frame)]
+        hashes.append({
+            "sequence_id": entry["sequence_id"], "batch_revision": entry["revision"],
+            "source_annotation_revision": entry["source_annotation_revision"],
+            "annotation_revision": entry["annotation_revision"],
+            "review_request_sha256": entry["review_request"]["sha256"],
+            "decision_sha256": entry["decision"]["sha256"],
+            "artifacts": review["artifacts"],
+        })
+        gold.extend(normalized)
+    # After PNG SHA256 + dimensions match between gold mapping and trusted_round_spec,
+    # align in-RAM prediction image_id to gold image_id on scored frames (frame_id like S01-f003906 vs S01_f003906.original.png).
+    for method in METHODS:
+        for obj in predictions[method]:
+            key = (obj["sequence_id"], obj["original_frame"])
+            if key in gold_image_by_frame:
+                obj["image_id"] = gold_image_by_frame[key]
+    index_objects(gold)
+    expected = gold_meta.get("expected_frame_set")
+    require(isinstance(expected, list) and expected and all(isinstance(k, list) and len(k) == 2
+            and isinstance(k[0], str) and integer(k[1]) for k in expected),
+            "Missing expected R02 gold frame set")
+    actual = [(o["sequence_id"], o["frame_index"]) for o in gold]
+    require(len(actual) == len(expected) == len(set(map(tuple, expected))) and set(actual) == set(map(tuple, expected)),
+            "Incomplete/extra R02 gold batch frame set")
+    gold_sequences = {seq for seq, _ in actual}
+    sequences_without_gold = [{"sequence_id": seq, "split": splits[seq]}
+                              for seq in sorted(splits) if seq not in gold_sequences]
+    metadata = {
+        "schema": "vf047-report-r02-v1", "round_id": round_id,
+        "evidence_class": manifest["evidence_class"],
+        "trusted_round_spec_sha256": spec_sha,
+        "counts": spec["counts"],
+        "protocol": R02_PROTOCOL,
+        "sequence_splits": splits,
+        "sequences_without_gold": sequences_without_gold,
+        "normalizer": DEV_NORMALIZER, "manifest_sha256": manifest_sha,
+        "round_complete": True, "freeze_count": len(audit) * len(METHODS),
+        "gold_count": len(actual), "gold_artifacts": hashes,
+        "freezes": audit,
+        "note": "R02 split-separated evaluation (S01/S02 dev, S03/S04 locked_eval, S05 eval_only); do not pool splits.",
+    }
+    return gold, predictions, seeds, metadata
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="New private local validation JSON; no gold is read")
     parser.add_argument("--check-seeds", action="store_true", help="Also check reviewed seed evidence; missing producer seed bytes remain a scoring blocker")
+    parser.add_argument("--trusted-spec-sha256", help="Independent Lead-confirmed SHA256 of trusted-round-spec.v1.json (required for real DMD R02)")
     args = parser.parse_args()
     try:
-        root, manifest, _, predictions, seeds, _, audit = validate_predictions(args.manifest)
-        result = {"status": "predictions_validated_only", "gold_opened": False, "scoring_performed": False,
-                  "normalizer": DEV_NORMALIZER, "freezes": audit}
-        if args.check_seeds:
-            result["seed_checks"] = check_seed_bundles(root, manifest, predictions, seeds, require_runner=False)
+        header = read_json(args.manifest.read_bytes())
+        if isinstance(header, dict) and header.get("schema") == "vf047-evaluation-r02-v1":
+            root, manifest, _, spec, spec_sha, predictions, seeds, _, splits, seed_meta, audit = validate_r02_predictions(
+                args.manifest, expected_spec_sha256=args.trusted_spec_sha256)
+            result = {"status": "predictions_validated_only", "schema": "vf047-evaluation-r02-v1",
+                      "round_id": manifest["round_id"], "trusted_round_spec_sha256": spec_sha,
+                      "counts": spec["counts"], "round_complete": True,
+                      "freeze_count": len(audit) * len(METHODS),
+                      "gold_opened": False, "scoring_performed": False,
+                      "protocol": R02_PROTOCOL, "normalizer": DEV_NORMALIZER,
+                      "sequence_splits": splits, "freezes": audit}
+            if args.check_seeds:
+                result["seed_checks"] = check_r02_seeds(root, manifest, predictions, seeds, seed_meta)
+        else:
+            root, manifest, _, predictions, seeds, _, audit = validate_predictions(args.manifest)
+            result = {"status": "predictions_validated_only", "gold_opened": False, "scoring_performed": False,
+                      "normalizer": DEV_NORMALIZER, "freezes": audit}
+            if args.check_seeds:
+                result["seed_checks"] = check_seed_bundles(root, manifest, predictions, seeds, require_runner=False)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("x", encoding="utf-8") as stream:
             json.dump(result, stream, indent=2, allow_nan=False)

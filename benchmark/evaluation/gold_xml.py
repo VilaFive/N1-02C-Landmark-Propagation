@@ -17,6 +17,16 @@ from evaluator import REGIONS, finite, index_objects, integer, read_json, requir
 
 CONVERTER = "vf047-cvat-shape-v1"
 SOURCE_FORMAT = "cvat-images-xml-v1"
+SOURCE_REVISION_RE = re.compile(r"^(?:r[0-9]+|S[0-9]{2}-BP1-[0-9]{8}-r[0-9]{2,})$")
+BATCH_REVISION_RE = re.compile(r"^(?:r02|R02_[0-9]{8})$")
+
+
+def valid_source_revision(source_revision, sequence=None):
+    if not isinstance(source_revision, str) or not SOURCE_REVISION_RE.fullmatch(source_revision):
+        return False
+    if source_revision.startswith("S") and isinstance(sequence, str):
+        return source_revision.startswith(sequence + "-BP1-")
+    return True
 
 
 def convert(xml_bytes, mapping_bytes, sequence, expected_frames, source_revision, face_id="driver"):
@@ -25,7 +35,7 @@ def convert(xml_bytes, mapping_bytes, sequence, expected_frames, source_revision
     Outside's unusable display coordinates are retained verbatim in source_xml;
     evaluator coordinates are null by CONTRACTS. Visible/Occluded aren't rounded.
     """
-    require(isinstance(source_revision, str) and re.fullmatch(r"r[0-9]+", source_revision), "Explicit source annotation revision required")
+    require(valid_source_revision(source_revision, sequence), "Explicit source annotation revision required")
     require(isinstance(expected_frames, list) and expected_frames and
             all(integer(i) for i in expected_frames) and expected_frames == sorted(set(expected_frames)), "Invalid expected gold frames")
     require(isinstance(face_id, str) and face_id.strip(), "Explicit stable driver identity required")
@@ -108,29 +118,57 @@ def json_bytes(value):
 
 
 def check_source_manifest(raw, xml_bytes, mapping_bytes, sequence, revision):
-    """Check the two supplied export manifest shapes without changing them."""
+    """Check supplied export manifest shapes (P0 legacy and R02 Sxx-BP1) without changing them."""
     source = read_json(raw)
     require(source.get("sequence_id", source.get("sequence")) == sequence and
             source.get("guideline_version", source.get("guideline")) == "VF50-BP1", "Source manifest sequence/guideline mismatch")
     require(source.get("review_status", source.get("status")) in ("pending_review", "reviewed"),
             "Source manifest review state unsupported; revision must be resolved by Lead")
+    xml_hash = sha256(xml_bytes)
     if "revision" in source:
         require(source["revision"] == revision, "Source manifest annotation revision mismatch")
     else:
         require(isinstance(source.get("xml_file"), str) and source["xml_file"].endswith("_" + revision + ".xml")
-                and source.get("xml_sha256") == sha256(xml_bytes), "Source manifest XML revision/hash mismatch")
-    if "xml_sha256" in source:
-        require(source["xml_sha256"] == sha256(xml_bytes), "Source manifest XML SHA256 mismatch")
-    declared = source.get("mapping")
-    if declared is None:
-        require(isinstance(source.get("frames"), list), "Source manifest frame mapping missing")
-        declared = [frame["mapping"] for frame in source["frames"]]
+                and source.get("xml_sha256") == xml_hash, "Source manifest XML revision/hash mismatch")
+    for hash_key in ("xml_sha256", "annotations_xml_sha256", "native_xml_sha256"):
+        if hash_key in source:
+            require(source[hash_key] == xml_hash, "Source manifest XML SHA256 mismatch")
+    if revision.startswith("S"):
+        require(any(k in source for k in ("xml_sha256", "annotations_xml_sha256", "native_xml_sha256")),
+                "R02 source manifest must pin XML SHA256")
+    if "mapping_sha256" in source:
+        require(source["mapping_sha256"] == sha256(mapping_bytes), "Source manifest mapping SHA256 mismatch")
     actual = [row for row in csv.DictReader(io.StringIO(mapping_bytes.decode("utf-8-sig"))) if row["sequence_id"] == sequence]
-    require(isinstance(declared, list) and sorted(declared, key=lambda r: int(r["original_frame"])) ==
-            sorted(actual, key=lambda r: int(r["original_frame"])), "Source manifest/mapping rows mismatch")
+    declared = source.get("mapping")
+    if declared is not None:
+        require(isinstance(declared, list) and sorted(declared, key=lambda r: int(r["original_frame"])) ==
+                sorted(actual, key=lambda r: int(r["original_frame"])), "Source manifest/mapping rows mismatch")
+        return
+    frames = source.get("frames")
+    require(isinstance(frames, list) and frames, "Source manifest frame mapping missing")
+    if all(isinstance(frame, dict) and isinstance(frame.get("mapping"), dict) for frame in frames):
+        declared = [frame["mapping"] for frame in frames]
+        require(sorted(declared, key=lambda r: int(r["original_frame"])) ==
+                sorted(actual, key=lambda r: int(r["original_frame"])), "Source manifest/mapping rows mismatch")
+        return
+    # R02 manifest shapes: S01/S03 annotation_source_manifest.json or S02 manifest.json
+    actual_sorted = sorted(actual, key=lambda r: int(r["original_frame"]))
+    require(len(frames) == len(actual_sorted), "Source manifest/mapping frame count mismatch")
+    frames_sorted = sorted(frames, key=lambda f: int(f["original_frame"]))
+    for decl, act in zip(frames_sorted, actual_sorted):
+        require(int(decl["cvat_frame_index"]) == int(act["cvat_frame_index"])
+                and int(decl["original_frame"]) == int(act["original_frame"])
+                and decl["filename"] == act["filename"], "Source manifest/mapping frame identity mismatch")
+        decl_sha = decl.get("png_sha256", decl.get("input_sha256"))
+        require(decl_sha == act["png_sha256"], "Source manifest/mapping image SHA256 mismatch")
+        if "width" in decl:
+            require(int(decl["width"]) == int(act["width"]), "Source manifest/mapping width mismatch")
+        if "height" in decl:
+            require(int(decl["height"]) == int(act["height"]), "Source manifest/mapping height mismatch")
 
 
-def prepare(xml, mapping, source_manifest, sequence, frames, source_revision, annotator, reviewer, output, native=None, face_id="driver"):
+def prepare(xml, mapping, source_manifest, sequence, frames, source_revision, annotator, reviewer, output, native=None, face_id="driver", batch_revision="r02"):
+    require(isinstance(batch_revision, str) and BATCH_REVISION_RE.fullmatch(batch_revision), "Invalid batch revision")
     require(annotator.strip() and reviewer.strip() and annotator.strip().casefold() != reviewer.strip().casefold(), "Independent reviewer required")
     # Read only explicitly named files. Original sources stay untouched.
     inputs = {"xml": Path(xml), "mapping": Path(mapping), "source_manifest": Path(source_manifest)}
@@ -152,7 +190,7 @@ def prepare(xml, mapping, source_manifest, sequence, frames, source_revision, an
     (output / "normalized.json").write_bytes(raw)
     artifacts["normalized"] = {"file": "normalized.json", "sha256": sha256(raw)}
     request = {"schema": "vf047-gold-review-request-v1", "review_status": "awaiting_lead_review",
-               "guideline": "VF50-BP1", "batch_revision": "r02", "source_format": SOURCE_FORMAT,
+               "guideline": "VF50-BP1", "batch_revision": batch_revision, "source_format": SOURCE_FORMAT,
                "source_annotation_revision": source_revision, "annotation_revision": "xml-sha256:" + artifacts["xml"]["sha256"],
                "sequence_id": sequence, "original_frames": frames, "face_id": face_id, "frame_index_kind": "original",
                "annotator_id": annotator, "reviewer_id": reviewer, "converter": CONVERTER, "artifacts": artifacts}
@@ -175,10 +213,11 @@ def main():
         p.add_argument("--" + key, required=True)
     p.add_argument("--frames", type=int, nargs="+", required=True)
     p.add_argument("--face-id", default="driver")
+    p.add_argument("--batch-revision", default="r02")
     a = p.parse_args()
     try:
         request = prepare(a.xml, a.mapping, a.source_manifest, a.sequence, a.frames, a.source_revision,
-                          a.annotator, a.reviewer, a.output, a.native, a.face_id)
+                          a.annotator, a.reviewer, a.output, a.native, a.face_id, a.batch_revision)
         print(f"Prepared {len(request['original_frames'])} frames; awaiting real Lead decision. No scoring.")
     except (ValueError, OSError, ET.ParseError) as exc:
         p.exit(2, f"Gold preparation refused: {exc}\n")
