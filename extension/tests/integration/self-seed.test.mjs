@@ -127,19 +127,23 @@ test('self mode: native change of the seed frame drops the seed and the new labe
 
 test('self mode: correcting a frame makes it the next seed on Start and tracking continues from it',async()=>{
   const f=await session();f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const first=f.c.getDraft().generation;
-  f.label(1);await until(()=>f.c.getState().canStart);noReview(f);assert.equal(f.c.getDraft(),null,'dependent drafts are gone');
-  f.adapter.update(origin,snapshot(2));assert(f.c.getReferenceState(),'read-only reference survives until Start');assert.equal(f.c.getState().canStart,false,'Start belongs to the corrected frame');
+  f.label(1);await until(()=>f.c.getState().canStart);noReview(f);
+  // VF-FINAL: later proposals become stale (shown, never applicable) instead of being deleted.
+  f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),null,'dependent draft is not applicable');assert.equal(f.c.getFrameView().proposal.state,'stale');
+  assert.equal(f.adapter.getState().proposalsStale,true,'stale proposal stays visible as reference');assert.equal(f.c.getState().canStart,false,'Start belongs to the corrected frame');
   f.show(1,f.natives[1]);await until(()=>f.c.getState().canStart);
   f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(2));
   const d=f.c.getDraft();assert.equal(d.humanSeed.cvatFrame,1);assert.equal(d.humanSeed.originalFrame,101);assert(d.generation>first);f.dispose();
 });
 
-test('self mode: frames ahead with native labels block Start; reload and job change drop every seed',async()=>{
+test('self mode: native labels ahead win per group without blocking Start; reload and job change drop every seed',async()=>{
   const f=await session();f.label(2);f.show(0,f.natives[0]);await tick();
-  // the labelled frame 2 is a barrier for a seed at 0, but a seed candidate for frame 2 itself
-  f.show(2,f.natives[2]);await until(()=>f.c.getState().canStart);f.show(0,f.natives[0]);
-  await until(()=>/Frame 2 có nhãn native/.test(f.c.getState().reason));assert.equal(f.c.getState().canStart,false);
-  f.show(2,f.natives[2]);await until(()=>f.c.getState().canStart);
+  // VF-FINAL: no barrier. Frame 2 keeps its native labels; tracking from 0 never proposes over them.
+  await until(()=>f.c.getState().canStart);f.c.start();await until(()=>f.c.getState().phase==='done');
+  f.show(2,f.natives[2]);await tick();const v=f.c.getFrameView();
+  assert(v.groups.every(g=>g.status==='native'),'native wins on every group');assert.equal(v.counts.proposed,0);assert.equal(v.apply.canFrame,false);
+  assert.equal((f.adapter.getState().proposals?.faces??[]).flatMap(x=>x.points).length,0,'no proposal drawn over native');
+  await until(()=>f.c.getState().canStart,'labelled frame 2 can become the next anchor');
   f.adapter.update(origin,{...labelled(0),jobId:8,taskId:4});await tick();assert.equal(f.c.getState().canStart,false);
   f.dispose();
   const g=await session();g.c.start();await until(()=>g.c.getState().phase==='done');const old=g.c.getDraft();assert(old||true);

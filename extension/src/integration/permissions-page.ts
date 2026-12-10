@@ -1,6 +1,6 @@
 import {parsePermission,GRANT_KEY} from "./permission.js";
 import {APPROVAL_KEY,importReviewedSeed,parseApprovals,type SeedApproval} from "./approval.js";
-import {APPLY_KEY,parseApplyGrant} from "./apply-permission.js";
+import {APPLY_KEY,parseApplyGrant,JOB_APPLY_KEY,parseJobApplyGrant,grantHash,ATTESTATIONS,type JobApplyGrant} from "./apply-permission.js";
 declare const chrome:{storage:{local:{get:(key:string)=>Promise<Record<string,unknown>>;set:(value:Record<string,unknown>)=>Promise<void>;remove:(key:string)=>Promise<void>}}};
 const status=document.getElementById("status")!;
 const file=document.getElementById("grant") as HTMLInputElement;
@@ -52,3 +52,49 @@ document.getElementById("seed-import")!.addEventListener("click",async()=>{
 document.getElementById("seed-revoke")!.addEventListener("click",async()=>{
   await chrome.storage.local.remove(APPROVAL_KEY);seedStatus.textContent="Đã gỡ approval seed. Làm mới CVAT.";
 });
+
+/* ---- VF-FINAL: per-job Apply grant issued by the Lead ---- */
+const jobStatus=document.getElementById("job-status")!,jobList=document.getElementById("job-list")!,jobSelect=document.getElementById("job-id") as HTMLSelectElement;
+const att=document.getElementById("job-att")!;
+for(const [key,text] of Object.entries(ATTESTATIONS)){const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.dataset.att=key;l.append(c,document.createTextNode(text));att.append(l);}
+const value=(id:string)=>(document.getElementById(id) as HTMLInputElement).value;
+async function currentJobGrant():Promise<JobApplyGrant|null>{try{return parseJobApplyGrant((await chrome.storage.local.get(JOB_APPLY_KEY))[JOB_APPLY_KEY]);}catch{return null;}}
+async function showJobs():Promise<void>{
+  jobSelect.textContent="";
+  try{const grant=parsePermission((await chrome.storage.local.get(GRANT_KEY))[GRANT_KEY]);
+    for(const [id,j] of Object.entries(grant.jobs)){const o=document.createElement("option");o.value=id;o.textContent=`${id} · ${j.sequenceId}${j.readPixels?"":" (chưa có quyền đọc pixel)"}`;o.disabled=j.readPixels!==true;jobSelect.append(o);}
+  }catch{/* no read grant */}
+  if(!jobSelect.options.length){const o=document.createElement("option");o.textContent="Chưa có job trong tệp cấp quyền đọc";o.value="";jobSelect.append(o);}
+  const g=await currentJobGrant();jobList.textContent="";
+  if(!g){jobStatus.textContent="Chưa cấp Apply theo job nào. Mặc định khóa Apply.";return;}
+  const hash=await grantHash(g);
+  jobStatus.textContent=`Đang cấp bởi ${g.grantedBy} lúc ${new Date(g.grantedAt).toLocaleString()} · mục đích: ${g.purpose}\nMã kiểm tra (SHA-256): ${hash.slice(0,16)}…`;
+  const ul=document.createElement("ul");
+  for(const [id,j] of Object.entries(g.jobs)){const li=document.createElement("li"),b=document.createElement("button");li.textContent=`Job ${id} · task ${j.taskId} · ${j.sequenceId} · frame ${j.first}–${j.last} `;
+    b.type="button";b.textContent="Thu hồi";b.addEventListener("click",async()=>{const now=await currentJobGrant();if(!now)return;const jobs={...now.jobs};delete jobs[Number(id)];
+      if(Object.keys(jobs).length)await chrome.storage.local.set({[JOB_APPLY_KEY]:parseJobApplyGrant({...now,jobs})});else await chrome.storage.local.remove(JOB_APPLY_KEY);await showJobs();jobStatus.textContent+="\nĐã thu hồi job "+id+". Làm mới tab CVAT.";});
+    li.append(b);ul.append(li);}
+  jobList.append(ul);
+}
+document.getElementById("job-issue")!.addEventListener("click",async()=>{
+  try{
+    const read=parsePermission((await chrome.storage.local.get(GRANT_KEY))[GRANT_KEY]);const id=Number(jobSelect.value),job=read.jobs[id];
+    if(!job||job.readPixels!==true)throw Error("Chọn job đã có quyền đọc pixel");
+    const checks=Array.from(att.querySelectorAll<HTMLInputElement>("input[data-att]"));if(checks.some(c=>!c.checked))throw Error("Cần xác nhận đủ 4 mục");
+    const first=Number(value("job-first")),last=Number(value("job-last")),taskId=Number(value("job-task"));
+    if(value("job-first")===""||value("job-last")==="")throw Error("Nhập khoảng frame rõ ràng; không cấp mặc định cả job");
+    const now=await currentJobGrant();
+    const grant=parseJobApplyGrant({origin:read.origin,version:"2.83.0",kind:"job",grantedBy:value("job-by"),grantedAt:new Date().toISOString(),purpose:value("job-purpose"),
+      confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{...(now?.origin===read.origin?now.jobs:{}),[id]:{taskId,sequenceId:job.sequenceId,first,last}}});
+    await chrome.storage.local.set({[JOB_APPLY_KEY]:grant});await showJobs();jobStatus.textContent+="\nĐã cấp. Làm mới tab CVAT để dùng.";
+  }catch(e){jobStatus.textContent="Chưa cấp: "+(e instanceof Error&&e.message?e.message:"kiểm Job/Task/khoảng frame, tên người cấp, mục đích và 4 xác nhận");}
+});
+document.getElementById("job-revoke-all")!.addEventListener("click",async()=>{await chrome.storage.local.remove(JOB_APPLY_KEY);await showJobs();jobStatus.textContent="Đã thu hồi toàn bộ Apply theo job. Làm mới tab CVAT.";});
+document.getElementById("job-export")!.addEventListener("click",async()=>{const g=await currentJobGrant();if(!g){jobStatus.textContent="Chưa có quyền để tải";return;}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(g,null,2)],{type:"application/json"}));a.download=`vilafive-apply-${Object.keys(g.jobs).join("-")}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
+document.getElementById("job-import")!.addEventListener("click",async()=>{
+  try{const f=(document.getElementById("job-file") as HTMLInputElement).files?.[0];if(!f||f.size>100_000)throw Error();
+    const g=parseJobApplyGrant(JSON.parse(await f.text()));await chrome.storage.local.set({[JOB_APPLY_KEY]:g});await showJobs();jobStatus.textContent+="\nĐã nạp. Đối chiếu mã kiểm tra với Lead, rồi làm mới tab CVAT.";}
+  catch{jobStatus.textContent="Tệp quyền Apply theo job không hợp lệ.";}
+});
+void showJobs();

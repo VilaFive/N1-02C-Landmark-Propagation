@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><title>Quyền VilaFive local</title>
-<style>body{font:14px/1.5 system-ui;max-width:480px;min-width:300px;margin:20px;color:#1d222c}h1{font-size:18px}button,input{margin:8px 0}button{padding:6px 12px}#status{white-space:pre-wrap}</style>
+<style>body{font:14px/1.5 system-ui;max-width:560px;min-width:300px;margin:20px;color:#1d222c}h1{font-size:18px}h2{font-size:15px;margin-top:28px;border-top:1px solid #e3e6eb;padding-top:16px}button,input,select{margin:6px 0}button{padding:6px 12px}#status,#job-status{white-space:pre-wrap}fieldset{border:1px solid #e3e6eb;border-radius:8px;padding:8px 12px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row label{display:flex;flex-direction:column;font-size:12px}.row input{width:110px}.att label{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:4px 0}code{font-size:12px;background:#f2f4f7;padding:1px 4px;border-radius:4px;word-break:break-all}ul{padding-left:18px}</style>
 <h1>Quyền CVAT local</h1>
 <p>Chọn tệp cấp quyền do Lead chuẩn bị một lần. Quyền được giữ khi cập nhật extension; dữ liệu và nhãn không được lưu ở đây.</p>
 <label>Tệp cấp quyền <input id="grant" type="file" accept=".json,application/json"></label>
@@ -12,5 +12,19 @@
 <label>Quyền Apply riêng (chỉ synthetic) <input id="apply-file" type="file" accept=".json,application/json"></label>
 <div><button id="apply-import" type="button">Nạp quyền Apply</button> <button id="apply-revoke" type="button">Thu hồi Apply</button></div>
 <p id="apply-status" role="status">Mặc định khóa Apply. Chỉ fixture vf-apply-noise-v1 đã kiểm pixel; ảnh khác bị chặn. Quyền đọc pixel không cấp quyền ghi.</p>
+<h2>Quyền Apply theo job (Lead cấp)</h2>
+<p>Cho phép VilaFive ghi proposal đã chọn vào <b>một job CVAT local cụ thể</b>, trong một khoảng frame. Không chứa mật khẩu/token: ghi bằng tài khoản CVAT đang đăng nhập; CVAT vẫn kiểm quyền khi Save. Không tự Save.</p>
+<fieldset><legend>Cấp quyền mới</legend>
+<div class="row"><label>Job ID<select id="job-id"></select></label><label>Task ID<input id="job-task" type="number" min="1"></label><label>Từ frame<input id="job-first" type="number" min="0"></label><label>Đến frame<input id="job-last" type="number" min="0"></label></div>
+<div class="row"><label style="flex:1">Người cấp (Lead)<input id="job-by" type="text" maxlength="80" style="width:100%"></label></div>
+<div class="row"><label style="flex:1">Mục đích<input id="job-purpose" type="text" maxlength="200" style="width:100%" placeholder="VD: thử Apply trên job test DMD riêng"></label></div>
+<div class="att" id="job-att"></div>
+<button id="job-issue" type="button">Cấp quyền Apply cho job</button>
+</fieldset>
+<p id="job-status" role="status"></p>
+<div id="job-list"></div>
+<div class="row"><button id="job-export" type="button">Tải tệp quyền</button><button id="job-revoke-all" type="button">Thu hồi toàn bộ Apply theo job</button></div>
+<label>Nạp tệp quyền Apply theo job do Lead gửi <input id="job-file" type="file" accept=".json,application/json"></label>
+<div><button id="job-import" type="button">Nạp tệp</button></div>
 <script type="module" src="src/integration/permissions-page.js"></script>
 </html>

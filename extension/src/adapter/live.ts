@@ -71,16 +71,17 @@ export class CvatReadOnlyAdapter implements ReadOnlyAdapter {
     if(JSON.stringify(this.state.viewport)===JSON.stringify(viewport))return;
     this.publish({...this.state,viewport:viewport?{...viewport}:null},this.metadata);
   }
-  /** Display-only projection. Never replaces native annotations or relaxes UI key guards. */
-  setProposals(frame:LandmarkFrame|null):void {
+  /** Display-only projection. Never replaces native annotations or relaxes UI key guards. Native wins per
+   * semantic ID: a proposal may only cover IDs with no native point on this frame. stale = shown for reference only. */
+  setProposals(frame:LandmarkFrame|null,stale=false):void {
     if(this.disposed||this.state.status!=="ready")return;
-    const current=this.state.frame;
+    const current=this.state.frame,native=new Set(current.faces.flatMap(f=>f.points.map(p=>p.semanticId)));
     const valid=frame&&frame.key.sequenceId===current.key.sequenceId&&frame.key.frameIndex===current.key.frameIndex&&frame.key.revision===current.key.revision&&
-      frame.width===current.width&&frame.height===current.height&&!current.faces.length&&frame.faces.every(f=>f.points.every(p=>["proposed","review","lost"].includes(p.state)));
-    const proposals=valid?structuredClone(frame):undefined;
-    if(JSON.stringify(this.state.proposals)===JSON.stringify(proposals))return;
-    const {proposals:previous,...state}=this.state;
-    this.publish(proposals?{...state,proposals}:state,this.metadata);
+      frame.width===current.width&&frame.height===current.height&&frame.faces.every(f=>f.points.every(p=>["proposed","review","lost"].includes(p.state)&&!native.has(p.semanticId)))&&frame.faces.some(f=>f.points.length>0);
+    const proposals=valid?structuredClone(frame):undefined,flag=!!proposals&&stale;
+    if(JSON.stringify(this.state.proposals)===JSON.stringify(proposals)&&!!this.state.proposalsStale===flag)return;
+    const {proposals:previous,proposalsStale:wasStale,...state}=this.state;
+    this.publish(proposals?{...state,proposals,...(flag?{proposalsStale:true}:{})}:state,this.metadata);
   }
   subscribe(listener: (state: AdapterState) => void): () => void {
     if (this.disposed) throw new Error("Adapter disposed");

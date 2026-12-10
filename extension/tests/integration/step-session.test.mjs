@@ -9,12 +9,6 @@ import {CvatPixelReader} from '../../../dist/extension/src/adapter/pixels.js';
 import {makeTexture} from '../../../research/tracking/synthetic-fixtures.mjs';
 import {contentHash,createHumanSeed} from '../../../dist/extension/src/integration/lineage.js';
 const tick=()=>new Promise(setImmediate);
-test('review: applying an exact proposal keeps downstream drafts and generation',async()=>{
- let f;const writer={reason:d=>d?null:'no proposal',matchesApplied:()=>true,observeNative:()=> 'applied',status:()=> 'Đã Apply',invalidateFrom(){},reset(){},apply:async()=>{const n=snapshot(1);n.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,n);return 'applied';}};
- f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');
- f.adapter.update(origin,snapshot(1));const generation=f.c.getDraft().generation;await f.c.apply();
- f.adapter.update(origin,snapshot(2));assert(f.c.getDraft(),'exact Apply must preserve downstream');assert.equal(f.c.getDraft().generation,generation);f.dispose();
-});
 test('human review creates a candidate only; explicit reseed rechecks native hash and advances generation',async()=>{
  const f=await setup();f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(3));const oldGeneration=f.c.getDraft().generation;
  let reviewedHash=null;const original=f.approvals.resolve.bind(f.approvals);
@@ -28,15 +22,6 @@ test('human review creates a candidate only; explicit reseed rechecks native has
  native.skeletons[0].elements[0].points[0]+=.25;f.adapter.update(origin,native);await tick();assert.equal(f.c.getState().canStart,false);assert.equal(f.c.getReviewState().canReseed,false);f.dispose();
 });
 async function until(fn){for(let i=0;i<500;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('session timed out');}
-test('completed target can Apply during tracking, errors remain visible and do not cancel the tracker',async()=>{
- let f,release,entered,calls=0,fail=true;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
- const writer={reason:d=>d?null:'no proposal',observeNative:()=> 'applied',status:()=>'',invalidateFrom(){},reset(){},apply:async()=>{if(fail)throw Error('fixture network failure');const n=snapshot(1);n.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,n);return 'applied';}};
- f=await setup('m2',t=>({...t,track:async(i,s)=>{if(++calls===2){entered();await held;}return t.track(i,s);}}),writer);
- f.c.start();await seen;f.adapter.update(origin,snapshot(1));assert.equal(f.c.getState().phase,'running');assert.equal(f.c.getState().canApply,true);
- const draft=f.c.getDraft();await f.c.apply();assert.match(f.c.getState().reason,/Lỗi Apply: fixture network failure/);assert.equal(f.c.getState().canApply,true);assert.equal(f.c.getDraft(),draft);
- fail=false;await f.c.apply();assert.equal(f.c.getState().phase,'running');assert.equal(f.c.getState().progress.done,1);release();await until(()=>f.c.getState().phase==='done');
- f.adapter.update(origin,snapshot(3));assert.equal(f.c.getDraft().generation,draft.generation);assert.equal(f.c.getDraft().hops,3);assert.equal(calls,3);f.dispose();
-});
 async function setup(method='m2',wrap=t=>t,writer=undefined){
  const f=fixture(),b=bundle(f),e=await importReviewedSeed(bytes(b.manifest),b.normalized,b.permission),approvals=new LocalApprovalProvider({origin,entries:[e]});
  const texture=makeTexture(W,H),requests=[];let route='/tasks/3/jobs/7',allowed=true;
@@ -80,33 +65,9 @@ for(const method of ['m1','m2'])test('actual '+method+' StepTracker chains 3 fra
  f.access(false);assert.equal(f.c.getDraft(),null);assert.equal(f.c.getState().phase,'blocked');f.dispose();
 });
 
-test('controls pass immutable lineage/current guard to writer; native correction invalidates pending Apply',async()=>{
- let input,resolve;const pending=new Promise(r=>resolve=r);
- // This test isolates orchestration; actual native writer guards are in apply.test + CVAT runtime.
- const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{input=i;await pending;return 'applied';}};
- const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');
- f.adapter.update(origin,snapshot(3));assert.equal(f.c.getState().canApply,true);const raw=f.c.getDraft();
- const applying=f.c.apply();assert.equal(input.draft,raw);assert.equal(input.seed.ref.contentHash,raw.humanSeed.contentHash);assert.equal(input.isCurrent(),true);
- const native=snapshot(3);native.skeletons=snapshot().skeletons.map(s=>({...s,frame:3}));f.adapter.update(origin,native);
- assert.equal(input.isCurrent(),false);assert.equal(f.c.getState().canApply,false);assert.equal(f.c.getDraft(),null);assert.match(f.c.getState().reason,/nhãn native/);
- resolve();await applying;f.adapter.update(origin,snapshot(3));assert.equal(f.c.getDraft(),null);assert.equal(f.c.getState().canResume,false);f.dispose();
-});
 test('native read is not approval, missing tracker/approval deny Start and Apply',async()=>{
  const f=fixture(),c=new StepControls(f.adapter,{pixels:{accessReason:()=>null},approvals:new LocalApprovalProvider({origin,entries:[]}),tracker:await createStepTracker('m2'),method:'M2',originalFrames:{}});
  await tick();assert.equal(c.getState().canStart,false);assert.equal(c.getState().canApply,false);c.dispose();
-});
-test('Stop during Apply preflight reports cancellation, aborts reads and preserves frozen draft',async()=>{
- let input,release,entered;const pending=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
- const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{input=i;entered();await pending;if(!i.isCurrent())throw Error('stale preflight');return 'applied';}};
- const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const draft=f.c.getDraft();
- const applying=f.c.apply();await seen;f.c.stop();assert.equal(input.isCurrent(),false);assert.equal(input.signal?.aborted,true);release();await applying;
- assert.match(f.c.getState().reason,/Đã hủy kiểm tra Apply do Dừng/);assert.doesNotMatch(f.c.getState().reason,/Lỗi Apply/);assert.equal(f.c.getDraft(),draft);assert.equal(f.c.getState().canApply,true);f.dispose();
-});
-test('Stop after native put has begun does not claim the annotation was never written',async()=>{
- let release,entered;const pending=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
- const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{i.onWriting();entered();await pending;return 'applied';}};
- const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const applying=f.c.apply();await seen;f.c.stop();
- assert.match(f.c.getState().reason,/Apply đang hoàn tất trong CVAT/);assert.doesNotMatch(f.c.getState().reason,/chưa ghi annotation/);release();await applying;f.dispose();
 });
 test('Stop and reseed discard a late real tracker result without fabricating approval',async()=>{
  let release,entered;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
@@ -120,10 +81,13 @@ test('seed correction invalidates all descendants; unchanged Undo can match orig
  assert.equal(f.c.getState().canStart,false);f.adapter.update(origin,snapshot(1));await tick();assert.equal(f.c.getDraft(),null);
  f.adapter.update(origin,snapshot());await until(()=>f.c.getState().canStart);f.dispose();
 });
-test('target native correction wins and downstream drafts cannot return after Undo',async()=>{
+test('target native correction wins per group and stale downstream drafts cannot return after Undo',async()=>{
  const f=await setup();f.c.start();await until(()=>f.c.getState().phase==='done');
- const edited=snapshot(1);edited.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,edited);await tick();assert.equal(f.c.getDraft(),null);assert.equal(f.adapter.getState().proposals,undefined);
- f.adapter.update(origin,snapshot(2));await tick();assert.equal(f.c.getDraft(),null);f.adapter.update(origin,snapshot(1));await tick();assert.equal(f.c.getDraft(),null);f.dispose();
+ f.adapter.update(origin,snapshot(1));await tick();
+ const edited=snapshot(1);edited.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,edited);await tick();
+ assert((f.adapter.getState().proposals?.faces??[]).every(x=>x.points.length===0),'no proposal drawn over native groups');assert(f.c.getFrameView().groups.every(g=>g.status==='native'));
+ f.adapter.update(origin,snapshot(2));await tick();assert.equal(f.c.getDraft(),null);assert.equal(f.c.getFrameView().proposal.state,'stale');
+ f.adapter.update(origin,snapshot(1));await tick();f.adapter.update(origin,snapshot(2));await tick();assert.equal(f.c.getDraft(),null,'Undo does not revive stale drafts');f.dispose();
 });
 test('job change invalidates lineage and route mismatch denies cached access before dispatch',async()=>{
  const f=await setup();f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));await tick();assert(f.c.getDraft());
@@ -153,22 +117,16 @@ test('view target during real tracking, Stop/Resume retain cursor/root/config/ge
  const at=f.requests.length;f.c.resume();await until(()=>f.c.getState().phase==='done');assert.equal(f.c.getState().progress.done,3);
  assert.deepEqual(f.requests.slice(at).map(u=>Number(new URL(u).searchParams.get('number'))),[1,2,3]);
  f.adapter.update(origin,snapshot(3));const last=f.c.getDraft();assert.equal(last.generation,prefix.generation);assert.equal(last.configHash,prefix.configHash);assert.deepEqual(last.humanSeed,prefix.humanSeed);assert.equal(last.hops,3);
- assert(references[2].faces[0].points.every(p=>p.state==='proposed'||p.state==='lost'));assert.match(f.c.getState().reason,/Mất dấu/);f.dispose();
+ assert(references[2].faces[0].points.every(p=>p.state==='proposed'||p.state==='lost'));assert.match(f.c.getFrameView().proposal.loss,/Mất dấu/);f.dispose();
 });
 test('native correction while tracking cancels work and prevents Resume across edited target',async()=>{
  let release,entered;const held=new Promise(r=>release=r),seen=new Promise(r=>entered=r);
  const f=await setup('m2',t=>({...t,track:async(...args)=>{entered();await held;return t.track(...args);}}));
- f.c.start();await seen;const native=snapshot(1);native.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,native);
- assert.equal(f.c.getState().canResume,false);assert.equal(f.c.getState().canApply,false);assert.match(f.c.getState().reason,/nhãn native/);
+ f.c.start();await seen;f.adapter.update(origin,snapshot(1));const native=snapshot(1);native.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,native);
+ assert.notEqual(f.c.getState().phase,'running');assert.equal(f.c.getState().canResume,false);assert.equal(f.c.getState().canApply,false);assert.match(f.c.getState().reason,/frame 1 vừa được chỉnh/);
  release();await tick();assert.equal(f.c.getState().progress.done,0);f.dispose();
 });
 
-test('visibility click from a stale rendered frame cannot confirm another proposal',async()=>{
- const calls=[];const writer={reason:()=>null,observeNative:()=>null,status:()=>'',reset(){},invalidateFrom(){},visibilityState:d=>d?{token:JSON.stringify(d.target),groups:[],points:[]}:null,confirmVisibility:(...args)=>calls.push(args)};
- const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');f.adapter.update(origin,snapshot(1));const token=f.c.getVisibilityState().token;
- f.adapter.update(origin,snapshot(2));f.c.confirmVisibility([6],'occluded',token);assert.equal(calls.length,0);
- f.c.confirmVisibility([6],'occluded',f.c.getVisibilityState().token);assert.equal(calls.length,1);assert.equal(calls[0][0].target.cvatFrame,2);f.dispose();
-});
 
 test('authority states: unverified keeps seed/drafts for an explicit retry; invalid and revoked clear the session',async()=>{
  for(const status of ['unverified','invalid','revoked']){
@@ -177,13 +135,13 @@ test('authority states: unverified keeps seed/drafts for an explicit retry; inva
   f.adapter.update(origin,snapshot());await until(()=>f.c.getState().canStart);
   f.approvals.check=async()=>({status,reason:'declared '+status});f.c.start();await until(()=>f.c.getState().phase!=='running');
   if(status==='unverified'){
-   assert.match(f.c.getState().reason,/Chưa xác minh được bằng chứng review \(declared unverified\).*Bắt đầu lại/);assert.equal(f.c.getState().canStart,true);
+   assert.match(f.c.getState().reason,/Chưa xác minh được bằng chứng review \(declared unverified\).*(Bắt đầu|Xác nhận frame & tiếp tục) lại/);assert.equal(f.c.getState().canStart,true);
    f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),draft,'unverified never discards drafts');
    f.approvals.check=async()=>({status:'valid',reason:''});f.adapter.update(origin,snapshot());await until(()=>f.c.getState().canStart);f.c.start();await until(()=>f.c.getState().phase==='done');
    assert.doesNotMatch(f.c.getState().reason,/Chưa xác minh/);
   }else{
    assert.match(f.c.getState().reason,/thu hồi/);assert.equal(f.c.getState().canStart,false);
-   f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),null);assert.equal(f.c.getReferenceState(),null);
+   f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),null,'no applicable proposal from an invalid/revoked seed');
   }
   assert.equal(invalidated,0,'session never turns a check answer into a new revocation');f.dispose();
  }
@@ -192,21 +150,6 @@ test('late authority answer after Stop neither runs, clears nor revokes',async()
  const f=await setup();let release,invalidated=0;f.approvals.invalidate=()=>invalidated++;
  f.approvals.check=()=>new Promise(r=>release=r);f.c.start();f.c.stop();release({status:'invalid',reason:'late'});await tick();await tick();
  assert.equal(invalidated,0);assert.equal(f.c.getState().canStart,true);assert.equal(f.c.getState().progress.done,0);f.dispose();
-});
-test('read-only reference survives native correction and downstream invalidation; never a draft, seed or Apply input',async()=>{
- let applies=0;const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async()=>{applies++;return 'applied';}};
- const f=await setup('m2',t=>t,writer);f.c.start();await until(()=>f.c.getState().phase==='done');
- f.adapter.update(origin,snapshot(1));const draft=f.c.getDraft();assert(draft);assert.equal(f.c.getReferenceState(),null,'active proposal shown; no duplicate reference');
- const edited=snapshot(1);edited.skeletons=snapshot().skeletons.map(s=>({...s,frame:1}));f.adapter.update(origin,edited);await tick();
- assert.equal(f.c.getDraft(),null);const ref=f.c.getReferenceState();assert(ref);assert.equal(ref.frame,1);assert.equal(ref.points.length,50);assert.equal(ref.generation,draft.generation);
- const byId=new Map(draft.faces[0].points.map(p=>[p.semanticId,p]));
- for(const p of ref.points){const d=byId.get(p.id);assert.deepEqual(p.position,d.position);assert.equal(p.status==='proposed',d.state==='proposed');if(d.state==='lost')assert.equal(p.position,null,'lost stays null');}
- assert.equal(f.c.getState().canApply,false);await f.c.apply();assert.equal(applies,0,'reference never reaches the writer');
- f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),null,'downstream draft invalidated');assert(f.c.getReferenceState(),'downstream reference stays read-only');
- assert.equal(f.adapter.getState().proposals,undefined,'reference is never projected as the active proposal overlay');
- assert.equal(f.c.getReviewState().canReseed,false,'reference cannot be used as a seed');
- f.access(false);assert.equal(f.c.getReferenceState(),null,'hidden when pixel authority is lost');f.access(true);
- f.adapter.update(origin,{...snapshot(2),jobId:8});assert.equal(f.c.getReferenceState(),null,'job change clears');f.dispose();
 });
 test('after reseed, viewing an earlier labelled frame keeps the lineage; an observed edit there only invalidates that frame proof',async()=>{
  const f=await setup();const invalidated=[];f.approvals.invalidate=n=>invalidated.push(n);
@@ -222,10 +165,11 @@ test('after reseed, viewing an earlier labelled frame keeps the lineage; an obse
  assert.deepEqual(invalidated,[0],'an observed edit before the seed invalidates only that frame proof');
  f.adapter.update(origin,snapshot(2));assert.equal(f.c.getDraft(),draft,'lineage after the seed is untouched');f.dispose();
 });
-test('viewing pre-existing target labels bars the lineage without revoking proofs; an observed edit revokes',async()=>{
+test('viewing pre-existing target labels: native wins per group without revoking proofs; an observed edit revokes',async()=>{
  const f=await setup();const invalidated=[];f.approvals.invalidate=n=>invalidated.push(n);f.c.start();await until(()=>f.c.getState().phase==='done');
  const labelled=snapshot(2);labelled.skeletons=snapshot().skeletons.map(s=>({...s,frame:2}));f.adapter.update(origin,labelled);await tick();
- assert.equal(f.c.getDraft(),null);assert.match(f.c.getState().reason,/nhãn native/);assert.deepEqual(invalidated,[],'first view of saved labels is not an edit');
+ assert(f.c.getFrameView().groups.every(g=>g.status==='native'));assert.equal(f.c.getFrameView().apply.canFrame,false);assert.deepEqual(invalidated,[],'first view of saved labels is not an edit');
+ f.adapter.update(origin,snapshot(3));await tick();assert(f.c.getDraft(),'saved labels ahead never invalidate later proposals');
  f.adapter.update(origin,snapshot(3));f.adapter.update(origin,labelled);await tick();assert.deepEqual(invalidated,[],'revisiting the same revision is not an edit');
  const edited=structuredClone(labelled);edited.skeletons[0].elements[0].points[0]+=.25;f.adapter.update(origin,edited);await tick();assert.deepEqual(invalidated,[2]);f.dispose();
 });

@@ -4,57 +4,73 @@ import type {FrameKey} from "../../../packages/qc-core/src/contracts/types.js";
 import type {CvatReadOnlyAdapter} from "../adapter/live.js";
 import type {CvatPixelReader,SequenceReader} from "../adapter/pixels.js";
 import {sameFrameKey} from "../adapter/pixels.js";
-import {SessionDraftStore,propagate} from "./lineage.js";
+import {LineageBook,propagate,type BookEntry} from "./lineage.js";
 import {isSelfSeed,type ApprovalProvider,type AuthorityCheck} from "./approval.js";
 import {describeLoss} from "./loss.js";
-import type {SyntheticApplyWriter} from "./apply.js";
+import {nativeSignature,groupSignature,type NativeApplyWriter,type ApplyItem,type ApplyReport,type GroupPlan} from "./apply.js";
+import type {FrameView,GroupRow,BatchScope,BatchPreview,Feedback} from "../ui/types.js";
 
-type Dependencies=Readonly<{pixels:Pick<CvatPixelReader,"accessReason"|"openSequence">;approvals:ApprovalProvider;tracker:StepTracker|null;method:"M1"|"M2";originalFrames:Readonly<Record<number,Readonly<Record<number,number>>>>;writer?:SyntheticApplyWriter}>;
-/** Viewer position is independent of tracking. Optional separately authorized native writer. */
+type Dependencies=Readonly<{pixels:Pick<CvatPixelReader,"accessReason"|"openSequence">;approvals:ApprovalProvider;tracker:StepTracker|null;method:"M1"|"M2";originalFrames:Readonly<Record<number,Readonly<Record<number,number>>>>;writer?:NativeApplyWriter}>;
+
+/** Display order and Vietnamese names of the VF50-BP1 groups. Left/right are the driver's anatomical sides. */
+export const GROUP_NAMES:Readonly<Record<string,string>>={songmui:"Sống mũi",longmaytrai:"Lông mày trái",longmayphai:"Lông mày phải",mattrai:"Mắt trái",matphai:"Mắt phải",moingoai:"Môi ngoài",moitrong:"Môi trong"};
+const ORDER=Object.keys(GROUP_NAMES);
+const sameRef=(a:HumanSeed,b:HumanSeed)=>a.ref.cvatFrame===b.ref.cvatFrame&&a.ref.contentHash===b.ref.contentHash&&a.ref.sequenceId===b.ref.sequenceId;
+
+/**
+ * VF-FINAL continuous annotator workflow over the TV4 StepTracker (unchanged).
+ * - A confirmed anchor (human seed) starts a lineage segment; "Xác nhận frame & tiếp tục" on any complete
+ *   frame starts the next one. Earlier segments keep their proposals for earlier frames.
+ * - An annotator native change at frame k marks proposals after k (from anchors <= k) stale; the proposal of
+ *   frame k itself stays, native wins per group. No automatic reseed and nothing is deleted.
+ * - VilaFive's own Apply writes are recognised by exact content and never count as annotator edits.
+ * - Apply writes only chosen, fully proposed groups without native labels; never Save.
+ */
 export class StepControls implements TrackingControls{
   private off:()=>void;private offWriter?:()=>void;private listeners=new Set<()=>void>();
-  private store=new SessionDraftStore();private seed:HumanSeed|null=null;private pin:SequenceReader|null=null;
+  private book=new LineageBook();private seed:HumanSeed|null=null;private pin:SequenceReader|null=null;
   private key:FrameKey|null=null;private job:number|undefined;private controller:AbortController|null=null;
   private epoch=0;private observation=0;private disposed=false;private projecting=false;
-  private authorizing:AbortController|null=null;
-  private nativeKeys=new Map<number,string>();private barriers=new Set<number>();
-  /** Self mode: frames seen with native labels. Tracking never runs over a labelled frame ahead of the seed. */
-  private labelled=new Set<number>();
-  private applyFeedback=new Map<number,string>();private applying=false;
-  private pendingApply:{controller:AbortController;frame:number;stopped:boolean;writing:boolean}|null=null;
+  private authorizing:AbortController|null=null;private starting=false;
+  /** Native content accounted for per frame: first observation, then VilaFive writes. Anything else is an annotator edit. */
+  private known=new Map<number,{accepted:Set<string>;latest:string}>();private writingFrames=new Set<number>();
   private candidate:HumanSeed|null=null;private reviewAllowed=false;private reviewing=false;private reviewHint="";private explicitReseed=false;
-  private message="";private paused=false;private restartReady=false;private requiresRestart=false;private total=0;
+  private message="";private paused=false;private restartReady=false;private total=0;
   private frames:readonly {cvatFrame:number;originalFrame:number}[]=[];
-  private config="";
-  /** Unverified authority notice; blocks nothing by itself and never clears the session. */
-  private authority="";
-  /** Read-only snapshots of proposals from the current reviewed seed, per CVAT frame. Separate
-   * from the draft store: survive native correction/downstream invalidation for reference only,
-   * never become a seed, never pass the Apply gate. Cleared with the seed/job/lineage. */
-  private references=new Map<number,DraftFrame>();
-  constructor(private adapter:CvatReadOnlyAdapter,private deps:Dependencies){this.off=adapter.subscribe(()=>this.observe());
-    this.offWriter=deps.writer?.subscribe?.(event=>{if(this.disposed||this.adapter.getMetadata()?.jobId!==event.job)return;
-      if(event.kind==="correction")this.nativeEdited(event.frame,event.hasNative);this.display();this.emit();});this.observe();}
-  /** Fixed per job by operator configuration; self never mixes with independent review evidence. */
+  private config="";private authority="";
+  private selection=new Map<number,Set<string>>();
+  private feedback:Feedback|null=null;private applying=false;
+  private batch:{controller:AbortController;done:number;total:number;frame:number}|null=null;
+  constructor(private adapter:CvatReadOnlyAdapter,private deps:Dependencies){
+    this.off=adapter.subscribe(()=>this.observe());
+    this.offWriter=deps.writer?.subscribe(e=>{
+      if(this.disposed||this.adapter.getMetadata()?.jobId!==e.job)return;
+      const k=this.known.get(e.frame);
+      if(e.phase==="begin"){this.writingFrames.add(e.frame);if(!k&&e.signature!==undefined)this.known.set(e.frame,{accepted:new Set([e.signature]),latest:e.signature});}
+      else{this.writingFrames.delete(e.frame);if(e.phase==="done"&&e.signature!==undefined){const now=this.known.get(e.frame);if(now){now.accepted.add(e.signature);now.latest=e.signature;}else this.known.set(e.frame,{accepted:new Set([e.signature]),latest:e.signature});}}
+    });
+    this.observe();
+  }
   private selfMode(jobId?:number){const id=jobId??this.adapter.getMetadata()?.jobId;return this.deps.approvals.modeOf?.(id)==="self";}
-  private get done(){return this.store.latest()?.hops??0;}
+  private get active():HumanSeed|null{return this.book.anchor;}
+  private get done(){const l=this.book.latest();return this.active&&this.seed&&sameRef(this.active,this.seed)?l?.hops??0:0;}
   private emit(){for(const fn of [...this.listeners])try{fn();}catch{/* isolated consumer */}}
   private cancel(){this.epoch++;this.controller?.abort();this.controller=null;}
-  private clear(){this.authority="";this.cancel();this.pendingApply?.controller.abort();this.pin?.dispose();this.pin=null;this.seed=null;this.store.onSeedFrameObserved("");this.candidate=null;this.reviewAllowed=false;this.reviewHint="";this.nativeKeys.clear();this.applyFeedback.clear();this.references.clear();this.authority="";this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;this.requiresRestart=false;}
-  private adopt(seed:HumanSeed){const m=this.adapter.getMetadata()!;this.seed=seed;this.store.begin(seed);this.total=m.frameNumbers.length-seed.frame.key.frameIndex-1;this.message="";
-    this.frames=m.frameNumbers.slice(seed.frame.key.frameIndex).map(cvatFrame=>({cvatFrame,originalFrame:this.deps.originalFrames[m.jobId]?.[cvatFrame]}));
-    for(const n of this.barriers)if(n<=m.currentCvatFrame)this.barriers.delete(n);
-  }
-  private access(){return this.pin?this.pin.reason():this.deps.pixels.accessReason();}
-  /** edited: a revision change was observed (or the writer proved a correction). Labels that
-   * already existed when first viewed still bar the lineage but are not evidence of an edit,
-   * so they never revoke a review proof for that frame. */
-  private nativeEdited(frame:number,hasNative:boolean,edited=true){
-    if(edited)this.deps.approvals.invalidate?.(frame);
-    this.deps.writer?.invalidateFrom(frame);for(const n of this.applyFeedback.keys())if(n>=frame)this.applyFeedback.delete(n);
-    this.cancel();this.store.onFrameEdited(frame);this.paused=true;this.requiresRestart=true;
-    if(hasNative)this.barriers.add(frame);else this.barriers.delete(frame);
-    this.message=`Frame ${frame} có nhãn native thay đổi; draft phụ thuộc bị loại${this.selfMode()?" · đứng tại frame đã chỉnh đủ 50 điểm rồi bấm Bắt đầu để tiếp tục từ đó":""}`;
+  private clear(){this.authority="";this.cancel();this.batch?.controller.abort();this.batch=null;this.pin?.dispose();this.pin=null;this.seed=null;this.book.clear();this.candidate=null;this.reviewAllowed=false;this.reviewHint="";
+    this.known.clear();this.writingFrames.clear();this.selection.clear();this.feedback=null;this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;}
+  private adopt(seed:HumanSeed){const m=this.adapter.getMetadata()!;this.seed=seed;this.total=m.frameNumbers.length-m.frameNumbers.indexOf(seed.ref.cvatFrame)-1;this.message="";
+    this.frames=m.frameNumbers.slice(m.frameNumbers.indexOf(seed.ref.cvatFrame)).map(cvatFrame=>({cvatFrame,originalFrame:this.deps.originalFrames[m.jobId]?.[cvatFrame]}));}
+  // While a run holds its pixel pin, the pin decides (CVAT loading/navigation does not stop it); otherwise the live reader.
+  private access(){return this.controller&&this.pin?this.pin.reason():this.deps.pixels.accessReason();}
+  /** An annotator (not VilaFive) changed native labels at frame k. */
+  private annotatorEdit(frame:number){
+    this.book.edited(frame);this.deps.approvals.invalidate?.(frame);
+    // Independent mode: the reviewed seed no longer matches its frame; drop it so only a (re-)resolved review can be adopted.
+    if(!this.selfMode()&&this.seed&&frame===this.seed.ref.cvatFrame){this.cancel();this.pin?.dispose();this.pin=null;this.seed=null;this.paused=false;this.restartReady=false;}
+    const anchor=this.active;
+    if(this.controller&&!this.starting&&anchor&&frame>=anchor.ref.cvatFrame){this.cancel();this.paused=true;this.message=`Đã dừng tracking vì frame ${frame} vừa được chỉnh`;}
+    else if(anchor&&frame>=anchor.ref.cvatFrame&&frame<=anchor.ref.cvatFrame+this.total)this.message=`Frame ${frame} đã chỉnh · proposal sau frame ${frame} đã cũ`;
+    if(this.feedback?.frame!==undefined&&this.feedback.frame===frame&&this.feedback.tone!=="error")this.feedback=null;
   }
   private observe():void{
     if(this.disposed||this.projecting)return;
@@ -62,54 +78,62 @@ export class StepControls implements TrackingControls{
     if(s.status!=="ready"||!m){
       this.observation++;
       const loading=s.status==="unavailable"&&["Đang chuyển job/frame hoặc nạp annotation","Đang chuyển job"].includes(s.reason);
-      if(!loading||this.pin?.reason()){this.clear();this.barriers.clear();this.labelled.clear();}
+      if(!loading){this.clear();}
       this.key=null;this.emit();return;
     }
-    if(this.job!==undefined&&m.jobId!==this.job){this.clear();this.explicitReseed=false;this.barriers.clear();this.labelled.clear();}
-    const nativeEffect=this.deps.writer?.observeNative();
+    if(this.job!==undefined&&m.jobId!==this.job){this.clear();this.explicitReseed=false;}
+    const w=this.deps.writer;if(w?.grantFor(m.jobId)&&w.writeAccess(m.jobId).status==="unknown")void w.checkWriteAccess(m).then(()=>{if(!this.disposed)this.emit();});
     const changed=!this.key||!sameFrameKey(this.key,s.frame.key);this.job=m.jobId;this.key=s.frame.key;
     if(changed){
-      const observation=++this.observation;
-      if(this.selfMode(m.jobId)){if(s.frame.faces.length)this.labelled.add(m.currentCvatFrame);else this.labelled.delete(m.currentCvatFrame);}
-      if(this.seed&&(s.frame.key.sequenceId!==this.seed.ref.sequenceId||m.currentCvatFrame===this.seed.ref.cvatFrame&&!sameFrameKey(s.frame.key,this.seed.frame.key))){
-        const self=this.selfMode();this.deps.approvals.invalidate?.(m.currentCvatFrame);if(!self&&this.deps.approvals.invalidate)this.explicitReseed=true;
-        this.clear();this.message=self?"Seed đã đổi; bấm Bắt đầu để dùng nhãn hiện tại làm seed":"Seed đã đổi; cần bằng chứng review khớp revision";
-      }
-      const previous=this.nativeKeys.get(m.currentCvatFrame);
-      // Frames before the seed are outside this lineage: viewing their saved labels is not a
-      // correction. An observed edit there still invalidates proofs accepted for that frame.
-      if(this.seed&&m.currentCvatFrame<this.seed.ref.cvatFrame){
-        if(previous!==undefined&&previous!==s.frame.key.revision)this.deps.approvals.invalidate?.(m.currentCvatFrame);
-      }else if(this.seed&&m.currentCvatFrame!==this.seed.ref.cvatFrame&&(s.frame.faces.length||previous!==undefined&&previous!==s.frame.key.revision)){
-        const effect=nativeEffect;
-        if(effect==="applied"||effect==="undo"||effect==="pending"){this.barriers.delete(m.currentCvatFrame);this.labelled.delete(m.currentCvatFrame);}
-        else{
-          this.nativeEdited(m.currentCvatFrame,s.frame.faces.length>0,previous!==undefined&&previous!==s.frame.key.revision);
-        }
-      }
-      this.nativeKeys.set(m.currentCvatFrame,s.frame.key.revision);
-      if(this.seed&&m.currentCvatFrame===this.seed.ref.cvatFrame&&this.done===this.total&&!this.paused)this.restartReady=true;
+      const observation=++this.observation,frame=m.currentCvatFrame,sig=nativeSignature(s.frame.faces),k=this.known.get(frame);
+      if(!k)this.known.set(frame,{accepted:new Set([sig]),latest:sig});
+      else if(k.accepted.has(sig)){if(sig===k.latest)k.accepted=new Set([sig]);}
+      else if(this.writingFrames.has(frame))k.accepted.add(sig);
+      else{this.known.set(frame,{accepted:new Set([sig]),latest:sig});this.annotatorEdit(frame);}
+      if(this.seed&&s.frame.key.sequenceId!==this.seed.ref.sequenceId){this.clear();this.message="Chuỗi đã đổi; bắt đầu lại";}
+      if(this.seed&&frame===this.seed.ref.cvatFrame&&this.active===this.seed&&this.book.latest()?.hops===this.total&&!this.paused)this.restartReady=true;
       this.candidate=null;this.reviewAllowed=false;this.reviewHint="";
       if(s.frame.faces.length)void Promise.all([this.deps.approvals.resolve(s.frame,m),this.deps.approvals.eligibility?.(s.frame,m)]).then(([seed,review])=>{
         const now=this.adapter.getState();
-        if(this.disposed||observation!==this.observation||now.status!=="ready"||!sameFrameKey(now.frame.key,s.frame.key)||this.deps.pixels.accessReason())return;
+        if(this.disposed||observation!==this.observation||now.status!=="ready"||!sameFrameKey(now.frame.key,s.frame.key)||this.access())return;
         this.candidate=seed;this.reviewAllowed=review?.canReview===true;this.reviewHint=review?.reason??"";
-if(seed&&!this.seed&&!this.explicitReseed)this.adopt(seed);
+        // Independent mode keeps its explicit reviewed-seed adoption; self mode waits for Start/Confirm.
+        if(seed&&!this.seed&&!this.explicitReseed&&!this.selfMode())this.adopt(seed);
         this.display();this.emit();
-      }).catch(error=>{if(observation===this.observation&&!this.disposed){this.clear();this.message=error instanceof Error?error.message:"Seed cần QC";this.display();this.emit();}});
+      }).catch(error=>{if(observation===this.observation&&!this.disposed){this.message=error instanceof Error?error.message:"Seed cần QC";this.display();this.emit();}});
     }
-    if(this.pin?.reason()){this.cancel();this.paused=true;this.message=this.pin.reason()??"Quyền pixel không còn phù hợp";}
+    if(this.controller&&!this.starting&&this.pin?.reason()){this.cancel();this.paused=true;this.message=this.pin.reason()??"Quyền pixel không còn phù hợp";}
     this.display();this.emit();
   }
-  getDraft():DraftFrame|null{
+  private entry():BookEntry|null{
     const s=this.adapter.getState(),m=this.adapter.getMetadata();
-    if(this.disposed||!this.seed||s.status!=="ready"||!m||m.jobId!==this.job||this.access())return null;
-    return this.store.show(s.frame.key.sequenceId,m.currentCvatFrame,s.frame.faces.length);
+    if(this.disposed||s.status!=="ready"||!m||m.jobId!==this.job||this.access())return null;
+    const e=this.book.entry(m.currentCvatFrame);
+    return e&&e.draft.target.sequenceId===s.frame.key.sequenceId?e:null;
   }
+  /** The current (not stale) proposal for the frame on screen. */
+  getDraft():DraftFrame|null{const e=this.entry();return e&&!e.stale?e.draft:null;}
   private display(){
     if(this.projecting)return;const s=this.adapter.getState();if(s.status!=="ready")return;
-    const draft=this.getDraft();this.projecting=true;
-    try{this.adapter.setProposals(draft?{...draft.originalPrediction,key:s.frame.key,faces:draft.faces.map(f=>({faceId:f.faceId,points:f.points.map(p=>({semanticId:p.semanticId,position:p.position,visibility:p.visibility,state:p.state}))}))}:null);}finally{this.projecting=false;}
+    const e=this.entry(),native=new Set(s.frame.faces.flatMap(f=>f.points.map(p=>p.semanticId)));this.projecting=true;
+    try{
+      const faces=e?e.draft.faces.map(f=>({faceId:f.faceId,points:f.points.filter(p=>!native.has(p.semanticId)).map(p=>({semanticId:p.semanticId,position:p.position,visibility:p.visibility,state:p.state}))})):[];
+      this.adapter.setProposals(e&&faces.some(f=>f.points.length)?{...e.draft.originalPrediction,key:s.frame.key,faces}:null,!!e?.stale);
+    }finally{this.projecting=false;}
+  }
+  private configChanged(){return !!this.pin&&this.config!==this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash;}
+  private resumable(){
+    return !this.controller&&!!this.seed&&this.active===this.seed&&!!this.pin&&!this.pin.reason()&&this.paused&&this.done<this.total&&this.book.activeEditedAt()===null&&!this.configChanged();
+  }
+  /** Self mode: a complete frame on screen can become the next anchor (Start / Confirm & continue). */
+  private confirmable():boolean{
+    const s=this.adapter.getState(),m=this.adapter.getMetadata();
+    if(!this.selfMode()||this.controller||this.starting||!this.candidate||s.status!=="ready"||!m||this.access()||!sameFrameKey(s.frame.key,this.candidate.frame.key))return false;
+    if(m.frameNumbers.length-m.frameNumbers.indexOf(m.currentCvatFrame)-1<=0)return false;
+    const a=this.active;
+    // Same anchor, unchanged, nothing edited and nothing left: there is nothing to continue.
+    if(a&&sameRef(a,this.candidate)&&this.book.activeEditedAt()===null&&(this.resumable()||this.done>=this.total&&!this.paused))return false;
+    return true;
   }
   getState():SessionState{
     const s=this.adapter.getState(),m=this.adapter.getMetadata(),disabled={canStart:false,canResume:false,canApply:false};
@@ -118,47 +142,40 @@ if(seed&&!this.seed&&!this.explicitReseed)this.adopt(seed);
     if(this.disposed||s.status!=="ready"||!m)return {phase:"unsupported",reason:this.disposed?"Phiên đã đóng":s.status==="unavailable"?s.reason:"Chưa xác minh job",...disabled};
     const context={key:s.frame.key,jobId:m.jobId,currentFrame:m.currentCvatFrame,range:{first:m.frameNumbers[0],last:m.frameNumbers[m.frameNumbers.length-1]},progress};
     const access=this.access();if(access||!this.deps.tracker)return {phase:"blocked",reason:access??"Chưa có StepTracker",...context,...disabled};
-    const barrier=[...this.barriers,...(this.selfMode()?this.labelled:[])].filter(n=>this.seed&&n>this.seed.ref.cvatFrame).sort((a,b)=>a-b)[0];
-    const configChanged=this.pin&&this.config!==this.deps.tracker.algorithm+":"+this.deps.tracker.configHash;
-    const ready=!this.controller&&!!this.seed&&this.total>0&&sameFrameKey(s.frame.key,this.seed.frame.key)&&(!this.done||this.restartReady)&&!this.paused&&barrier===undefined;
-    // Self mode: the labelled frame on screen can be Started even when it is not the seed in use (after a native
-    // correction). Nothing changes until Start; proposals and "+" references stay visible until then.
-    const cand=this.selfMode()&&!this.controller&&!this.starting&&this.candidate&&sameFrameKey(s.frame.key,this.candidate.frame.key)?this.candidate:null;
-    const other=!!cand&&(!this.seed||this.requiresRestart||cand.ref.cvatFrame!==this.seed.ref.cvatFrame||cand.ref.contentHash!==this.seed.ref.contentHash);
-    const candBarrier=other?[...this.barriers,...this.labelled].filter(n=>n>cand!.ref.cvatFrame).sort((a,b)=>a-b)[0]:undefined;
-    const fromCandidate=other&&candBarrier===undefined&&m.frameNumbers.length-m.frameNumbers.indexOf(m.currentCvatFrame)-1>0&&!access;
-    const resume=!this.controller&&!!this.seed&&!!this.pin&&this.paused&&this.done<this.total&&barrier===undefined&&!configChanged&&!this.requiresRestart;
-    const phase=!this.seed?"no-seed":this.paused?"needs-seed":ready?"ready":this.done>=this.total?"done":"needs-seed";
-    const shownBarrier=other?candBarrier:barrier;
-    const message=this.requiresRestart&&this.message?this.message:shownBarrier!==undefined?`Frame ${shownBarrier} có nhãn native; cần seed được duyệt tại đó`:configChanged?"Tracker/config đã đổi; cần bắt đầu phiên mới":this.message||(!this.seed?this.selfMode()?this.reviewHint||"Gán đủ 50 điểm rồi bấm Bắt đầu":this.candidate?"Seed đã review; chọn Dùng seed đã duyệt":this.reviewHint||"Chưa có seed reviewed khớp nội dung":"Apply chưa được cấp quyền");
-    const draft=this.getDraft(),applyReason=this.deps.writer?.reason(draft)??"Apply chưa được cấp quyền";
-    const canApply=!!this.deps.writer&&!!draft&&this.deps.writer.reason(draft)===null&&!this.requiresRestart&&!configChanged&&!this.applying;
-    const feedback=this.applyFeedback.get(m.currentCvatFrame)||this.deps.writer?.status();
-    const reason=[describeLoss(draft),feedback,this.authority,this.requiresRestart?message:draft&&!canApply?applyReason:!draft&&!feedback&&!this.authority?message:""].filter(Boolean).join(" · ");
-    return {phase:this.controller?"running":fromCandidate?"ready":phase,reason,...context,...disabled,canStart:ready||fromCandidate,canResume:resume,canApply};
+    const self=this.selfMode();
+    const independentStart=!self&&!this.controller&&!!this.seed&&this.total>0&&sameFrameKey(s.frame.key,this.seed.frame.key)&&(this.active!==this.seed||this.restartReady)&&!this.paused;
+    const canStart=self?this.confirmable():independentStart,canResume=this.resumable();
+    const canApply=!!this.deps.writer&&!this.applying&&!this.batch&&this.frameApplyReason()===null;
+    const phase=this.controller?"running":canStart?"ready":!this.seed&&!this.active?"no-seed":this.paused||this.done<this.total?"needs-seed":"done";
+    const reason=[this.authority,this.message||this.idleHint()].filter(Boolean).join(" · ");
+    return {phase,reason,...context,...disabled,canStart,canResume,canApply};
+  }
+  private idleHint():string{
+    if(this.controller)return "";
+    if(!this.active&&!this.seed)return this.selfMode()?this.reviewHint||"Gán đủ 7 nhóm / 50 điểm trên frame này rồi bấm Bắt đầu tracking":this.candidate?"Seed đã review; chọn Dùng seed đã duyệt":this.reviewHint||"Chưa có seed reviewed khớp nội dung";
+    const edited=this.book.activeEditedAt();
+    if(edited!==null)return `Frame ${edited} đã chỉnh; hoàn thiện frame rồi Xác nhận frame & tiếp tục`;
+    return "";
   }
   subscribe(fn:()=>void){this.listeners.add(fn);return()=>{this.listeners.delete(fn);};}
+  /** Start tracking, or Confirm the complete frame on screen and continue from it (self mode). */
   start(){
     if(!this.getState().canStart)return;
     if(this.selfMode()&&this.deps.approvals.confirmSeed)void this.startSelf();else void this.run(false);
   }
-  /** Self mode: pressing Start IS the confirmation. Bind exactly the labels on screen now; a different
-   * frame/content than the seed in use starts a new lineage (generation), a same seed just re-binds. */
-  private starting=false;
+  /** Explicit alias used by the panel's "Xác nhận frame & tiếp tục". */
+  confirmAndContinue(){this.start();}
+  /** Self mode: pressing Start/Confirm IS the confirmation. Bind exactly the labels on screen now. */
   private async startSelf(){
     const s=this.adapter.getState(),m=this.adapter.getMetadata();if(this.starting||!this.deps.tracker||s.status!=="ready"||!m)return;
-    // Preparing is part of the normal cancellation lifecycle: Stop, navigation and dispose abort it, and a late
-    // confirmation is discarded. While it waits the session is "running" (Stop available, no duplicate Start).
     this.cancel();const epoch=this.epoch,controller=new AbortController();this.controller=controller;this.authorizing=controller;
-    this.starting=true;const observation=this.observation,key=s.frame.key;this.message="Đang chuẩn bị tracking";this.emit();let go=false;
+    this.starting=true;const observation=this.observation,key=s.frame.key;this.message="Đang đọc lại nhãn native của frame";this.emit();let go=false;
     try{
       const fresh=await this.deps.approvals.confirmSeed!(s.frame,m),now=this.adapter.getState();
       if(this.disposed||controller.signal.aborted||epoch!==this.epoch||observation!==this.observation||now.status!=="ready"||!sameFrameKey(now.frame.key,key))return;
-      if(!fresh){this.message="Gán đủ 50 điểm trên frame này rồi bấm Bắt đầu";return;}
-      const same=!!this.seed&&!this.requiresRestart&&this.seed.ref.cvatFrame===fresh.ref.cvatFrame&&this.seed.ref.contentHash===fresh.ref.contentHash;
-      if(same)this.seed=fresh;else{this.clear();this.adopt(fresh);}
-      go=true;
-    }catch{this.message="Không xác nhận được seed; kiểm frame rồi bấm Bắt đầu lại";}
+      if(!fresh){this.message="Frame chưa đủ 7 nhóm / 50 điểm hợp lệ; hoàn thiện rồi bấm lại";return;}
+      this.pin?.dispose();this.pin=null;this.paused=false;this.restartReady=false;this.adopt(fresh);go=true;
+    }catch{this.message="Không xác nhận được frame; kiểm nhãn rồi bấm lại";}
     finally{
       this.starting=false;if(this.authorizing===controller)this.authorizing=null;
       if(!go&&this.controller===controller)this.controller=null;
@@ -167,44 +184,13 @@ if(seed&&!this.seed&&!this.explicitReseed)this.adopt(seed);
     if(go)void this.run(false);
   }
   resume(){if(this.getState().canResume)void this.run(true);}
-  stop(){if(this.disposed)return;const authorizing=this.controller===this.authorizing&&!!this.authorizing;this.cancel();if(!authorizing)this.paused=true;this.message="Đã tạm dừng; Tiếp tục từ draft cuối";
-    const pending=this.pendingApply;if(pending){pending.stopped=true;pending.controller.abort();this.applyFeedback.set(pending.frame,pending.writing?"Đã Dừng tracking; Apply đang hoàn tất trong CVAT, kiểm tra Undo native":"Đã hủy kiểm tra Apply do Dừng; chưa ghi annotation");}
+  stop(){if(this.disposed)return;const authorizing=this.controller===this.authorizing&&!!this.authorizing,running=!!this.controller;this.cancel();if(running&&!authorizing)this.paused=true;
+    if(running)this.message=authorizing?"Đã hủy":"Đã tạm dừng tracking";
+    if(this.batch){this.batch.controller.abort();}
     this.display();this.emit();}
-  async apply(){
-    const seed=this.seed,draft=this.getDraft(),writer=this.deps.writer;
-    if(!seed||!draft||!writer||!this.getState().canApply)return;
-    const epoch=this.epoch,generation=this.store.generation;
-    const config=this.config;
-    const pending={controller:new AbortController(),frame:draft.target.cvatFrame,stopped:false,writing:false};this.pendingApply=pending;
-    this.applying=true;this.applyFeedback.set(draft.target.cvatFrame,"Đang kiểm tra và Apply…");this.emit();
-    // Pre-put authority: unverified throws a retryable error before any put; invalid/revoked
-    // has already cleared the session. A late answer after Stop is stale and refuses the put.
-    const revalidate=async()=>{const check=await this.checkApproval(seed,()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&!pending.controller.signal.aborted);
-      if(check?.status==="unverified")throw Error(`Chưa xác minh được bằng chứng review (${check.reason}); chưa ghi annotation. Bấm Apply lại để kiểm mới`);
-      return check?.status==="valid";};
-    try{const result=await writer.apply({seed,draft,signal:pending.controller.signal,onWriting:()=>{pending.writing=true;},revalidate,isCurrent:()=>!this.disposed&&this.epoch===epoch&&this.seed===seed&&this.store.generation===generation&&this.getDraft()===draft&&this.config===config&&this.config===this.deps.tracker?.algorithm+":"+this.deps.tracker?.configHash});
-      if(result==="cancelled")this.applyFeedback.set(draft.target.cvatFrame,"Đã hủy Apply");else this.applyFeedback.delete(draft.target.cvatFrame);
-    }
-    catch(error){if(this.seed===seed&&this.store.generation===generation)this.applyFeedback.set(draft.target.cvatFrame,pending.stopped&&!pending.writing?"Đã hủy kiểm tra Apply do Dừng; chưa ghi annotation":"Lỗi Apply: "+(error instanceof Error?error.message:"Apply bị chặn"));}
-    finally{if(this.pendingApply===pending)this.pendingApply=null;this.applying=false;}
-    this.display();this.emit();
-  }
-  getVisibilityState(){return this.deps.writer?.visibilityState(this.getDraft())??null;}
-  confirmVisibility(ids:readonly number[],value:"visible"|"occluded",token:string):readonly number[]{const draft=this.getDraft();if(!draft||this.applying||this.deps.writer?.visibilityState(draft)?.token!==token)return [];const skipped=this.deps.writer?.confirmVisibility(draft,ids,value)??[];this.emit();return skipped;}
-  /** Read-only proposal reference for the viewed frame when no active draft is shown there
-   * (native correction started, or downstream of one). Lost stays null; nothing is written. */
-  getReferenceState(){
-    const s=this.adapter.getState(),m=this.adapter.getMetadata();
-    if(this.disposed||!this.seed||s.status!=="ready"||!m||m.jobId!==this.job||this.access()||this.getDraft())return null;
-    const ref=this.references.get(m.currentCvatFrame);
-    if(!ref||ref.target.sequenceId!==s.frame.key.sequenceId||ref.humanSeed.contentHash!==this.seed.ref.contentHash||ref.humanSeed.cvatFrame!==this.seed.ref.cvatFrame)return null;
-    return {key:{sequenceId:s.frame.key.sequenceId,frameIndex:s.frame.key.frameIndex},frame:m.currentCvatFrame,generation:ref.generation,seedFrame:ref.humanSeed.cvatFrame,
-      groups:m.taxonomy.map(g=>({name:String(g.labelId),ids:g.points.map(p=>p.semanticId)})),
-      points:ref.faces.flatMap(f=>f.points.map(p=>({id:p.semanticId,position:p.position?{x:p.position.x,y:p.position.y}:null,
-        status:p.state==="proposed"?"proposed" as const:p.reason==="seed-outside"?"seed-outside" as const:"lost" as const,seed:p.seedVisibility}))).sort((a,b)=>a.id-b.id)};
-  }
+  /* ---------------- review (independent mode, unchanged semantics) ---------------- */
   getReviewState(){const s=this.adapter.getState(),ready=!this.disposed&&s.status==="ready"&&!this.access()&&!this.reviewing&&!this.applying;
-    return {authority:this.authority,canReview:ready&&this.reviewAllowed&&!!this.deps.approvals.review,canReseed:ready&&!this.selfMode()&&!!this.candidate&&(this.explicitReseed||!this.seed||this.requiresRestart||this.seed.ref.cvatFrame!==this.candidate.ref.cvatFrame||this.seed.ref.contentHash!==this.candidate.ref.contentHash)};
+    return {authority:this.authority,canReview:ready&&this.reviewAllowed&&!!this.deps.approvals.review,canReseed:ready&&!this.selfMode()&&!!this.candidate&&(this.explicitReseed||!this.seed||!sameRef(this.seed,this.candidate)||this.book.activeEditedAt()!==null)};
   }
   async reviewCurrent(){
     const s=this.adapter.getState(),m=this.adapter.getMetadata();if(!this.getReviewState().canReview||s.status!=="ready"||!m||!this.deps.approvals.review)return;
@@ -217,7 +203,8 @@ if(seed&&!this.seed&&!this.explicitReseed)this.adopt(seed);
     finally{this.reviewing=false;this.display();this.emit();}
   }
   async reseed(){
-    if(this.disposed)return;const s=this.adapter.getState(),m=this.adapter.getMetadata();this.clear();this.explicitReseed=true;this.message="Cần seed reviewed khớp nội dung";
+    if(this.disposed)return;const s=this.adapter.getState(),m=this.adapter.getMetadata();
+    this.cancel();this.pin?.dispose();this.pin=null;this.seed=null;this.paused=false;this.restartReady=false;this.explicitReseed=true;this.message="Cần seed reviewed khớp nội dung";
     if(s.status!=="ready"||!m){this.key=null;this.observe();return;}
     const epoch=this.epoch,observation=++this.observation;this.key=s.frame.key;this.display();this.emit();
     try{const seed=await this.deps.approvals.resolve(s.frame,m),now=this.adapter.getState();
@@ -226,65 +213,212 @@ if(seed&&!this.seed&&!this.explicitReseed)this.adopt(seed);
     }catch(error){this.message=error instanceof Error?error.message:"Cần review lại seed";}
     this.display();this.emit();
   }
-  /** Fresh authority check; null when the caller became stale (Stop/navigation/reseed). Only
-   * invalid/revoked clears the session. Unverified keeps seed, drafts and references so a later
-   * explicit retry re-reads everything; it is never converted into a revocation here. */
-  private async checkApproval(seed:HumanSeed,current:()=>boolean):Promise<AuthorityCheck|null>{
-    const meta=this.adapter.getMetadata();if(!meta||!current())return null;
-    const approvals=this.deps.approvals;let result:AuthorityCheck;
-    const self=this.selfMode(meta.jobId);
+  /** Fresh authority answer for one anchor without side effects. */
+  private async verify(seed:HumanSeed):Promise<AuthorityCheck>{
+    const meta=this.adapter.getMetadata();if(!meta)return {status:"unverified",reason:"Chưa đọc được job"};
+    const approvals=this.deps.approvals,self=this.selfMode(meta.jobId);
     try{
-      // Namespaces never cross: a self seed is not review evidence, and review evidence is not a self seed.
-      if(self!==isSelfSeed(seed))result={status:"invalid",reason:self?"seed không phải self-confirmed":"seed tự xác nhận không phải bằng chứng review độc lập"};
-      else if(approvals.check)result=await approvals.check(seed,meta);
-      else{
-        let valid:boolean;
-        if(approvals.validate)valid=await approvals.validate(seed,meta);
-        else{const fresh=await approvals.resolve(seed.frame,{...meta,currentCvatFrame:seed.ref.cvatFrame,originalFrame:seed.ref.originalFrame});
-          valid=!!fresh&&fresh.ref.contentHash===seed.ref.contentHash&&fresh.approvedBy===seed.approvedBy&&fresh.approvedAtMs===seed.approvedAtMs;}
-        result=valid?{status:"valid",reason:""}:{status:"invalid",reason:"bằng chứng không còn khớp"};
-        // Legacy boolean providers answer only after a completed read: false is a positive answer.
-        if(!valid)approvals.invalidate?.(seed.ref.cvatFrame);
-      }
-    }catch(error){result={status:"unverified",reason:error instanceof Error?error.message:"lỗi đọc"};}
+      if(self!==isSelfSeed(seed))return {status:"invalid",reason:self?"seed không phải self-confirmed":"seed tự xác nhận không phải bằng chứng review độc lập"};
+      if(approvals.check)return await approvals.check(seed,meta);
+      let valid:boolean;
+      if(approvals.validate)valid=await approvals.validate(seed,meta);
+      else{const fresh=await approvals.resolve(seed.frame,{...meta,currentCvatFrame:seed.ref.cvatFrame,originalFrame:seed.ref.originalFrame});
+        valid=!!fresh&&fresh.ref.contentHash===seed.ref.contentHash&&fresh.approvedBy===seed.approvedBy&&fresh.approvedAtMs===seed.approvedAtMs;}
+      if(!valid)approvals.invalidate?.(seed.ref.cvatFrame);
+      return valid?{status:"valid",reason:""}:{status:"invalid",reason:"bằng chứng không còn khớp"};
+    }catch(error){return {status:"unverified",reason:error instanceof Error?error.message:"lỗi đọc"};}
+  }
+  /** Authority check before tracking. Only invalid/revoked drops the anchor; unverified keeps everything for a retry. */
+  private async checkApproval(seed:HumanSeed,current:()=>boolean):Promise<AuthorityCheck|null>{
+    if(!this.adapter.getMetadata()||!current())return null;
+    const result=await this.verify(seed),self=this.selfMode();
     if(!current())return null;
     if(result.status==="valid")this.authority="";
     else if(result.status!=="unverified"){
-      this.clear();if(!self)this.explicitReseed=true;
-      this.message=self?`Seed không còn hiệu lực (${result.reason}); đứng tại frame có nhãn đủ rồi bấm Bắt đầu`:result.status==="revoked"?"Bằng chứng review đã thu hồi; cần review độc lập và reseed":`Bằng chứng review đã thu hồi hoặc không còn khớp (${result.reason}); cần review độc lập và reseed`;
+      // Authority gone: nothing derived from it may stay applicable (the writer re-checks too, but the UI must not offer it).
+      this.cancel();this.pin?.dispose();this.pin=null;if(this.seed===seed)this.seed=null;this.book.clear();this.selection.clear();this.paused=false;if(!self)this.explicitReseed=true;
+      this.message=self?`Anchor không còn hiệu lực (${result.reason}); đứng tại frame có nhãn đủ rồi bấm Xác nhận frame & tiếp tục`:result.status==="revoked"?"Bằng chứng review đã thu hồi; cần review độc lập và reseed":`Bằng chứng review đã thu hồi hoặc không còn khớp (${result.reason}); cần review độc lập và reseed`;
       this.display();this.emit();
     }
     return result;
   }
   private async run(resume:boolean){
     if(!this.seed||!this.deps.tracker)return;
-    const chosen:HumanSeed=this.seed;const tracker=this.deps.tracker;
-    this.cancel();const epoch=this.epoch,controller=new AbortController();this.controller=controller;this.message=this.selfMode()?"Đang kiểm nhãn native của seed":"Đang kiểm lại bằng chứng review";this.emit();
+    const seed:HumanSeed=this.seed,tracker=this.deps.tracker;
+    this.cancel();const epoch=this.epoch,controller=new AbortController();this.controller=controller;this.message=this.selfMode()?"Đang kiểm nhãn native của anchor":"Đang kiểm lại bằng chứng review";this.emit();
     this.authorizing=controller;
-    const seed:HumanSeed=chosen;
     const live=()=>!this.disposed&&!controller.signal.aborted&&epoch===this.epoch&&this.seed===seed&&!this.access();
     try{
       const check=await this.checkApproval(seed,live);
       if(check?.status==="unverified"&&live()){
-        // Keep Start/Resume available: the next click performs a complete fresh check.
-        this.message="";this.authority=`${this.selfMode()?"Chưa đọc được nhãn native của seed":"Chưa xác minh được bằng chứng review"} (${check.reason}); chưa chạy tracking. Bấm ${resume?"Tiếp tục":"Bắt đầu"} lại để kiểm mới`;
+        this.message="";this.authority=`${this.selfMode()?"Chưa đọc được nhãn native của anchor":"Chưa xác minh được bằng chứng review"} (${check.reason}); chưa chạy tracking. Bấm ${resume?"Tiếp tục":this.book.anchor?"Xác nhận frame & tiếp tục":"Bắt đầu"} lại để kiểm mới`;
       }
       if(check?.status!=="valid"||!live())return;
       if(this.authorizing===controller)this.authorizing=null;
-      if(!resume){this.pin?.dispose();this.pin=this.deps.pixels.openSequence();this.store.begin(seed);this.references.clear();this.config=tracker.algorithm+":"+tracker.configHash;}
+      if(!resume){this.pin?.dispose();this.pin=this.deps.pixels.openSequence();this.book.begin(seed);this.config=tracker.algorithm+":"+tracker.configHash;}
       const pin=this.pin;if(!pin)return;
-      const resumeFrom=resume?this.store.latest():null,generation=this.store.generation;
+      const resumeFrom=resume?this.book.latest():null,generation=this.book.generation;
       this.paused=false;this.restartReady=false;this.message="";this.display();this.emit();
       const current=()=>!this.disposed&&!controller.signal.aborted&&epoch===this.epoch&&this.seed===seed&&!pin.reason();
       try{
         for await(const draft of propagate({seed,tracker,method:this.deps.method,generation,frames:this.frames,signal:controller.signal,isCurrent:current,resumeFrom,readFrame:(n,signal)=>pin.readFrame(n,signal)})){
-          if(!current())return;this.store.put(draft);this.references.set(draft.target.cvatFrame,draft);this.display();this.emit();
+          if(!current())return;this.book.put(draft);this.display();this.emit();
         }
-        if(current())this.message="Đề xuất chưa duyệt; Apply chưa được cấp quyền";
+        if(current())this.message="";
       }catch(error){if(current()){this.paused=true;this.message=error instanceof Error?error.message:"Không tạo được proposal";}}
       finally{if(epoch===this.epoch){this.controller=null;this.display();this.emit();}}
     }catch(error){this.cancel();this.paused=true;this.message=error instanceof Error?error.message:"Không mở được chuỗi pixel";this.emit();}
     finally{if(this.authorizing===controller)this.authorizing=null;if(epoch===this.epoch){this.controller=null;this.display();this.emit();}}
   }
+  /* ---------------- frame view, group selection and Apply ---------------- */
+  private plans(e:BookEntry|null):GroupPlan[]{
+    const s=this.adapter.getState(),m=this.adapter.getMetadata(),w=this.deps.writer;
+    if(!e||!w||s.status!=="ready"||!m)return [];
+    return w.plan(e.draft,m.taxonomy,new Set(m.skeletons.map(k=>k.labelId)),s.frame.width,s.frame.height);
+  }
+  private frameApplyReason():string|null{
+    const w=this.deps.writer,e=this.entry();
+    if(!w)return "Apply chưa được cấp quyền";
+    if(!e)return this.controller?"Đang tính proposal cho frame này":"Chưa có proposal cho frame này";
+    if(e.stale)return staleText(e);
+    const scope=w.scopeReason(e.draft.target.cvatFrame);if(scope)return scope;
+    if(this.configChanged())return "Tracker/config đã đổi; tính lại proposal";
+    if(!this.plans(e).some(g=>g.status==="ready"))return "Không còn nhóm đủ điều kiện ở frame này";
+    return null;
+  }
+  getFrameView():FrameView|null{
+    const s=this.adapter.getState(),m=this.adapter.getMetadata();
+    if(this.disposed||s.status!=="ready"||!m)return null;
+    const frame=m.currentCvatFrame,e=this.entry(),w=this.deps.writer,plans=this.plans(e),chosen=this.selection.get(frame)??new Set<string>();
+    const nativeLabels=new Set(m.skeletons.map(k=>k.labelId)),prov=w?.provenanceOf(m.jobId,frame);
+    const groups:GroupRow[]=[...m.taxonomy].sort((a,b)=>ORDER.indexOf(a.name)-ORDER.indexOf(b.name)).map(g=>{
+      const ids=g.points.map(p=>p.semanticId),plan=plans.find(p=>p.name===g.name);
+      const native=nativeLabels.has(g.labelId),applied=native&&!!prov?.groups[g.name]&&prov.groups[g.name]===groupSignature(s.frame.faces,ids);
+      const pts=e?.draft.faces[0]?.points.filter(p=>ids.includes(p.semanticId))??[];
+      const proposed=pts.filter(p=>p.state==="proposed").length,lost=pts.filter(p=>p.state==="lost").map(p=>p.semanticId);
+      const status:GroupRow["status"]=native?applied?"applied":"native":!e?"none":e.stale?"stale":plan?.status==="ready"?"ready":plan?"lost":"ready";
+      const selectable=status==="ready"&&!!w&&!e?.stale&&plan?.status==="ready";
+      const reason=native?applied?"Đã Apply từ proposal · chưa Save/QC":"Đã có nhãn native · giữ nguyên":!e?"Chưa có proposal":e.stale?staleText(e):plan?.reason??"";
+      return {name:g.name,label:GROUP_NAMES[g.name]??g.name,ids,count:ids.length,status,proposed,lost,selected:selectable&&chosen.has(g.name),selectable,reason};
+    });
+    for(const n of [...chosen])if(!groups.some(g=>g.name===n&&g.selectable))chosen.delete(n);
+    const counts={proposed:e&&!e.stale?groups.filter(g=>g.status==="ready"||g.status==="lost").reduce((n,g)=>n+g.proposed,0):0,
+      lost:e?groups.filter(g=>g.status==="ready"||g.status==="lost"||g.status==="stale").reduce((n,g)=>n+g.lost.length,0):0,
+      selectedGroups:groups.filter(g=>g.selected).length,selectedPoints:groups.filter(g=>g.selected).reduce((n,g)=>n+g.count,0),
+      nativeGroups:groups.filter(g=>g.status==="native"||g.status==="applied").length,readyGroups:groups.filter(g=>g.selectable).length};
+    const missing=groups.filter(g=>g.status!=="native"&&g.status!=="applied").map(g=>g.label);
+    const anchor=this.active??this.seed;
+    const proposal=e?{state:e.stale?"stale" as const:"current" as const,anchorFrame:e.seed.ref.cvatFrame,generation:e.draft.generation,reason:e.stale?staleText(e):"",loss:describeLoss(e.draft)}
+      :{state:this.controller&&anchor&&frame>anchor.ref.cvatFrame?"pending" as const:"none" as const,anchorFrame:null,generation:null,
+        reason:!anchor?"Chưa bắt đầu tracking":frame<=anchor.ref.cvatFrame&&!e?(frame===anchor.ref.cvatFrame?"Đây là frame anchor":"Frame trước anchor; chưa có proposal"):this.controller?"Đang tính proposal…":"Chưa có proposal cho frame này",loss:""};
+    const grant=w?.grantFor(m.jobId)??null,access=w?.writeAccess(m.jobId);
+    const applyReason=this.applying?"Đang Apply…":this.batch?"Đang Apply hàng loạt…":this.frameApplyReason();
+    return {frame,index:m.frameNumbers.indexOf(frame),count:m.frameNumbers.length,first:m.frameNumbers[0],last:m.frameNumbers[m.frameNumbers.length-1],
+      anchor:anchor?{frame:anchor.ref.cvatFrame,generation:this.active===anchor?this.book.generation:null,done:this.done,total:this.total}:null,
+      proposal,groups,counts,frameComplete:missing.length===0,missingGroups:missing,canConfirm:this.getState().canStart===true&&!!this.active,
+      apply:{granted:!!grant,grant:grant?grant.kind==="job"?`Job ${m.jobId} · frame ${grant.first}–${grant.last} · cấp bởi ${grant.grantedBy}`:"Fixture synthetic":"",
+        access:access?.status??"unknown",reason:applyReason,canSelected:!applyReason&&counts.selectedGroups>0,canFrame:!applyReason&&counts.readyGroups>0,
+        canBatch:!!w&&!!grant&&!this.applying&&!this.batch&&this.book.frames().length>0&&access?.status!=="denied"},
+      batch:this.batch?{done:this.batch.done,total:this.batch.total,frame:this.batch.frame}:null,
+      feedback:this.feedback,running:!!this.controller};
+  }
+  toggleGroup(name:string,on?:boolean){
+    const v=this.getFrameView();const g=v?.groups.find(x=>x.name===name);if(!v||!g||!g.selectable)return;
+    const set=this.selection.get(v.frame)??new Set<string>();if(on??!set.has(name))set.add(name);else set.delete(name);this.selection.set(v.frame,set);this.emit();
+  }
+  selectAll(on=true){const v=this.getFrameView();if(!v)return;this.selection.set(v.frame,new Set(on?v.groups.filter(g=>g.selectable).map(g=>g.name):[]));this.emit();}
+  /** Items of one frame with the given groups; null if not applicable now. */
+  private itemFor(frame:number,groups:"ready"|readonly string[]):ApplyItem|null{
+    const e=this.book.entry(frame);if(!e||e.stale)return null;
+    const names=groups==="ready"?(this.adapter.getMetadata()?.taxonomy.map(t=>t.name)??[]):groups;
+    return {seed:e.seed,draft:e.draft,groups:[...names]};
+  }
+  private stillCurrent(item:ApplyItem){const e=this.book.entry(item.draft.target.cvatFrame);return !this.disposed&&!!e&&!e.stale&&e.draft===item.draft&&!this.configChanged();}
+  private async revalidate(items:readonly ApplyItem[]){
+    for(const seed of new Set(items.map(i=>i.seed))){const r=await this.verify(seed);if(r.status!=="valid")throw Error(`Anchor frame ${seed.ref.cvatFrame}: ${r.status==="unverified"?"chưa kiểm được":"không còn hợp lệ"} (${r.reason}); chưa ghi annotation`);}
+    return true;
+  }
+  private summary(items:readonly ApplyItem[],label:string){
+    const s=this.adapter.getState(),m=this.adapter.getMetadata()!,w=this.deps.writer!;let groups=0,points=0,lost=0,native=0,occluded=0;
+    for(const i of items){const nat=i.draft.target.cvatFrame===m.currentCvatFrame?new Set(m.skeletons.map(k=>k.labelId)):new Set<number>();
+      for(const p of w.plan(i.draft,m.taxonomy,nat,s.status==="ready"?s.frame.width:0,s.status==="ready"?s.frame.height:0).filter(p=>i.groups.includes(p.name))){
+        if(p.status==="ready"){groups++;points+=p.ids.length;occluded+=p.occluded.length;}else if(p.status==="native")native++;else lost++;}}
+    const frames=items.map(i=>i.draft.target.cvatFrame),anchors=[...new Set(items.map(i=>i.seed.ref.cvatFrame))];
+    return {groups,points,lost,native,text:`${label} — Apply vào CVAT, job ${m.jobId} (chưa Save)\n`+
+      `${frames.length===1?`Frame ${frames[0]}`:`${frames.length} frame: ${frames[0]}–${frames[frames.length-1]}`}\n`+
+      `Ghi: ${groups} nhóm · ${points} landmark.\nBỏ qua: ${lost} nhóm thiếu/lost${frames.length===1||m.skeletons.length?` · ${native} nhóm đã có native`:""}; nhóm native trên frame khác được đọc lại và bỏ qua khi ghi.\n`+
+      `Visibility theo anchor: ${points-occluded} Visible, ${occluded} Occluded. Kiểm lại trên CVAT.\n`+
+      `Nguồn: proposal ${this.deps.tracker?.algorithm??""} từ anchor frame ${anchors.join(", ")}; là đề xuất chưa duyệt, không phải gold/QC.\n`+
+      `Không tự Save. Bỏ bằng Undo (Ctrl+Z, mỗi frame một bước) hoặc không Save.`};
+  }
+  private reportText(r:ApplyReport):{tone:Feedback["tone"];text:string}{
+    const pts=r.written.reduce((n,w)=>n+w.points,0),grp=r.written.reduce((n,w)=>n+w.groups.length,0),frames=r.written.map(w=>w.frame);
+    const wrote=frames.length?`Đã ghi ${grp} nhóm (${pts} điểm) vào ${frames.length} frame${frames.length<=6?` (${frames.join(", ")})`:` (${frames[0]}–${frames[frames.length-1]})`}`:"Chưa ghi nhóm nào";
+    const skipped=r.skipped.length?` · bỏ qua ${r.skipped.length} nhóm`:"";
+    if(r.cancelled)return {tone:"info",text:"Đã hủy Apply; chưa ghi annotation"};
+    if(r.failed)return {tone:"error",text:`${wrote}${skipped}. Dừng ở frame ${r.failed.frame}: ${r.failed.reason}.${r.notReached.length?` Chưa ghi ${r.notReached.length} frame`:""}`};
+    if(r.stopped)return {tone:"warn",text:`${wrote}${skipped}. Đã dừng; chưa ghi ${r.notReached.length} frame. Apply lại sẽ bỏ qua nhóm đã có`};
+    return {tone:frames.length?"ok":"info",text:`${wrote}${skipped}. Kiểm tra, chỉnh nếu cần rồi Save trên CVAT`};
+  }
+  private async applyItems(items:ApplyItem[],label:string,batch:boolean){
+    const w=this.deps.writer,m=this.adapter.getMetadata();if(!w||!m||this.applying||this.batch||!items.length)return;
+    const sum=this.summary(items,label);
+    if(!sum.groups){this.feedback={tone:"warn",text:`Không có nhóm đủ điều kiện để Apply${sum.lost?` (${sum.lost} nhóm thiếu/lost)`:""}`,frame:m.currentCvatFrame};this.emit();return;}
+    const controller=new AbortController();this.applying=true;
+    if(batch)this.batch={controller,done:0,total:items.length,frame:items[0].draft.target.cvatFrame};
+    this.feedback={tone:"info",text:"Đang kiểm tra trước khi Apply…",frame:m.currentCvatFrame};this.emit();
+    try{
+      const report=await w.write(items,{summary:sum.text,signal:controller.signal,isCurrent:i=>this.stillCurrent(i),revalidate:()=>this.revalidate(items),
+        onProgress:(done,total,frame)=>{if(this.batch){this.batch.done=done;this.batch.total=total;this.batch.frame=frame;}this.emit();}});
+      const t=this.reportText(report);this.feedback={...t,frame:m.currentCvatFrame};
+      for(const x of report.written){const set=this.selection.get(x.frame);if(set)for(const g of x.groups)set.delete(g);}
+    }catch(error){this.feedback={tone:"error",text:`Chưa Apply: ${error instanceof Error?error.message:"bị chặn"}`,frame:m.currentCvatFrame};}
+    finally{this.applying=false;this.batch=null;this.display();this.emit();}
+  }
+  /** Apply the ticked groups of the frame on screen. */
+  async applySelected(){const v=this.getFrameView();if(!v?.apply.canSelected)return;const item=this.itemFor(v.frame,v.groups.filter(g=>g.selected).map(g=>g.name));if(item)await this.applyItems([item],"Nhóm đã chọn",false);}
+  /** Apply every eligible group of the frame on screen. */
+  async applyFrame(){const v=this.getFrameView();if(!v?.apply.canFrame)return;const item=this.itemFor(v.frame,v.groups.filter(g=>g.selectable).map(g=>g.name));if(item)await this.applyItems([item],"Toàn bộ frame",false);}
+  /** TrackingControls compatibility: the single Apply button applies the ticked groups, else the whole frame. */
+  apply(){const v=this.getFrameView();if(v?.apply.canSelected)void this.applySelected();else void this.applyFrame();}
+  private scopeFrames(scope:BatchScope):number[]{
+    const m=this.adapter.getMetadata();if(!m)return [];const all=this.book.frames();
+    const lo=scope.kind==="from-current"?m.currentCvatFrame:scope.kind==="range"?scope.first:-Infinity,hi=scope.kind==="range"?scope.last:Infinity;
+    const anchors=this.book.anchors();return all.filter(n=>n>=lo&&n<=hi&&!anchors.has(n));
+  }
+  /** Numbers shown before a batch: frames with current proposals, eligible groups/landmarks, lost groups, stale frames. */
+  previewBatch(scope:BatchScope):BatchPreview{
+    const m=this.adapter.getMetadata(),s=this.adapter.getState(),w=this.deps.writer;
+    const out={frames:0,groups:0,points:0,lost:0,nativeKnown:0,stale:0,outside:0,first:null as number|null,last:null as number|null,reason:""};
+    if(!m||!w||s.status!=="ready")return {...out,reason:"Chưa sẵn sàng"};
+    for(const n of this.scopeFrames(scope)){
+      const e=this.book.entry(n);if(!e)continue;if(e.stale){out.stale++;continue;}
+      if(w.scopeReason(n)){out.outside++;continue;}
+      const nat=n===m.currentCvatFrame?new Set(m.skeletons.map(k=>k.labelId)):this.nativeLabelsSeen(n);
+      const plans=w.plan(e.draft,m.taxonomy,nat,s.frame.width,s.frame.height),ready=plans.filter(p=>p.status==="ready");
+      out.groups+=ready.length;out.points+=ready.reduce((k,p)=>k+p.ids.length,0);out.lost+=plans.filter(p=>p.status==="lost"||p.status==="blocked").length;out.nativeKnown+=plans.filter(p=>p.status==="native").length;
+      if(ready.length){out.frames++;out.first??=n;out.last=n;}
+    }
+    if(!out.frames)out.reason=out.nativeKnown&&!out.stale?"Mọi nhóm trong phạm vi đã có nhãn native":out.stale?"Proposal trong phạm vi đã cũ; Xác nhận frame & tiếp tục để tính lại":"Không có frame có proposal hợp lệ trong phạm vi";
+    return out;
+  }
+  /** Native label IDs last observed on a frame (approximation for the preview; the writer re-reads before writing). */
+  private nativeLabelsSeen(frame:number):Set<number>{
+    const k=this.known.get(frame),m=this.adapter.getMetadata();if(!k||!m)return new Set();
+    try{const faces=JSON.parse(k.latest) as [string,[number,number|null,number|null,string][]][];const ids=new Set(faces.flatMap(f=>f[1].map(p=>p[0])));
+      return new Set(m.taxonomy.filter(t=>t.points.some(p=>ids.has(p.semanticId))).map(t=>t.labelId));}catch{return new Set();}
+  }
+  async applyBatch(scope:BatchScope){
+    const items=this.scopeFrames(scope).map(n=>this.itemFor(n,"ready")).filter((x):x is ApplyItem=>!!x&&!this.deps.writer?.scopeReason(x.draft.target.cvatFrame));
+    if(!items.length){this.feedback={tone:"warn",text:this.previewBatch(scope).reason||"Không có frame để Apply"};this.emit();return;}
+    await this.applyItems(items,"Apply hàng loạt",true);
+  }
+  stopBatch(){this.batch?.controller.abort();this.emit();}
+  dismissFeedback(){this.feedback=null;this.emit();}
   dispose(){if(this.disposed)return;this.disposed=true;this.observation++;this.clear();this.display();this.off();this.offWriter?.();this.listeners.clear();}
+}
+function staleText(e:BookEntry):string{
+  if(!e.stale)return "";
+  return e.stale.kind==="edited"?`Proposal cũ: frame ${e.stale.frame} đã chỉnh sau khi tính (anchor ${e.seed.ref.cvatFrame}). Xác nhận frame ${e.stale.frame} & tiếp tục để tính lại`
+    :`Proposal cũ từ anchor ${e.seed.ref.cvatFrame}; đã có anchor mới tại frame ${e.stale.frame}`;
 }

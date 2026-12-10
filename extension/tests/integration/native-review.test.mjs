@@ -8,6 +8,7 @@ import {StepControls} from '../../../dist/extension/src/integration/step-session
 import {CvatPixelReader} from '../../../dist/extension/src/adapter/pixels.js';
 import {createStepTracker} from '../../../dist/packages/qc-core/src/tracking/index.js';
 import {makeTexture} from '../../../research/tracking/synthetic-fixtures.mjs';
+import {NativeApplyWriter} from '../../../dist/extension/src/integration/apply.js';
 function setup(){
  const permission={origin,version:'2.83.0',jobs:{7:{sequenceId:'synthetic',readPixels:true,ungroupedDriverId:'driver',originalFrames:Object.fromEntries(Array.from({length:8},(_,i)=>[i,i]))}}};
  const native={...snapshot(),width:W,height:H,stopFrame:7,frameNumbers:[0,1,2,3,4,5,6,7]},adapter=new CvatReadOnlyAdapter(permission);adapter.update(origin,native);
@@ -189,18 +190,31 @@ test('total count that shifts between audit pages is unverified and writes no ba
 // ---- Combined in-memory composition: real provider + real StepControls + actual M1 tracker ----
 const until=async(fn,label='condition')=>{for(let i=0;i<2000;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('timed out: '+label);};
 const nativeAt=n=>({...snapshot(n),width:W,height:H,stopFrame:7,frameNumbers:[0,1,2,3,4,5,6,7]});
-async function combined(writer,hold){
+/** Real NativeApplyWriter over a CVAT public-API stand-in (collection per frame); puts counted. grant=null: no Apply grant. */
+function realWriter(f,grant){
+ const natives={},puts=[];let current=0;
+ class ObjectState{constructor(v){Object.assign(this,v);}}
+ const toState=(n,s)=>({label:{id:s.labelId},clientID:s.clientId,serverID:null,group:{id:0},frame:n,shapeType:'skeleton',objectType:'shape',outside:false,points:[],source:s.source??'manual',
+  elements:s.elements.map(p=>({label:{id:p.labelId},clientID:p.clientId,serverID:null,points:[...p.points],outside:p.outside,occluded:p.occluded,hidden:false}))});
+ let id=9000;const job={id:7,taskId:3,startFrame:0,stopFrame:7,labels:f.job.labels,annotations:{get:async n=>(n===0?f.native.skeletons:natives[n]??[]).map(s=>toState(n,s)),
+  put:async objs=>{puts.push(objs.length);const ids=[];for(const o of objs){const sid=id++;ids.push(sid);(natives[o.frame]??=[]).push({labelId:o.label.id,clientId:sid,source:o.source,elements:o.elements.map(e=>({labelId:e.label.id,clientId:id++,points:[...e.points],outside:!!e.outside,occluded:!!e.occluded}))});}return ids;}}};
+ const api={store:{getState:()=>({annotation:{job:{instance:job,saving:false},player:{frame:{number:current}},annotations:{}}})},core:{classes:{ObjectState}},actionCreators:{changeFrameAsync:n=>({n})},dispatch:async()=>{}};
+ const w=new NativeApplyWriter(f.adapter,f.permission,{job:grant},()=>api,()=>({origin,path:'/tasks/3/jobs/7'}),()=>true);
+ return {writer:w,puts,at:n=>current=n};
+}
+const JOB_GRANT={origin,version:'2.83.0',kind:'job',grantedBy:'Lead test',grantedAt:'2026-12-10T10:00:00.000Z',purpose:'unit test',confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{7:{taskId:3,sequenceId:'synthetic',first:1,last:7}}};
+async function combined(grant,hold){
  const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
  const texture=makeTexture(W,H),real=await createStepTracker('m1');let calls=0;
  const tracker={...real,track:async(i,s)=>{if(++calls===2&&hold)await hold.promise;return real.track(i,s);}};
  const pixels=new CvatPixelReader(f.adapter,f.permission,{origin:()=>origin,path:()=>'/tasks/3/jobs/7',fetch:async()=>new Response(new Uint8Array([1]),{headers:{'content-type':'image/png'}}),decode:async()=>texture.slice()});
- const c=new StepControls(f.adapter,{pixels,approvals:p,tracker,method:'M1',writer,originalFrames:{7:f.permission.jobs[7].originalFrames}});
- await until(()=>c.getState().canStart,'reviewed seed adopted');return {f,p,c,pixels};
+ const rw=realWriter(f,grant);
+ const c=new StepControls(f.adapter,{pixels,approvals:p,tracker,method:'M1',writer:rw.writer,originalFrames:{7:f.permission.jobs[7].originalFrames}});
+ await until(()=>c.getState().canStart,'reviewed seed adopted');return {f,p,c,pixels,rw};
 }
 test('combined provider+session: HTTP500 at Start, Resume and pre-put block without barrier; explicit retry re-verifies and proceeds',{timeout:120000},async()=>{
- let release;const hold={promise:new Promise(r=>release=r)};let puts=0;
- const writer={reason:d=>d?null:'no proposal',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async i=>{if(!await i.revalidate())throw Error('revoked');puts++;return 'applied';}};
- const {f,c,pixels}=await combined(writer,hold);const issue500=()=>f.fault(once(u=>u.pathname==='/api/issues',faults.http500));
+ let release;const hold={promise:new Promise(r=>release=r)};
+ const {f,c,pixels,rw}=await combined(JOB_GRANT,hold);const issue500=()=>f.fault(once(u=>u.pathname==='/api/issues',faults.http500));
  try{
   issue500();c.start();await until(()=>c.getState().phase!=='running','start check');
   let s=c.getState();assert.match(s.reason,/Chưa xác minh được bằng chứng review.*HTTP 500.*Bắt đầu lại/);assert.equal(s.canStart,true);assert.equal(s.progress.done,0);assert.equal(f.revocations().length,0);
@@ -208,20 +222,25 @@ test('combined provider+session: HTTP500 at Start, Resume and pre-put block with
   issue500();c.resume();await until(()=>c.getState().phase!=='running','resume check');
   s=c.getState();assert.match(s.reason,/Chưa xác minh.*HTTP 500.*Tiếp tục lại/);assert.equal(s.canResume,true);assert.equal(s.progress.done,1);assert.equal(f.revocations().length,0);
   c.resume();await until(()=>c.getState().phase==='done','resume to done');assert.doesNotMatch(c.getState().reason,/Chưa xác minh/);
-  f.adapter.update(origin,nativeAt(1));const draft=c.getDraft();assert(draft);assert.equal(c.getState().canApply,true);
-  issue500();await c.apply();s=c.getState();assert.match(s.reason,/Lỗi Apply: Chưa xác minh được bằng chứng review.*HTTP 500.*chưa ghi annotation/);
-  assert.equal(puts,0);assert.equal(c.getDraft(),draft);assert.equal(s.canApply,true);assert.equal(f.revocations().length,0);
-  await c.apply();assert.equal(puts,1);assert.equal(f.revocations().length,0);f.adapter.update(origin,f.native);assert(await f.provider().resolve(f.frame(),f.meta()),'review never revoked by transient faults');
+  rw.at(1);f.adapter.update(origin,nativeAt(1));const draft=c.getDraft();assert(draft);await until(()=>c.getFrameView().apply.access==='ok','access');
+  const v=c.getFrameView();assert.equal(v.apply.canFrame,true,v.apply.reason??'');
+  // Pre-put authority check hits HTTP 500: nothing is written, nothing revoked, the proposal stays for an explicit retry.
+  issue500();await c.applyFrame();const fb=c.getFrameView().feedback;assert.equal(fb.tone,'error');assert.match(fb.text,/Anchor frame 0: chưa kiểm được.*HTTP 500.*chưa ghi annotation/);
+  assert.equal(rw.puts.length,0);assert.equal(c.getDraft(),draft);assert.equal(c.getFrameView().apply.canFrame,true);assert.equal(f.revocations().length,0);
+  await c.applyFrame();assert.equal(rw.puts.length,1);assert.equal(rw.puts[0],v.counts.readyGroups,'exactly the eligible groups, once');assert.equal(c.getFrameView().feedback.tone,'ok');assert.equal(f.revocations().length,0);
+  f.adapter.update(origin,f.native);assert(await f.provider().resolve(f.frame(),f.meta()),'review never revoked by transient faults');
  }finally{release();c.dispose();pixels.dispose();}
 });
-test('combined provider+session: confirmed seed change revokes, clears references and Undo cannot revive',{timeout:120000},async()=>{
- const {f,c,pixels}=await combined({reason:()=>'not granted',observeNative:()=>null,status:()=>'',invalidateFrom(){},reset(){},apply:async()=>{throw Error('no put');}});
+test('combined provider+session: confirmed seed change revokes, clears proposals and Undo cannot revive',{timeout:120000},async()=>{
+ const {f,c,pixels,rw}=await combined(null);
  try{
   c.start();await until(()=>c.getState().phase==='done','tracking');f.adapter.update(origin,nativeAt(2));assert(c.getDraft());
+  assert.equal(c.getFrameView().apply.granted,false,'no Apply grant: nothing can be written');
   f.adapter.update(origin,f.native);await until(()=>c.getState().canStart,'back at seed');
   f.native.skeletons[0].elements[0].points[0]+=.5;f.adapter.update(origin,f.native);await until(()=>f.revocations().length===1,'barrier');
   assert.equal(c.getState().canStart,false);f.native.skeletons[0].elements[0].points[0]-=.5;f.adapter.update(origin,f.native);
   await new Promise(r=>setTimeout(r,50));assert.equal(c.getState().canStart,false);assert.equal(c.getReviewState().canReseed,false);
-  f.adapter.update(origin,nativeAt(2));assert.equal(c.getReferenceState(),null,'reference cleared with the invalid seed');
+  f.adapter.update(origin,nativeAt(2));assert.equal(c.getDraft(),null,'no applicable proposal from the revoked seed');assert.equal(rw.puts.length,0);
  }finally{c.dispose();pixels.dispose();}
 });
+
