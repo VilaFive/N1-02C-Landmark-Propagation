@@ -69,6 +69,7 @@ export const CSS=`
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .why{color:var(--mut);font-size:11.5px}
 .grant{color:var(--mut);font-size:11px}
+.visnote{margin:4px 0;padding:5px 7px;border-left:3px solid #b26a00;background:rgba(178,106,0,.12);font-size:11px;line-height:1.35}
 details{border:1px solid var(--line);border-radius:8px;padding:0 8px}
 details[open]{padding-bottom:8px}
 summary{cursor:pointer;padding:6px 0;font-weight:600;font-size:12px;list-style-position:inside}

@@ -202,7 +202,7 @@ function realWriter(f,grant){
  const w=new NativeApplyWriter(f.adapter,f.permission,{job:grant},()=>api,()=>({origin,path:'/tasks/3/jobs/7'}),()=>true);
  return {writer:w,puts,at:n=>current=n};
 }
-const JOB_GRANT={origin,version:'2.83.0',kind:'job',grantedBy:'Lead test',grantedAt:'2026-12-10T10:00:00.000Z',purpose:'unit test',confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{7:{taskId:3,sequenceId:'synthetic',first:1,last:7}}};
+const JOB_GRANT={origin,version:'2.83.0',kind:'job',use:'test',grantedBy:'Lead test',grantedAt:'2026-12-10T10:00:00.000Z',purpose:'unit test',confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{7:{taskId:3,sequenceId:'synthetic',first:1,last:7}}};
 async function combined(grant,hold){
  const f=setup(),p=f.provider();await p.createGrant(f.frame(),f.meta(),1,2,()=>true);f.actor(2);await p.review(f.frame(),f.meta(),()=>true);
  const texture=makeTexture(W,H),real=await createStepTracker('m1');let calls=0;

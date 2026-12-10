@@ -1,6 +1,6 @@
 import {parsePermission,GRANT_KEY} from "./permission.js";
 import {APPROVAL_KEY,importReviewedSeed,parseApprovals,type SeedApproval} from "./approval.js";
-import {APPLY_KEY,parseApplyGrant,JOB_APPLY_KEY,parseJobApplyGrant,grantHash,ATTESTATIONS,type JobApplyGrant} from "./apply-permission.js";
+import {APPLY_KEY,parseApplyGrant,JOB_APPLY_KEY,parseJobApplyGrant,grantHash,attestationsFor,USE_LABEL,APPLY_USES,type ApplyUse,type JobApplyGrant} from "./apply-permission.js";
 declare const chrome:{storage:{local:{get:(key:string)=>Promise<Record<string,unknown>>;set:(value:Record<string,unknown>)=>Promise<void>;remove:(key:string)=>Promise<void>}}};
 const status=document.getElementById("status")!;
 const file=document.getElementById("grant") as HTMLInputElement;
@@ -56,7 +56,11 @@ document.getElementById("seed-revoke")!.addEventListener("click",async()=>{
 /* ---- VF-FINAL: per-job Apply grant issued by the Lead ---- */
 const jobStatus=document.getElementById("job-status")!,jobList=document.getElementById("job-list")!,jobSelect=document.getElementById("job-id") as HTMLSelectElement;
 const att=document.getElementById("job-att")!;
-for(const [key,text] of Object.entries(ATTESTATIONS)){const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.dataset.att=key;l.append(c,document.createTextNode(text));att.append(l);}
+const useSelect=document.getElementById("job-use") as HTMLSelectElement;
+const useNow=():ApplyUse=>APPLY_USES.includes(useSelect.value as ApplyUse)?useSelect.value as ApplyUse:"test";
+/** Attestations differ by use; changing the use clears every tick so none carries over by accident. */
+function renderAttestations():void{att.textContent="";for(const [key,text] of Object.entries(attestationsFor(useNow()))){const l=document.createElement("label"),c=document.createElement("input");c.type="checkbox";c.dataset.att=key;l.append(c,document.createTextNode(text));att.append(l);}}
+useSelect.addEventListener("change",renderAttestations);renderAttestations();
 const value=(id:string)=>(document.getElementById(id) as HTMLInputElement).value;
 async function currentJobGrant():Promise<JobApplyGrant|null>{try{return parseJobApplyGrant((await chrome.storage.local.get(JOB_APPLY_KEY))[JOB_APPLY_KEY]);}catch{return null;}}
 async function showJobs():Promise<void>{
@@ -68,7 +72,7 @@ async function showJobs():Promise<void>{
   const g=await currentJobGrant();jobList.textContent="";
   if(!g){jobStatus.textContent="Chưa cấp Apply theo job nào. Mặc định khóa Apply.";return;}
   const hash=await grantHash(g);
-  jobStatus.textContent=`Đang cấp bởi ${g.grantedBy} lúc ${new Date(g.grantedAt).toLocaleString()} · mục đích: ${g.purpose}\nMã kiểm tra (SHA-256): ${hash.slice(0,16)}…`;
+  jobStatus.textContent=`Mục đích sử dụng: ${USE_LABEL[g.use]}\nĐang cấp bởi ${g.grantedBy} lúc ${new Date(g.grantedAt).toLocaleString()} · mục đích: ${g.purpose}\nMã kiểm tra (SHA-256): ${hash}`;
   const ul=document.createElement("ul");
   for(const [id,j] of Object.entries(g.jobs)){const li=document.createElement("li"),b=document.createElement("button");li.textContent=`Job ${id} · task ${j.taskId} · ${j.sequenceId} · frame ${j.first}–${j.last} `;
     b.type="button";b.textContent="Thu hồi";b.addEventListener("click",async()=>{const now=await currentJobGrant();if(!now)return;const jobs={...now.jobs};delete jobs[Number(id)];
@@ -80,14 +84,16 @@ document.getElementById("job-issue")!.addEventListener("click",async()=>{
   try{
     const read=parsePermission((await chrome.storage.local.get(GRANT_KEY))[GRANT_KEY]);const id=Number(jobSelect.value),job=read.jobs[id];
     if(!job||job.readPixels!==true)throw Error("Chọn job đã có quyền đọc pixel");
-    const checks=Array.from(att.querySelectorAll<HTMLInputElement>("input[data-att]"));if(checks.some(c=>!c.checked))throw Error("Cần xác nhận đủ 4 mục");
+    const checks=Array.from(att.querySelectorAll<HTMLInputElement>("input[data-att]"));if(checks.some(c=>!c.checked))throw Error(`Cần xác nhận đủ ${checks.length} mục`);
     const first=Number(value("job-first")),last=Number(value("job-last")),taskId=Number(value("job-task"));
     if(value("job-first")===""||value("job-last")==="")throw Error("Nhập khoảng frame rõ ràng; không cấp mặc định cả job");
-    const now=await currentJobGrant();
-    const grant=parseJobApplyGrant({origin:read.origin,version:"2.83.0",kind:"job",grantedBy:value("job-by"),grantedAt:new Date().toISOString(),purpose:value("job-purpose"),
-      confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{...(now?.origin===read.origin?now.jobs:{}),[id]:{taskId,sequenceId:job.sequenceId,first,last}}});
-    await chrome.storage.local.set({[JOB_APPLY_KEY]:grant});await showJobs();jobStatus.textContent+="\nĐã cấp. Làm mới tab CVAT để dùng.";
-  }catch(e){jobStatus.textContent="Chưa cấp: "+(e instanceof Error&&e.message?e.message:"kiểm Job/Task/khoảng frame, tên người cấp, mục đích và 4 xác nhận");}
+    const use=useNow(),prior=await currentJobGrant();
+    // One grant has one use: never mix test and pilot jobs under the same attestations. Changing the use replaces the grant.
+    const now=prior&&prior.use===use?prior:null,replaced=!!prior&&!now;
+    const grant=parseJobApplyGrant({origin:read.origin,version:"2.83.0",kind:"job",use,grantedBy:value("job-by"),grantedAt:new Date().toISOString(),purpose:value("job-purpose"),
+      confirm:Object.fromEntries(checks.map(c=>[c.dataset.att!,true])),jobs:{...(now?.origin===read.origin?now.jobs:{}),[id]:{taskId,sequenceId:job.sequenceId,first,last}}});
+    await chrome.storage.local.set({[JOB_APPLY_KEY]:grant});await showJobs();jobStatus.textContent+="\nĐã cấp. Làm mới tab CVAT để dùng."+(replaced?"\nMục đích khác với quyền đang có nên quyền cũ đã được thay thế.":"");
+  }catch(e){jobStatus.textContent="Chưa cấp: "+(e instanceof Error&&e.message?e.message:"kiểm Job/Task/khoảng frame, tên người cấp, mục đích và các xác nhận; job Manual/gold/QC/R02 không được cấp");}
 });
 document.getElementById("job-revoke-all")!.addEventListener("click",async()=>{await chrome.storage.local.remove(JOB_APPLY_KEY);await showJobs();jobStatus.textContent="Đã thu hồi toàn bộ Apply theo job. Làm mới tab CVAT.";});
 document.getElementById("job-export")!.addEventListener("click",async()=>{const g=await currentJobGrant();if(!g){jobStatus.textContent="Chưa có quyền để tải";return;}

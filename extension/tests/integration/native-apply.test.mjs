@@ -5,18 +5,18 @@ import {snapshot,origin,labels} from './real-adapter-fixture.mjs';
 import {bundle} from './approval-fixture.mjs';
 import {createHumanSeed} from '../../../dist/extension/src/integration/lineage.js';
 import {NativeApplyWriter} from '../../../dist/extension/src/integration/apply.js';
-import {parseApplyGrant} from '../../../dist/extension/src/integration/apply-permission.js';
+import {parseApplyGrant,parseJobApplyGrant,grantHash} from '../../../dist/extension/src/integration/apply-permission.js';
 import {CvatReadOnlyAdapter} from '../../../dist/extension/src/adapter/live.js';
 import {FIXTURE_ID,FIXTURE_WIDTH,FIXTURE_HEIGHT,fixtureRgba} from '../../../dist/extension/src/integration/synthetic-fixture.js';
 
 const SYN={origin,version:'2.83.0',kind:'synthetic',jobs:{7:{taskId:3,sequenceId:'synthetic',frames:[1,2,3],fixture:FIXTURE_ID}}};
-const JOB={origin,version:'2.83.0',kind:'job',grantedBy:'Lead test',grantedAt:'2026-12-10T10:00:00.000Z',purpose:'unit test',confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{7:{taskId:3,sequenceId:'synthetic',first:1,last:7}}};
+const JOB={origin,version:'2.83.0',kind:'job',use:'test',grantedBy:'Lead test',grantedAt:'2026-12-10T10:00:00.000Z',purpose:'unit test',confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{7:{taskId:3,sequenceId:'synthetic',first:1,last:7}}};
 const fixtureSnapshot=(frame=0)=>({...snapshot(frame),width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,stopFrame:7,frameNumbers:[0,1,2,3,4,5,6,7]});
 const toState=s=>({label:{id:s.labelId},clientID:s.clientId,serverID:s.serverId,group:{id:s.groupId},frame:s.frame,shapeType:'skeleton',objectType:'shape',outside:s.outside,hidden:false,occluded:false,points:[],source:'manual',
   elements:s.elements.map(p=>({label:{id:p.labelId},clientID:p.clientId,serverID:p.serverId,points:[...p.points],outside:p.outside,occluded:p.occluded,hidden:false}))});
 const nativeLabels=()=>labels().map(l=>({id:l.id,name:l.name,type:l.type,structure:{sublabels:l.children,svg:{querySelectorAll:kind=>(kind==='circle'?l.nodes.map(n=>({'data-node-id':n.nodeId,'data-label-id':String(n.labelId)})):l.edges.map(e=>({'data-node-from':e[0],'data-node-to':e[1]}))).map(a=>({getAttribute:k=>a[k]}))}}}));
 
-async function setup({grants={synthetic:SYN},occluded=[],lost=[],shift=null}={}){
+async function setup({grants={synthetic:SYN},occluded=[],lost=[],shift=null,taskName=null}={}){
   const permission=bundle().permission;permission.jobs[7].originalFrames=Object.fromEntries(Array.from({length:8},(_,i)=>[i,i]));
   const seedSnap=fixtureSnapshot(0);for(const s of seedSnap.skeletons)for(const p of s.elements)if(occluded.includes(p.labelId-100))p.occluded=true;
   const adapter=new CvatReadOnlyAdapter(permission);adapter.update(origin,seedSnap);
@@ -36,7 +36,9 @@ async function setup({grants={synthetic:SYN},occluded=[],lost=[],shift=null}={})
   const api={store:{getState:()=>({annotation:a})},core:{classes:{ObjectState}},actionCreators:{changeFrameAsync:(...args)=>{actions.push(args);return {publicRefresh:true};}},dispatch:async()=>{}};
   adapter.update(origin,fixtureSnapshot(1));
   const pixels={readFrame:async n=>({cvatFrame:n,originalFrame:n,pixels:{width:FIXTURE_WIDTH,height:FIXTURE_HEIGHT,rgba:fixtureRgba(n)}})};
-  const dialogs=[],writer=new NativeApplyWriter(adapter,permission,grants,()=>api,()=>route,t=>{dialogs.push(t);return confirmed;},pixels);
+  const fetcher=taskName===null?undefined:async(url,o)=>{const p=new URL(url).pathname;if(o?.headers?.Accept!=='application/vnd.cvat+json')return {ok:false,status:406,json:async()=>({})};
+    const body=p==='/api/users/self'?{id:1,username:'annot'}:p==='/api/jobs/7'?{id:7,task_id:3,assignee:null}:p==='/api/tasks/3'?{id:3,name:taskName,owner:{id:1},assignee:null}:null;return {ok:!!body,status:body?200:404,json:async()=>body};};
+  const dialogs=[],writer=new NativeApplyWriter(adapter,permission,grants,()=>api,()=>route,t=>{dialogs.push(t);return confirmed;},pixels,fetcher);
   const names=adapter.getMetadata().taxonomy.map(t=>t.name);
   let current=true;
   const write=(groups=names,extra={})=>writer.write([{seed,draft,groups}],{summary:'Apply test',isCurrent:()=>current,revalidate:async()=>true,...extra});
@@ -114,4 +116,35 @@ test('own write events: begin carries the pre-write signature, done the verified
   assert.equal(f.writer.provenanceOf(7,1).anchorFrame,0);assert.equal(Object.keys(f.writer.provenanceOf(7,1).groups).length,7);
   const g=await setup({grants:{job:JOB}});const ge=[];g.writer.subscribe(e=>ge.push(e));g.putHook(()=>{throw Error('CVAT put failed');});
   const r=await g.write();assert.match(r.failed.reason,/CVAT put failed/);assert.deepEqual(ge.map(e=>e.phase),['begin','failed']);
+});
+
+const PILOT_CONFIRM={localOnly:true,notGold:true,notManual:true,assistedPilot:true,reviewRequired:true,dataUse:true};
+const PILOT={...JOB,use:'assisted-pilot',confirm:PILOT_CONFIRM,purpose:'Assisted pilot, task Assisted đã duyệt'};
+test('grant use: each use needs exactly its own attestations; test and pilot confirmations are not interchangeable',async()=>{
+  const p=parseJobApplyGrant(PILOT);assert.equal(p.use,'assisted-pilot');assert.deepEqual(Object.keys(p.confirm).sort(),Object.keys(PILOT_CONFIRM).sort());
+  assert.equal(parseJobApplyGrant(JOB).use,'test');
+  for(const bad of [{...PILOT,confirm:JOB.confirm},{...JOB,confirm:PILOT_CONFIRM},{...PILOT,confirm:{...PILOT_CONFIRM,notManual:false}},{...PILOT,confirm:{...PILOT_CONFIRM,reviewRequired:undefined}},
+    {...PILOT,use:'pilot'},{...PILOT,use:undefined},(({use,...rest})=>rest)(PILOT),{...PILOT,confirm:{...PILOT_CONFIRM,extra:true}}])assert.throws(()=>parseJobApplyGrant(bad),/không hợp lệ/);
+  assert.notEqual(await grantHash(parseJobApplyGrant(PILOT)),await grantHash(parseJobApplyGrant({...PILOT,use:'test',confirm:JOB.confirm})),'the hash covers the use');
+});
+test('grant never covers Manual, gold, QC or R02 sequences',()=>{
+  for(const name of ['gold','R02','r02-eval','S01_QC','manual','pilot-Manual','QC'])for(const g of [PILOT,JOB])assert.throws(()=>parseJobApplyGrant({...g,jobs:{7:{...g.jobs[7],sequenceId:name}}}),/không hợp lệ/,name);
+  for(const ok of ['S01','assisted-S01','synthetic','dmd_S02'])assert.doesNotThrow(()=>parseJobApplyGrant({...PILOT,jobs:{7:{...PILOT.jobs[7],sequenceId:ok}}}),ok);
+});
+test('assisted pilot grant writes exactly like a test grant, and the view says which use it is',async()=>{
+  const f=await setup({grants:{job:PILOT},taskName:'Pilot Assisted - Duong'});const g=f.writer.grantFor(7);assert.equal(g.kind,'job');assert.equal(g.use,'assisted-pilot');
+  const r=await f.write();assert.equal(r.failed,null);assert.equal(f.puts.length,1);assert.equal(f.puts[0].length,7);assert.equal(f.saves.length,0);
+});
+test('a task or job named Manual/gold/QC/R02 is refused at write time even with a valid grant; nothing is read or written',async()=>{
+  for(const name of ['Pilot Manual - Duong','R02 gold','S01 QC batch','manual_arm']){
+    const f=await setup({grants:{job:PILOT},taskName:name});await assert.rejects(f.write(),/Manual\/gold\/QC\/R02/,name);
+    assert.equal(f.puts.length,0,name);assert.equal(f.gets.length,0,name);assert.equal(f.writer.writeAccess(7).status,'denied');
+  }
+});
+test('the pilot grant template is deliberately not loadable until the Lead fills it in and ticks each attestation',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const t=JSON.parse(await readFile(new URL('../../../docs/samples/vilafive-apply.assisted-pilot.template.json',import.meta.url),'utf8'));
+  assert.equal(t.use,'assisted-pilot');assert(Object.values(t.confirm).every(v=>v===false),'no attestation is pre-ticked');assert.throws(()=>parseJobApplyGrant(t),/không hợp lệ/);
+  const filled=structuredClone(t);filled.confirm=Object.fromEntries(Object.keys(t.confirm).map(k=>[k,true]));assert.throws(()=>parseJobApplyGrant(filled),/không hợp lệ/,'placeholders alone still fail');
+  filled.grantedBy='Lead';filled.grantedAt='2026-12-11T09:00:00.000Z';filled.purpose='x';filled.jobs={7:{taskId:3,sequenceId:'S01',first:1,last:5}};assert.equal(parseJobApplyGrant(filled).use,'assisted-pilot');
 });

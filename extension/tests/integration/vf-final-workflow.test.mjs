@@ -16,7 +16,7 @@ import {makeTexture} from '../../../research/tracking/synthetic-fixtures.mjs';
 
 const frames={0:100,1:101,2:102,3:103};
 const perm=(extra={})=>({origin,version:'2.83.0',jobs:{7:{sequenceId:'synthetic',readPixels:true,ungroupedDriverId:'driver',seedMode:'self',originalFrames:frames,...extra}}});
-const GRANT={origin,version:'2.83.0',kind:'job',grantedBy:'Lead test',grantedAt:'2026-12-10T10:00:00.000Z',purpose:'unit test',confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{7:{taskId:3,sequenceId:'synthetic',first:1,last:3}}};
+const GRANT={origin,version:'2.83.0',kind:'job',use:'test',grantedBy:'Lead test',grantedAt:'2026-12-10T10:00:00.000Z',purpose:'unit test',confirm:{localOnly:true,notGold:true,notMeasurement:true,dataUse:true},jobs:{7:{taskId:3,sequenceId:'synthetic',first:1,last:3}}};
 const until=async(fn,ms=6000)=>{for(let i=0;i<ms/5;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('timed out');};
 const tick=()=>new Promise(setImmediate);
 const seedSkeletons=()=>structuredClone(snapshot(0).skeletons);
@@ -198,7 +198,13 @@ test('Apply on a completed frame while tracking continues: a failure stays visib
   w.setGate(()=>{throw Error('CVAT put failed');});await w.c.applyFrame();
   assert.equal(w.c.getFrameView().feedback.tone,'error');assert.match(w.c.getFrameView().feedback.text,/CVAT put failed/);assert.equal(w.c.getState().phase,'running','tracker not cancelled');
   w.setGate(null);await w.c.applyFrame();for(const l of labels())assert.equal(w.count(1,l.name),1);
-  release();await until(()=>w.c.getState().phase==='done');w.show(2);assert(w.c.getDraft(),'own Apply during tracking is not an edit');
+  release();
+  // Tracking finished = not running and every frame produced. The phase label is NOT the signal: frame 1 is now complete
+  // on screen, so "Xác nhận frame & tiếp tục" is legitimately available ('ready') as soon as the candidate resolves,
+  // which races with the end of tracking. 'needs-seed' would mean the tracker was cancelled or paused.
+  await until(()=>{const s=w.c.getState();return s.phase!=='running'&&s.progress.done===s.progress.total;});
+  assert.notEqual(w.c.getState().phase,'needs-seed','tracker was not cancelled by the Apply');assert.deepEqual(w.c.getState().progress,{done:3,total:3});
+  w.show(2);assert(w.c.getDraft(),'own Apply during tracking is not an edit');
   w.dispose();
 });
 
@@ -207,4 +213,16 @@ test('Stop pressed while the batch confirmation is open: nothing is written and 
   await w.c.applyBatch({kind:'all'});
   assert.equal(w.puts.length,0);const fb=w.c.getFrameView().feedback;assert.equal(fb.tone,'warn');assert.match(fb.text,/Đã dừng; chưa ghi 3 frame/);
   w.show(2);assert(w.c.getDraft(),'proposals kept for a later Apply');w.dispose();
+});
+
+test('visibility is stated as inherited and unverified: on screen, in the confirmation and in the result; the pilot grant is labelled',async()=>{
+  const pilot={...GRANT,use:'assisted-pilot',confirm:{localOnly:true,notGold:true,notManual:true,assistedPilot:true,reviewRequired:true,dataUse:true},purpose:'Assisted pilot test'};
+  const w=await world({grant:pilot});await started(w);w.show(1);await until(()=>w.c.getFrameView().apply.access==='ok');
+  const before=w.c.getFrameView().apply;assert.match(before.notice,/chưa được xác minh/);assert.match(before.notice,/VF50-BP1/);assert.match(before.grant,/^Assisted pilot/);
+  await w.c.applyFrame();
+  assert.match(w.dialogs[0],/CHƯA được xác minh cho frame này/);assert.match(w.dialogs[0],/VF50-BP1/);
+  const fb=w.c.getFrameView().feedback;assert.equal(fb.tone,'ok');assert.match(fb.text,/Visibility kế thừa từ anchor, chưa được xác minh/);
+  assert.match(w.c.getFrameView().apply.notice,/chưa được xác minh/,'still shown while applied groups are on screen');
+  w.dispose();
+  const t=await world();await started(t);t.show(1);await until(()=>t.c.getFrameView().apply.access==='ok');assert.match(t.c.getFrameView().apply.grant,/^Test\/demo/);t.dispose();
 });

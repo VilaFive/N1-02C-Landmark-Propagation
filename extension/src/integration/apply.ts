@@ -3,7 +3,7 @@ import {readLabels,readSkeleton,type PublicPluginContext,type ObjectState,type P
 import type {HumanSeed,DraftFrame} from "../../../packages/qc-core/src/contracts/lineage.js";
 import type {Face} from "../../../packages/qc-core/src/contracts/types.js";
 import type {SkeletonBinding} from "../adapter/vf50.js";
-import {parseApplyGrant,parseJobApplyGrant,type ApplyGrant,type JobApplyGrant} from "./apply-permission.js";
+import {parseApplyGrant,parseJobApplyGrant,forbiddenName,type ApplyGrant,type ApplyUse,type JobApplyGrant} from "./apply-permission.js";
 import type {CvatPixelReader} from "../adapter/pixels.js";
 import {FIXTURE_WIDTH,FIXTURE_HEIGHT,FIXTURE_FRAMES,verifyFixturePixels} from "./synthetic-fixture.js";
 
@@ -52,9 +52,9 @@ export class NativeApplyWriter{
   private emit(e:WriteEvent){for(const fn of [...this.listeners])try{fn(e);}catch{/* isolated consumer */}}
   get writing(){return this.busy;}
   /** Which grant covers the job on screen (or null). Synthetic needs the known fixture; job grants need the Lead's grant. */
-  grantFor(jobId:number):{kind:"synthetic";frames:readonly number[]}|{kind:"job";first:number;last:number;grantedBy:string;grantedAt:string}|null{
+  grantFor(jobId:number):{kind:"synthetic";frames:readonly number[]}|{kind:"job";use:ApplyUse;first:number;last:number;grantedBy:string;grantedAt:string}|null{
     const s=this.synthetic?.jobs[jobId];if(s)return {kind:"synthetic",frames:s.frames};
-    const j=this.jobGrant?.jobs[jobId];return j?{kind:"job",first:j.first,last:j.last,grantedBy:this.jobGrant!.grantedBy,grantedAt:this.jobGrant!.grantedAt}:null;
+    const j=this.jobGrant?.jobs[jobId];return j?{kind:"job",use:this.jobGrant!.use,first:j.first,last:j.last,grantedBy:this.jobGrant!.grantedBy,grantedAt:this.jobGrant!.grantedAt}:null;
   }
   private covers(jobId:number,frame:number):boolean{
     const s=this.synthetic?.jobs[jobId];if(s)return s.frames.includes(frame);
@@ -90,6 +90,11 @@ export class NativeApplyWriter{
       const get=async(path:string)=>{const r=await this.fetcher!(new URL(path,this.permission.origin).href,{credentials:"same-origin",redirect:"error",headers:{Accept:"application/vnd.cvat+json"}});if(!r.ok)throw Error(`HTTP ${r.status}`);return r.json();};
       const [user,job,task]=await Promise.all([get("/api/users/self"),get(`/api/jobs/${meta.jobId}`),get(`/api/tasks/${meta.taskId}`)]);
       requireValue(job?.task_id===meta.taskId&&task?.id===meta.taskId&&Number.isSafeInteger(user?.id),"Thông tin job/task không khớp");
+      // Manual, gold, QC and R02 evaluation jobs never receive Apply, whatever the grant says.
+      if(this.jobGrant?.jobs[meta.jobId]&&(forbiddenName(task?.name)||forbiddenName(job?.name))){
+        const a:WriteAccess={status:"denied",user:String(user.username??""),reason:"Task/job này có tên thuộc nhánh Manual/gold/QC/R02; Apply bị cấm. Nếu đây là job Assisted đúng, nhờ Lead đổi tên task rồi cấp lại"};
+        this.access.set(meta.jobId,a);return a;
+      }
       const me=user.id,admin=user.is_superuser===true||(Array.isArray(user.groups)&&user.groups.includes("admin"));
       let ok=admin||task.owner?.id===me||task.assignee?.id===me||job.assignee?.id===me;
       if(!ok&&Number.isSafeInteger(task.project_id)){const project=await get(`/api/projects/${task.project_id}`);ok=project.owner?.id===me||project.assignee?.id===me;}

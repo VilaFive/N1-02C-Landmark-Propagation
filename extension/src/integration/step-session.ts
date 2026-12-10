@@ -316,7 +316,8 @@ export class StepControls implements TrackingControls{
     return {frame,index:m.frameNumbers.indexOf(frame),count:m.frameNumbers.length,first:m.frameNumbers[0],last:m.frameNumbers[m.frameNumbers.length-1],
       anchor:anchor?{frame:anchor.ref.cvatFrame,generation:this.active===anchor?this.book.generation:null,done:this.done,total:this.total}:null,
       proposal,groups,counts,frameComplete:missing.length===0,missingGroups:missing,canConfirm:this.getState().canStart===true&&!!this.active,
-      apply:{granted:!!grant,grant:grant?grant.kind==="job"?`Job ${m.jobId} · frame ${grant.first}–${grant.last} · cấp bởi ${grant.grantedBy}`:"Fixture synthetic":"",
+      apply:{granted:!!grant,grant:grant?grant.kind==="job"?`${grant.use==="assisted-pilot"?"Assisted pilot":"Test/demo"} · Job ${m.jobId} · frame ${grant.first}–${grant.last} · cấp bởi ${grant.grantedBy}`:"Fixture synthetic":"",
+        notice:grant&&(counts.readyGroups>0||groups.some(g=>g.status==="applied"))?VISIBILITY_NOTICE:"",
         access:access?.status??"unknown",reason:applyReason,canSelected:!applyReason&&counts.selectedGroups>0,canFrame:!applyReason&&counts.readyGroups>0,
         canBatch:!!w&&!!grant&&!this.applying&&!this.batch&&this.book.frames().length>0&&access?.status!=="denied"},
       batch:this.batch?{done:this.batch.done,total:this.batch.total,frame:this.batch.frame}:null,
@@ -347,7 +348,7 @@ export class StepControls implements TrackingControls{
     return {groups,points,lost,native,text:`${label} — Apply vào CVAT, job ${m.jobId} (chưa Save)\n`+
       `${frames.length===1?`Frame ${frames[0]}`:`${frames.length} frame: ${frames[0]}–${frames[frames.length-1]}`}\n`+
       `Ghi: ${groups} nhóm · ${points} landmark.\nBỏ qua: ${lost} nhóm thiếu/lost${frames.length===1||m.skeletons.length?` · ${native} nhóm đã có native`:""}; nhóm native trên frame khác được đọc lại và bỏ qua khi ghi.\n`+
-      `Visibility theo anchor: ${points-occluded} Visible, ${occluded} Occluded. Kiểm lại trên CVAT.\n`+
+      `Visibility kế thừa từ anchor (${points-occluded} Visible, ${occluded} Occluded), CHƯA được xác minh cho frame này: annotator phải kiểm tra/chỉnh theo VF50-BP1 trước khi hoàn thành.\n`+
       `Nguồn: proposal ${this.deps.tracker?.algorithm??""} từ anchor frame ${anchors.join(", ")}; là đề xuất chưa duyệt, không phải gold/QC.\n`+
       `Không tự Save. Bỏ bằng Undo (Ctrl+Z, mỗi frame một bước) hoặc không Save.`};
   }
@@ -358,7 +359,7 @@ export class StepControls implements TrackingControls{
     if(r.cancelled)return {tone:"info",text:"Đã hủy Apply; chưa ghi annotation"};
     if(r.failed)return {tone:"error",text:`${wrote}${skipped}. Dừng ở frame ${r.failed.frame}: ${r.failed.reason}.${r.notReached.length?` Chưa ghi ${r.notReached.length} frame`:""}`};
     if(r.stopped)return {tone:"warn",text:`${wrote}${skipped}. Đã dừng; chưa ghi ${r.notReached.length} frame. Apply lại sẽ bỏ qua nhóm đã có`};
-    return {tone:frames.length?"ok":"info",text:`${wrote}${skipped}. Kiểm tra, chỉnh nếu cần rồi Save trên CVAT`};
+    return {tone:frames.length?"ok":"info",text:`${wrote}${skipped}.${frames.length?` ${VISIBILITY_NOTICE}`:""} Kiểm tra, chỉnh nếu cần rồi Save trên CVAT`};
   }
   private async applyItems(items:ApplyItem[],label:string,batch:boolean){
     const w=this.deps.writer,m=this.adapter.getMetadata();if(!w||!m||this.applying||this.batch||!items.length)return;
@@ -417,6 +418,8 @@ export class StepControls implements TrackingControls{
   dismissFeedback(){this.feedback=null;this.emit();}
   dispose(){if(this.disposed)return;this.disposed=true;this.observation++;this.clear();this.display();this.off();this.offWriter?.();this.listeners.clear();}
 }
+/** Shown wherever proposals are applied or applied groups are on screen. Visibility is inherited, never measured. */
+export const VISIBILITY_NOTICE="Visibility kế thừa từ anchor, chưa được xác minh: kiểm tra và chỉnh Visible/Occluded từng điểm theo VF50-BP1 trước khi hoàn thành.";
 function staleText(e:BookEntry):string{
   if(!e.stale)return "";
   return e.stale.kind==="edited"?`Proposal cũ: frame ${e.stale.frame} đã chỉnh sau khi tính (anchor ${e.seed.ref.cvatFrame}). Xác nhận frame ${e.stale.frame} & tiếp tục để tính lại`

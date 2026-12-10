@@ -172,7 +172,7 @@ function fakeAnnot(view){
 const fview=(o={})=>({frame:2,index:2,count:31,first:0,last:30,anchor:{frame:0,generation:2,done:30,total:30},
  proposal:{state:'current',anchorFrame:0,generation:2,reason:'',loss:''},groups:NAMES.map(n=>row(n)),
  counts:{proposed:50,lost:0,selectedGroups:0,selectedPoints:0,nativeGroups:0,readyGroups:7},frameComplete:false,missingGroups:NAMES.map(n=>n[1]),canConfirm:false,
- apply:{granted:true,grant:'Job 7 · frame 1–30 · cấp bởi Lead',access:'ok',reason:null,canSelected:false,canFrame:true,canBatch:true},batch:null,feedback:null,running:false,...o});
+ apply:{granted:true,grant:'Job 7 · frame 1–30 · cấp bởi Lead',notice:'Visibility kế thừa từ anchor, chưa được xác minh: kiểm tra theo VF50-BP1.',access:'ok',reason:null,canSelected:false,canFrame:true,canBatch:true},batch:null,feedback:null,running:false,...o});
 const btn=(t,text)=>t.sh.all().find(e=>e.tag==='button'&&String(e.textContent).startsWith(text));
 const annotSetup=(view,ctl={phase:'done',progress:{done:30,total:30}})=>{const c=fakeControls(ctl),a=fakeAnnot(view);const t=setup({controls:c,annotator:a});t.env.win.runFrame();return {...t,c,a};};
 
@@ -197,8 +197,12 @@ test('Apply buttons follow capabilities: disabled never fires; enabled calls sel
  assert.equal(sel.textContent,'Apply nhóm đã chọn (2)');sel.dispatch('click',{});assert.deepEqual(t.a.calls.at(-1),['sel']);
  all.dispatch('click',{});assert.notDeepEqual(t.a.calls.at(-1),['frame']);assert.equal(all.disabled,true);t.unmount();
 });
+test('visibility notice is visible while proposals can be applied and hidden when there is nothing to apply',()=>{
+ const t=annotSetup(fview());assert.equal(t.sh.find('visnote').hidden,false);assert.match(t.sh.find('visnote').textContent,/chưa được xác minh.*VF50-BP1/);t.unmount();
+ const n=annotSetup(fview({apply:{...fview().apply,notice:''}}));assert.equal(n.sh.find('visnote').hidden,true);n.unmount();
+});
 test('no Lead grant: Apply locked with reason, batch section hidden',()=>{
- const t=annotSetup(fview({apply:{granted:false,grant:'',access:'unknown',reason:'Job này chưa được Lead cấp quyền Apply',canSelected:false,canFrame:false,canBatch:false}}));
+ const t=annotSetup(fview({apply:{granted:false,grant:'',notice:'',access:'unknown',reason:'Job này chưa được Lead cấp quyền Apply',canSelected:false,canFrame:false,canBatch:false}}));
  assert.match(t.sh.find('grant').textContent,/chưa được Lead cấp quyền Apply/);assert.equal(btn(t,'Apply cả frame').disabled,true);
  assert.equal(t.sh.all().find(e=>e.tag==='details').hidden,true);assert.equal(btn(t,'Apply hàng loạt').disabled,true);t.unmount();
 });

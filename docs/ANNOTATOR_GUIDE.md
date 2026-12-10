@@ -4,7 +4,7 @@ Dành cho người gán landmark dùng extension VilaFive trên CVAT local 2.83.
 
 ## Bạn cần biết trước
 - **Apply chỉ có khi Lead cấp quyền Apply cho đúng job và khoảng frame** (mục "Quyền Apply theo job" trong trang quyền). Không có quyền: extension chỉ hiện proposal tham khảo, bạn gán bằng công cụ CVAT như cũ.
-- Apply ghi proposal thành **nhãn native chưa Save** (nguồn `auto`): chỉ nhóm đủ điểm, không ghi nhóm đã có nhãn, không ghi điểm lost, visibility lấy theo anchor. Không phải gold/QC. Extension **không bao giờ Save**; bỏ bằng Undo (mỗi frame một bước) hoặc không Save.
+- Apply ghi proposal thành **nhãn native chưa Save** (nguồn `auto`): chỉ nhóm đủ điểm, không ghi nhóm đã có nhãn, không ghi điểm lost, visibility **kế thừa từ anchor và chưa được xác minh**: trước khi hoàn thành bạn phải kiểm tra và chỉnh Visible/Occluded từng điểm theo VF50-BP1. Không phải gold/QC. Extension **không bao giờ Save**; bỏ bằng Undo (mỗi frame một bước) hoặc không Save.
 - Proposal không phải nhãn. Chưa có số liệu chứng minh nó giúp nhanh hơn; đó là điều pilot đang kiểm.
 - Đừng cài lại/đổi extension giữa lúc đang làm một lượt đo. Cập nhật theo [INSTALL_EXTENSION](INSTALL_EXTENSION.md) khi Lead yêu cầu.
 

@@ -60,7 +60,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  const act=button("btn primary act","Bắt đầu tracking");const why=el("p","why");why.id="vf-why";
  // apply section
  const asec=el("div","sec");const ah=el("div","sec-h");ah.append(el("span","","Apply vào CVAT"));
- const grant=el("p","grant");const pair=el("div","pair");const applySel=button("btn","Apply nhóm đã chọn"),applyAll=button("btn","Apply cả frame");pair.append(applySel,applyAll);
+ const grant=el("p","grant"),visNote=el("p","visnote");const pair=el("div","pair");const applySel=button("btn","Apply nhóm đã chọn"),applyAll=button("btn","Apply cả frame");pair.append(applySel,applyAll);
  const legacy=button("btn","Áp dụng frame này");legacy.hidden=true;legacy.disabled=true;
  const applyWhy=el("p","why");
  const det=el("details");const sum=el("summary",""," Apply nhiều frame");det.append(sum);
@@ -69,7 +69,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
  const rangeRow=el("label");const from=el("input"),to=el("input");from.type="number";to.type="number";from.setAttribute("aria-label","Từ frame");to.setAttribute("aria-label","Đến frame");rangeRow.append(from,el("span","","→"),to);scope.append(rangeRow);
  const preview=el("p","preview");const batchBtn=button("btn primary","Apply hàng loạt");const batchStop=button("btn danger","Dừng Apply");batchStop.hidden=true;
  det.append(scope,preview,batchBtn,batchStop);
- asec.append(ah,grant,pair,legacy,applyWhy,det);
+ asec.append(ah,grant,visNote,pair,legacy,applyWhy,det);
  // feedback + review
  const fb=el("div","fb");fb.setAttribute("role","status");const fbText=el("p");const fbX=button("x","×");fbX.setAttribute("aria-label","Đóng thông báo");fb.append(fbText,fbX);fb.hidden=true;
  const review=button("btn review","");review.hidden=true;review.disabled=true;
@@ -164,6 +164,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
    set(grant,ap.granted?`Quyền: ${ap.grant}${ap.access==="denied"?" · tài khoản không đủ quyền":ap.access==="checking"?" · đang kiểm tài khoản":""}`:"Job này chưa được Lead cấp quyền Apply; proposal chỉ để tham khảo");
    set(applySel,`Apply nhóm đã chọn${v.counts.selectedGroups?` (${v.counts.selectedGroups})`:""}`);applySel.disabled=!ap.canSelected;applyAll.disabled=!ap.canFrame;
    set(applyAll,`Apply cả frame${v.counts.readyGroups?` (${v.counts.readyGroups})`:""}`);
+   set(visNote,ap.notice);show(visNote,!!ap.notice);
    const aw=ap.granted&&ap.reason&&!v.batch?ap.reason:"";set(applyWhy,aw);show(applyWhy,!!aw);
    if(ap.granted&&det.open&&annot){const p=annot.previewBatch(scopeOf());
     set(preview,p.frames?`${p.frames} frame (${p.first}–${p.last}) · ${p.groups} nhóm · ${p.points} landmark\nBỏ qua: ${p.lost} nhóm thiếu/lost · ${p.nativeKnown} nhóm đã có native${p.stale?` · ${p.stale} frame proposal cũ`:""}${p.outside?` · ${p.outside} frame ngoài quyền`:""}`:p.reason);
@@ -173,7 +174,7 @@ export function mountUi(root:HTMLElement,adapter:ReadOnlyAdapter,options:MountOp
    else{set(batchBtn,"Apply hàng loạt");show(batchStop,false);}
    if(!from.value&&v.anchor){from.value=String(v.anchor.frame+1);to.value=String(v.last);}
   }else{
-   show(pair,false);show(det,false);set(grant,"");show(applyWhy,false);
+   show(pair,false);show(det,false);set(grant,"");set(visNote,"");show(visNote,false);show(applyWhy,false);
    const sec=vm.secondaryAction;show(legacy,!!sec);legacy.disabled=!sec?.enabled;
   }
   // feedback

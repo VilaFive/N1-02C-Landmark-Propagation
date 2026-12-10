@@ -17,7 +17,7 @@ export type FrameView=Readonly<{
   groups:readonly GroupRow[];
   counts:Readonly<{proposed:number;lost:number;selectedGroups:number;selectedPoints:number;nativeGroups:number;readyGroups:number}>;
   frameComplete:boolean;missingGroups:readonly string[];canConfirm:boolean;
-  apply:Readonly<{granted:boolean;grant:string;access:string;reason:string|null;canSelected:boolean;canFrame:boolean;canBatch:boolean}>;
+  apply:Readonly<{granted:boolean;grant:string;notice:string;access:string;reason:string|null;canSelected:boolean;canFrame:boolean;canBatch:boolean}>;
   batch:Readonly<{done:number;total:number;frame:number}>|null;
   feedback:Feedback|null;running:boolean;
 }>;
