@@ -7,7 +7,7 @@
 
 ## Tóm tắt điều hành
 
-Lượt R02 được thực thi theo phê duyệt Lead trên gói tracking được bàn giao. Artifact lưu riêng ghi nhận preflight, prediction freeze và kiểm tra toàn vẹn đã hoàn tất. Do quyền công bố aggregate R02 chưa được xác nhận, bản GitHub này không chứa bảng sequence/method, số coverage, runtime, checksum, frame mapping, seed identity hoặc prediction. Bản đầy đủ và các freeze được giữ trong vùng bàn giao private để Lead nghiệm thu.
+Lượt R02 được thực thi theo phê duyệt Lead trên gói tracking được bàn giao. Artifact lưu riêng ghi nhận preflight, prediction freeze và kiểm tra toàn vẹn đã hoàn tất. Quang trực tiếp xác minh hash S05/M0 trên máy chứa artifact bằng PowerShell và đối chiếu khớp inventory; Codex không tự tính lại hash artifact. Phụ lục đính chính riêng ghi nhận đúng checksum S05/M0 và các số liệu proposal do Quang cung cấp. Do quyền công bố aggregate R02 chưa được xác nhận, bản GitHub này không chứa bảng sequence/method, số coverage/runtime khác, frame mapping, seed identity hoặc prediction. Bản đầy đủ và các freeze được giữ trong vùng bàn giao private để Lead nghiệm thu.
 
 R02 chưa phải đánh giá accuracy: chưa tính NME, PCK hoặc gold coverage, và evaluator độc lập chưa nhận package. Coverage của đề xuất, khi được công bố trong một kênh được phép, phải được hiểu là tỷ lệ slot có đầu ra trên slot danh nghĩa, không phải độ chính xác. Không có thay đổi cấu hình mặc định M1/M2.
 
@@ -45,7 +45,7 @@ Các mô tả ở đây bám theo source đóng băng và effective config. Cand
 
 Artifact private ghi nhận danh tính source/runtime/config, kiểm tra input, preflight, freeze, lineage và checksum. Chi tiết số lượt, proposed/lost, coverage, runtime, per-freeze hash và ZIP inventory không đưa vào repository trước khi xác nhận quyền công bố.
 
-Prediction handoff chưa upload hoặc chuyển cho evaluator. ZIP vẫn ở vùng private; Lead acceptance và independent evaluation còn pending. Không đưa vào Git ảnh, gold, seed, prediction, AccessReceipt, dữ liệu theo frame, raw logs/timing, local path, token hoặc credentials.
+Prediction handoff chưa upload hoặc chuyển cho evaluator. ZIP vẫn ở vùng private; Lead acceptance và independent evaluation còn pending. Không đưa vào Git ảnh, gold, seed, prediction, AccessReceipt, dữ liệu theo frame, raw logs/timing, local path, token hoặc credentials. Đính chính hash không sửa ZIP, manifest, config, seed hoặc prediction freeze.
 
 ## Phân tích và giới hạn
 
@@ -80,4 +80,4 @@ Không tái lập bằng cách chạy lại R02. Reviewer do Lead chỉ định 
 3. Sau ủy quyền, evaluator độc lập nhận freeze và áp dụng protocol NME/PCK/coverage đã khóa.
 4. Aggregate chỉ được phát hành sau khi xác nhận quyền sử dụng và kênh chia sẻ.
 
-**Kết luận:** R02 có freeze và bằng chứng toàn vẹn trong vùng private; chất lượng hình học chưa được xác định. Đang chờ Lead nghiệm thu, quyền công bố aggregate và đánh giá độc lập.
+**Kết luận:** R02 có freeze và bằng chứng toàn vẹn trong vùng private; chất lượng hình học chưa được xác định. Đang chờ Lead nghiệm thu, quyền công bố aggregate, xác nhận provenance S05 và chỉ định đích upload, cùng đánh giá độc lập. Xem [phụ lục đính chính hash S05/M0](R02_S05_M0_HASH_CORRECTION_ADDENDUM.md).

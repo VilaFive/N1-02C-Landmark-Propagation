@@ -47,7 +47,7 @@ Nhóm đánh giá tiếp tục được giữ khóa, không tune; nhóm pilot-ov
 
 **Vì sao freeze prediction trước evaluation?** Đóng băng và ghi checksum trước khi evaluator mở nhãn giúp bảo toàn provenance và hạn chế điều chỉnh proposal theo gold. Mọi đánh giá độc lập phải dùng đúng freeze đã bàn giao và protocol đã khóa.
 
-**Giới hạn hiện tại là gì?** Chưa có NME/PCK/gold coverage R02, chưa có đánh giá độc lập hoặc nghiệm thu Lead; quyền công bố aggregate và đích upload còn chờ. Tập đánh giá không được tune, nhóm pilot-overlap không chứng minh tính độc lập, và runtime không đại diện hiệu quả annotator.
+**Giới hạn hiện tại là gì?** Chưa có NME/PCK/gold coverage R02, chưa có đánh giá độc lập hoặc nghiệm thu Lead; đích upload còn chờ. Hash S05/M0 đã được Quang trực tiếp đối chiếu bằng PowerShell với `freeze_checksum_sha256` trong inventory; Codex chỉ ghi nhận lời xác minh, không tự băm artifact. Chi tiết ở [phụ lục đính chính](R02_S05_M0_HASH_CORRECTION_ADDENDUM.md). Tập đánh giá không được tune; Lead vẫn cần xác nhận provenance S05 giữa manifest R02 và nhãn pilot-overlap trong báo cáo handoff. Runtime không đại diện hiệu quả annotator.
 
 **Tham chiếu thích ứng có giảm sai lệch không?** Trên hai chuỗi tịnh tiến tổng hợp 60 khung hình, khung tham chiếu thích ứng giảm sai số cuối trên tập hỗ trợ chung 19.5–36.9% so với M2 liên tiếp, nhưng giảm độ bao phủ tổng thể 8.1–10.2 điểm phần trăm và tăng số lần mất điểm. Phương pháp không đạt tiêu chí độ bao phủ đã đăng ký trước, nên M2 liên tiếp vẫn là nền. Tham chiếu cố định theo seed cho kết quả xấu hơn khi tham chiếu ngày càng cũ.
 

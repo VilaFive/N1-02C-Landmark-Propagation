@@ -8,7 +8,7 @@ Xem xét có cấp phép đánh giá nghiên cứu ngoại tuyến riêng cho Ad
 
 ## Bằng chứng
 
-- Protocol: `REFERENCE_STRATEGY_V2_PROTOCOL.json`, SHA-256 `450ecd416ef862f124bd5530f0b4be9c7b6ae87e28fbc9a82c44787b7d1f6afb`.
+- Giao thức: `REFERENCE_STRATEGY_V2_PROTOCOL.json`, SHA-256 `450ecd416ef862f124bd5530f0b4be9c7b6ae87e28fbc9a82c44787b7d1f6afb`.
 - Kiểm thử tổng hợp đã khóa: seed 46513 và 46519; độ bao phủ/PCK 100%, không có sai số lớn hoặc điểm mất, mức giảm NME trên hỗ trợ chung lần lượt là 41.21% và 45.07%, tỷ lệ thời gian xử lý trung vị là 1.019× và 0.848×. Trạng thái: `DEV_GATE_PASS`, `SYNTHETIC_TEST_PASS`.
 - Phạm vi bằng chứng: chỉ các fixture tổng hợp tăng tốc/đảo chiều. Tiêu chí phát triển tổng quát hóa đã đóng băng riêng không đạt ở cả tám so sánh về xoay/biến dạng/che khuất/sai khác tham chiếu; tỷ lệ thời gian xử lý của một ca che khuất vượt 1.25×. Các seed kiểm thử tổng quát hóa dành riêng 46713/46719 vẫn chưa mở.
 - Trạng thái sản phẩm: `RESEARCH_CANDIDATE` ngoại tuyến chỉ cho nhóm chuyển động tổng hợp ban đầu. Phê duyệt sản phẩm và đánh giá dữ liệu thực đang chờ. Giá trị mặc định M1/M2 và hợp đồng khung hình liền kề không đổi.

@@ -14,7 +14,7 @@ Lần khởi chạy đầu tiên của bộ chạy không tạo được cặp l
 
 ## Kết quả
 
-Hash dự đoán và chẩn đoán khớp chính xác ở cả sáu cặp phương pháp/ca thử. Không ca nào đạt tiêu chí cải thiện 5% về trung vị thời gian chạy: M1 cải thiện 3.8% ở kết cấu trung bình, 3.6% ở kết cấu thấp và 4.2% ở mẫu lặp; M2 cải thiện lần lượt 2.0% và 1.0% ở hai ca đầu nhưng giảm 2.4% ở mẫu lặp. p95 thời gian chạy ở ca trung bình giảm 10.5% với M1 và 22.8% với M2, vượt giới hạn 5%. Cả hai phương pháp đều trượt tiêu chí. Số đo bộ đệm mảng có trong hiện vật thô và là ảnh chụp ở cấp tiến trình, không phải số lần cấp phát riêng lẻ.
+Hash dự đoán và chẩn đoán khớp chính xác ở cả sáu cặp phương pháp/ca thử. Không ca nào đạt tiêu chí cải thiện 5% về trung vị thời gian chạy: M1 cải thiện 3.8% ở kết cấu trung bình, 3.6% ở kết cấu thấp và 4.2% ở mẫu lặp; M2 cải thiện lần lượt 2.0% và 1.0% ở hai ca đầu nhưng giảm 2.4% ở mẫu lặp. Độ trễ p95 trong ca có kết cấu trung bình tăng 10.5% với M1 và 22.8% với M2, vượt giới hạn suy giảm hiệu năng cho phép là 5%. Cả hai phương pháp đều trượt tiêu chí. Số đo bộ đệm mảng có trong hiện vật thô và là ảnh chụp ở cấp tiến trình, không phải số lần cấp phát riêng lẻ.
 
 Không tinh chỉnh hoặc chạy lại trên các seed này. Tùy chọn nghiên cứu có định danh thuật toán/cấu hình riêng và vượt qua kiểm tra tương đương cùng hủy tác vụ, nhưng lợi ích đo được không đạt các tiêu chí chọn đã khóa. Không thay đổi giá trị mặc định.
 

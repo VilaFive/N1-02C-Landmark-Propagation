@@ -10,7 +10,7 @@
 
 ## Đọc kết quả R02
 
-R02 đã được thực thi và đóng băng theo phê duyệt Lead; artifact chi tiết vẫn private trong khi chờ xác nhận quyền công bố aggregate. Báo cáo GitHub không phát hành bảng coverage/runtime hay checksum theo sequence/method. Không có NME/PCK/gold coverage R02; không kết luận độ chính xác hoặc nguyên nhân mất điểm từ số lost. Nhóm đánh giá giữ khóa, nhóm pilot-overlap được báo riêng; cấu hình mặc định không đổi.
+R02 đã được thực thi và đóng băng theo phê duyệt Lead; local freeze integrity đã được xác minh. Quang trực tiếp xác minh bằng PowerShell rằng SHA-256 S05/M0 khớp trường `freeze_checksum_sha256` trong inventory; xem [phụ lục đính chính hash](R02_S05_M0_HASH_CORRECTION_ADDENDUM.md). Codex ghi nhận bằng chứng được cung cấp nhưng không truy cập artifact để tự tính lại hash. Prediction ZIP sẵn sàng trong vùng private nhưng chưa upload; Lead acceptance và independent evaluation còn pending. Báo cáo GitHub không phát hành bảng coverage/runtime hay checksum theo sequence/method ngoài phụ lục đã được cho phép ghi nhận. Không có NME/PCK/gold coverage R02; không kết luận độ chính xác hoặc nguyên nhân mất điểm từ số lost. Lead vẫn cần xác nhận phân loại provenance S05 giữa manifest R02 và nhãn pilot-overlap trong báo cáo handoff. Cấu hình mặc định không đổi.
 
 ## Luồng quang học và Lucas–Kanade
 

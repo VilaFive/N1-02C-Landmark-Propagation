@@ -2,11 +2,11 @@
 
 ## Cập nhật trạng thái — 09/12/2026
 
-Lượt R02 đã hoàn tất theo phê duyệt Lead. Báo cáo chi tiết và prediction freeze tiếp tục được giữ private; chưa chỉ định nơi nhận/upload, evaluator chưa nhận package và Lead chưa nghiệm thu. Chưa xác nhận quyền công bố aggregate R02 nên repository không đưa kết quả theo sequence/method, coverage, runtime hoặc checksum. Không mở gold, không tune tập đánh giá khóa, không đổi defaults và không chạy lại. Xem `VF046_R02_REAL_DATA_REPORT.md` về ranh giới công bố; bản đầy đủ được giữ trong vùng bàn giao private.
+Lượt R02 đã hoàn tất theo phê duyệt Lead. Quang trực tiếp xác minh bằng PowerShell SHA-256 của S05/M0, khớp `freeze_checksum_sha256` trong inventory; checksum đúng và giới hạn provenance được ghi tại [phụ lục đính chính](R02_S05_M0_HASH_CORRECTION_ADDENDUM.md). Codex không truy cập artifact để tự băm hoặc chạy lại. Báo cáo chi tiết và prediction freeze tiếp tục được giữ private; chưa chỉ định nơi nhận/upload, evaluator chưa nhận package và Lead chưa nghiệm thu. Không mở gold, không tune tập đánh giá khóa, không đổi defaults và không chạy lại. Xem `VF046_R02_REAL_DATA_REPORT.md` về ranh giới công bố; bản đầy đủ được giữ trong vùng bàn giao private.
 
 ## Status and purpose
 
-This is an execution plan for a future authorized real-data evaluation. It does not contain real images, seeds, gold, or an approval file. Q6 synthetic acceptance already exercised M0/M1/M2 on synthetic sequences named S01–S05 (15 freezes, 89,250 nominal slots); that acceptance is runner evidence, not real-data evaluation. Real execution remains `BLOCKED_DATA_HANDOFF` until the Lead supplies a reviewed-seed package and an independently approved config for the exact source checkout.
+This section preserves the original execution plan and its Q6 synthetic acceptance context; its `BLOCKED_DATA_HANDOFF` statement was superseded by the R02 completion update above. The document does not contain real images, seeds, gold, or an approval file. Q6 synthetic acceptance exercised M0/M1/M2 on synthetic sequences named S01–S05 (15 freezes, 89,250 nominal slots); that is runner evidence, not real-data evaluation.
 
 Do not use this plan to access gold, tune S03/S04/S05, run DMD, or place Adaptive Reference V2 in the real-data runner. No run is authorized by this document.
 

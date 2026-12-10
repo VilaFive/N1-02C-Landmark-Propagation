@@ -4,11 +4,11 @@
 
 ## Cập nhật trạng thái — 09/12/2026
 
-Lượt R02 đã hoàn tất theo phê duyệt Lead. Báo cáo và prediction freeze chi tiết được giữ private; chưa được chỉ định nơi nhận/upload, chưa chuyển cho evaluator và chưa nghiệm thu. Quyền công bố aggregate R02 chưa được xác nhận, nên repository không phát hành bảng sequence/method, coverage, runtime hoặc checksum. Không mở gold, không tune tập đánh giá khóa, không đổi cấu hình và không chạy lại. Xem `VF046_R02_REAL_DATA_REPORT.md` để biết giới hạn công bố; bản đầy đủ được lưu riêng trong vùng bàn giao private.
+Lượt R02 đã hoàn tất theo phê duyệt Lead. Quang trực tiếp xác minh bằng PowerShell SHA-256 của S05/M0, khớp `freeze_checksum_sha256` trong inventory; checksum đúng và giới hạn provenance được ghi tại [phụ lục đính chính](R02_S05_M0_HASH_CORRECTION_ADDENDUM.md). Codex không truy cập artifact để tự băm hoặc chạy lại. Báo cáo và prediction freeze chi tiết được giữ private; chưa được chỉ định nơi nhận/upload, chưa chuyển cho evaluator và chưa nghiệm thu. Không mở gold, không tune tập đánh giá khóa, không đổi cấu hình và không chạy lại. Xem `VF046_R02_REAL_DATA_REPORT.md` để biết giới hạn công bố; bản đầy đủ được lưu riêng trong vùng bàn giao private.
 
 ## Trạng thái và mục đích
 
-Đây là kế hoạch thực thi cho một lượt đánh giá dữ liệu thực trong tương lai đã được cấp phép. Tài liệu không chứa ảnh thực, seed, gold hoặc tệp phê duyệt. Nghiệm thu tổng hợp Q6 đã chạy M0/M1/M2 trên các chuỗi tổng hợp tên S01–S05 (15 bản đóng băng, 89,250 vị trí danh nghĩa); nghiệm thu đó là bằng chứng về runner, không phải đánh giá dữ liệu thực. Việc chạy dữ liệu thực vẫn ở trạng thái `BLOCKED_DATA_HANDOFF` cho đến khi Lead cung cấp gói seed đã duyệt và cấu hình được phê duyệt độc lập cho đúng checkout mã nguồn.
+Đây là kế hoạch thực thi gốc; trạng thái `BLOCKED_DATA_HANDOFF` trong phần này đã được cập nhật bởi trạng thái hoàn tất R02 ở trên. Tài liệu không chứa ảnh thực, seed, gold hoặc tệp phê duyệt. Nghiệm thu tổng hợp Q6 đã chạy M0/M1/M2 trên các chuỗi tổng hợp tên S01–S05 (15 bản đóng băng, 89,250 vị trí danh nghĩa); nghiệm thu đó là bằng chứng về runner, không phải đánh giá dữ liệu thực.
 
 Không dùng kế hoạch này để truy cập gold, tinh chỉnh S03/S04/S05, chạy DMD hoặc đưa Adaptive Reference V2 vào bộ chạy dữ liệu thật. Tài liệu này không cấp phép cho bất kỳ lượt chạy nào.
 
