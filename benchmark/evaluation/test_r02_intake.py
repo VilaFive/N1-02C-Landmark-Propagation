@@ -632,6 +632,54 @@ class TestR02ManifestFreezeIntake(unittest.TestCase):
         with self.assertRaises(ValueError):
             intake.validate_r02_predictions(mpath2, expected_spec_sha256=spec_sha2)
 
+    def test_reject_native_reviewed_bundle_with_wrong_unrelated_image_in_r02(self):
+        mpath, manifest, spec_sha = self._build_fixture()
+        # Replace S01's first gold entry with a legacy native reviewed bundle pointing to WRONG_UNRELATED_IMAGE.png
+        bad_dir = self.root / "gold" / "native_bad"
+        bad_dir.mkdir(parents=True, exist_ok=True)
+        bad_gold = gold_object(3901, "S01")
+        bad_gold.update(image_id="WRONG_UNRELATED_IMAGE.png", object_id="driver",
+                        guideline="VF50-BP1", review_status="reviewed")
+        norm_p = bad_dir / "normalized.json"
+        native_p = bad_dir / "native.json"
+        xml_p = bad_dir / "labels.xml"
+        write_json(norm_p, [bad_gold])
+        write_json(native_p, {"raw": True})
+        xml_p.write_text("<annotations/>", encoding="utf-8")
+        native_sha = ev.sha256(native_p.read_bytes())
+        xml_sha = ev.sha256(xml_p.read_bytes())
+        norm_sha = ev.sha256(norm_p.read_bytes())
+        dec_p = bad_dir / "decision.json"
+        write_json(dec_p, {
+            "decision": "reviewed", "checked_twice": True, "guideline": "VF50-BP1",
+            "sequence_id": "S01", "reviewer": "hanguyen1406",
+            "reviewed_at": "2026-12-09T17:03:28+07:00",
+            "source_annotation_sha256": native_sha, "xml_sha256": xml_sha,
+        })
+        dec_sha = ev.sha256(dec_p.read_bytes())
+        rel_p = bad_dir / "release.json"
+        write_json(rel_p, {
+            "review_status": "reviewed", "guideline": "VF50-BP1", "checked_twice": True,
+            "annotator": "pvd2201", "reviewer": "hanguyen1406",
+            "source_revision": f"native-sha256:{native_sha}",
+            "sequence_id": "S01", "release_revision": "r02", "original_frames": [3901],
+            "reviewed_at": "2026-12-09T17:03:28+07:00",
+            "native_annotation_sha256": native_sha, "xml_sha256": xml_sha,
+            "normalized_sha256": norm_sha, "review_decision_sha256": dec_sha,
+        })
+        manifest["gold"]["files"][0] = {
+            "sequence_id": "S01", "revision": "r02", "review_status": "reviewed",
+            "frame_index_kind": "original", "original_frames": [3901],
+            "annotation_revision": f"native-sha256:{native_sha}",
+            "annotator_id": "pvd2201", "reviewer_id": "hanguyen1406",
+            "release": _ref(self.root, rel_p), "decision": _ref(self.root, dec_p),
+            "native": _ref(self.root, native_p), "xml": _ref(self.root, xml_p),
+            "normalized": _ref(self.root, norm_p),
+        }
+        write_json(mpath, manifest)
+        with self.assertRaisesRegex(ValueError, "cvat-images-xml-v1"):
+            intake.load_r02_inputs(mpath, expected_spec_sha256=spec_sha)
+
     def test_reject_real_r02_cli_without_score_r02_flag(self):
         mpath, manifest, _ = self._build_fixture()
         manifest["evidence_class"] = "authorized-local-dmd"

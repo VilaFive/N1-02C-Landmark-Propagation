@@ -890,50 +890,49 @@ def load_r02_inputs(path, expected_spec_sha256=None):
     require(gold_meta.get("review_status") == "reviewed" and isinstance(gold_meta.get("files"), list) and gold_meta["files"],
             "R02 reviewed gold handoff missing; gold not opened")
     # Preflight all gold entries before opening any label file.
+    # All 60 R02 gold frames (8 legacy + 52 new) use cvat-images-xml-v1 with PNG SHA256 mapping;
+    # refuse native reviewed bundles in R02 so image identity is always bound to trusted_round_spec PNG SHA256.
     require(all(g.get("revision") in allowed_gold_revisions and g.get("review_status") == "reviewed"
                 for g in gold_meta["files"]),
             "R02 gold batch contains unapproved/wrong revision labels; gold not opened")
+    require(all(g.get("source_format") == "cvat-images-xml-v1" for g in gold_meta["files"]),
+            "R02 gold intake requires cvat-images-xml-v1 with PNG SHA256 verification; native reviewed bundles are refused")
     check_r02_seeds(root, manifest, predictions, seeds, seed_meta)
     gold, hashes = [], []
     gold_image_by_frame = {}
     for entry in gold_meta["files"]:
         normalized, objects, review = reviewed_bundle(root, entry, "gold", allowed_batch_revisions=allowed_gold_revisions)
+        request_dir = child(root, entry["review_request"]["file"]).parent
+        gold_mapping = list(csv.DictReader(io.StringIO(artifact(request_dir, review["artifacts"]["mapping"]).decode("utf-8-sig"))))
+        seq_map = mappings[entry["sequence_id"]]
+        verified_filenames = {}
+        for row in gold_mapping:
+            if row["sequence_id"] != entry["sequence_id"]:
+                continue
+            orig = int(row["original_frame"])
+            require(orig in seq_map, "R02 gold mapping frame not in trusted_round_spec")
+            sf = seq_map[orig]
+            require(int(row["width"]) == sf["width"] and int(row["height"]) == sf["height"]
+                    and row["png_sha256"] == sf["sha256"],
+                    "R02 gold/spec mapping image SHA/dimensions mismatch")
+            verified_filenames[(entry["sequence_id"], orig)] = row["filename"]
         for (sequence, frame, _), obj in objects.items():
             require(sequence in mappings and frame != seeds[sequence]
-                    and frame in mappings[sequence],
+                    and (sequence, frame) in verified_filenames,
                     "R02 gold mapping/seed/frame mismatch")
             spec_frame = mappings[sequence][frame]
-            require(obj["width"] == spec_frame["width"] and obj["height"] == spec_frame["height"],
-                    "R02 gold dimensions differ from trusted_round_spec")
-            gold_image_by_frame[(sequence, frame)] = obj["image_id"]
-        if entry.get("source_format") == "cvat-images-xml-v1":
-            request_dir = child(root, entry["review_request"]["file"]).parent
-            gold_mapping = list(csv.DictReader(io.StringIO(artifact(request_dir, review["artifacts"]["mapping"]).decode("utf-8-sig"))))
-            seq_map = mappings[entry["sequence_id"]]
-            for row in gold_mapping:
-                if row["sequence_id"] != entry["sequence_id"]:
-                    continue
-                orig = int(row["original_frame"])
-                require(orig in seq_map, "R02 gold mapping frame not in trusted_round_spec")
-                sf = seq_map[orig]
-                require(int(row["width"]) == sf["width"] and int(row["height"]) == sf["height"]
-                        and row["png_sha256"] == sf["sha256"],
-                        "R02 gold/spec mapping image SHA/dimensions mismatch")
-            hashes.append({
-                "sequence_id": entry["sequence_id"], "batch_revision": entry["revision"],
-                "source_annotation_revision": entry["source_annotation_revision"],
-                "annotation_revision": entry["annotation_revision"],
-                "review_request_sha256": entry["review_request"]["sha256"],
-                "decision_sha256": entry["decision"]["sha256"],
-                "artifacts": review["artifacts"],
-            })
-        else:
-            hashes.append({
-                "sequence_id": entry["sequence_id"], "batch_revision": entry["revision"],
-                "normalized_sha256": entry["normalized"]["sha256"],
-                "release_sha256": entry["release"]["sha256"],
-                "decision_sha256": entry["decision"]["sha256"],
-            })
+            require(obj["width"] == spec_frame["width"] and obj["height"] == spec_frame["height"]
+                    and obj["image_id"] == verified_filenames[(sequence, frame)],
+                    "R02 gold image identity/dimensions differ from PNG-hash-verified mapping")
+            gold_image_by_frame[(sequence, frame)] = verified_filenames[(sequence, frame)]
+        hashes.append({
+            "sequence_id": entry["sequence_id"], "batch_revision": entry["revision"],
+            "source_annotation_revision": entry["source_annotation_revision"],
+            "annotation_revision": entry["annotation_revision"],
+            "review_request_sha256": entry["review_request"]["sha256"],
+            "decision_sha256": entry["decision"]["sha256"],
+            "artifacts": review["artifacts"],
+        })
         gold.extend(normalized)
     # After PNG SHA256 + dimensions match between gold mapping and trusted_round_spec,
     # align in-RAM prediction image_id to gold image_id on scored frames (frame_id like S01-f003906 vs S01_f003906.original.png).
