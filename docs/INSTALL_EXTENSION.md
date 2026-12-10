@@ -22,7 +22,7 @@ Cấp quyền một lần: bấm icon VilaFive trên thanh extension → chọn 
 
 Chỉ localhost/127.0.0.1:8080 được hỗ trợ; không CVAT Online, không auto-apply/save. Developer làm source trong worktree khác; npm build chỉ dành cho dev/CI.
 
-Đọc pixel cần `readPixels: true` riêng từng job trong tệp quyền; grant cũ chỉ đọc metadata/annotation, không tự mở rộng. Nạp lại tệp qua trang cấp quyền rồi refresh CVAT. Không lưu ảnh/nhãn vào cấu hình quyền. Quyền đọc pixel **không** cấp quyền ghi: trên DMD extension chỉ đọc (proposal tham khảo, không Apply, không ghi annotation); Apply chỉ chạy trên fixture synthetic với tệp quyền Apply riêng.
+Đọc pixel cần `readPixels: true` riêng từng job trong tệp quyền; grant cũ chỉ đọc metadata/annotation, không tự mở rộng. Nạp lại tệp qua trang cấp quyền rồi refresh CVAT. Không lưu ảnh/nhãn vào cấu hình quyền. Quyền đọc pixel **không** cấp quyền ghi. Apply cần thêm **quyền Apply theo job** do Lead cấp (mục bên dưới); thiếu quyền đó extension chỉ hiện proposal tham khảo.
 
 # Chế độ seed
 
@@ -61,10 +61,21 @@ Tệp chỉ chứa origin, định danh job và mapping frame. Không chứa tok
 - Khóa job là số ID job CVAT (từ URL `/tasks/<TASK>/jobs/<JOB>`). `sequenceId`: chữ, số, `_`, `-`, tối đa 80 ký tự.
 - `ungroupedDriverId` (hoặc `groupFaces`: CVAT group id → face id): định danh ổn định của skeleton người lái.
 - `originalFrames`: frame CVAT (từ 0) → frame gốc, **tăng nghiêm ngặt** và phải phủ mọi frame của job. Tracking chỉ chạy trên frame liền kề trong nguồn gốc; mapping sai hoặc lỗ hổng làm Start bị khóa.
-- `readPixels`: bắt buộc `true` ở self mode. Không có khóa nào cấp quyền ghi/Apply.
+- `readPixels`: bắt buộc `true` ở self mode. Tệp quyền đọc không có khóa nào cấp quyền ghi/Apply (quyền Apply là tệp riêng, xem dưới).
 
 Nạp: icon VilaFive → "Tệp cấp quyền" → Cấp quyền → F5 tab CVAT. Thao tác này **thay** quyền đã nạp trước đó trong profile.
 
 ## Seed đã được review (chỉ independent/benchmark)
 
-Phần "Seed đã review" và "Quyền Apply riêng" ở trang quyền không dùng cho annotator self mode. Sau khi Lead cấp quyền job/pixel và gói reviewed hợp lệ (quyết định reviewer độc lập đã được Lead xác minh), chọn `manifest.reviewed.json` và `seed.normalized.reviewed.json`, bấm **Nạp seed đã duyệt**, refresh CVAT. Nhập gói không phải thao tác duyệt mới. Sai hash/nội dung native thì Start bị khóa. Quyền Apply synthetic chỉ cho fixture `vf-apply-noise-v1`; không dùng cho DMD. Extension không tự Save.
+Phần "Seed đã review" và "Quyền Apply riêng" ở trang quyền không dùng cho annotator self mode. Sau khi Lead cấp quyền job/pixel và gói reviewed hợp lệ (quyết định reviewer độc lập đã được Lead xác minh), chọn `manifest.reviewed.json` và `seed.normalized.reviewed.json`, bấm **Nạp seed đã duyệt**, refresh CVAT. Nhập gói không phải thao tác duyệt mới. Sai hash/nội dung native thì Start bị khóa. Quyền Apply synthetic chỉ cho fixture `vf-apply-noise-v1`; DMD dùng quyền Apply theo job. Extension không tự Save.
+
+## Quyền Apply theo job (Lead cấp)
+
+Apply ghi proposal thành nhãn native **chưa Save** qua API plugin công khai của CVAT, bằng phiên đăng nhập CVAT đang mở của annotator. Không có đăng nhập riêng, không lưu mật khẩu/token. CVAT vẫn quyết định quyền khi Save; extension kiểm thêm tài khoản đang đăng nhập là chủ task, người được giao job/task hoặc admin (đọc `GET /api/users/self`, `/api/jobs/<id>`, `/api/tasks/<id>`), không đủ thì khóa Apply.
+
+Lead cấp trên máy annotator (hoặc xuất tệp để nạp): icon VilaFive → **Quyền Apply theo job (Lead cấp)**:
+1. Chọn job (chỉ job đã có quyền đọc pixel), nhập **Task ID**, **từ frame → đến frame** (bắt buộc, không mặc định cả job), **Người cấp**, **Mục đích**.
+2. Tick đủ 4 xác nhận: chỉ CVAT local; không phải gold/QC; không phải lượt đo đang chạy; dữ liệu được phép dùng cho việc này.
+3. **Cấp quyền Apply** → trang hiện mã kiểm tra SHA-256 của quyền; F5 tab CVAT. **Xuất tệp** / **Nạp tệp** để chuyển quyền giữa máy; **Thu hồi** từng job hoặc tất cả (phiên đang mở dừng ngay).
+
+Giới hạn: tối đa 20 job, chỉ origin local và CVAT 2.83.0, job/task/sequence phải khớp quyền đọc. Không cấp cho job gold, task pilot đang đo hoặc job chưa được Lead cho phép dùng dữ liệu. Tệp quyền Apply không chứa ảnh/nhãn/credential; không commit lên Git.

@@ -1,5 +1,15 @@
 # Tích hợp extension CVAT
 
+## VF-FINAL — Apply theo job, lineage nhiều anchor (`lead/VF-FINAL-annotator-apply`)
+
+Thay phần "Phạm vi hiện có" và "Hành vi" của VF-048 bên dưới khi được merge. Người dùng: [ANNOTATOR_GUIDE](ANNOTATOR_GUIDE.md); cấp quyền: [INSTALL_EXTENSION](INSTALL_EXTENSION.md#quyền-apply-theo-job-lead-cấp).
+
+**Session (`step-session.ts`, `lineage.ts` `LineageBook`):** mỗi anchor đã xác nhận mở một segment; proposal không bị xóa khi sửa mà bị đánh dấu **cũ** khi (a) có sửa native tại k với anchor ≤ k < t, hoặc (b) có anchor mới a' với a < a' ≤ t. Tiến độ, proposal frame hiện tại và các frame trước k giữ nguyên. Native thắng **theo nhóm** (proposal các nhóm khác vẫn hiện). "Xác nhận frame & tiếp tục" lấy frame hiện tại (đủ 7 nhóm, đọc lại native, hash, lineage mới) làm anchor và chạy tiếp. Ghi của chính VilaFive được nhận ra bằng chữ ký nội dung (begin/done) nên không tính là sửa; Undo/Redo về đúng trạng thái đó cũng không. Bỏ barrier "frame phía trước có nhãn native" và UI visibility từng ID/dấu `+` tham chiếu. Sửa frame trong lúc tracking vẫn dừng lần chạy; authority invalid/revoked xóa toàn bộ proposal.
+
+**Writer (`apply.ts` `NativeApplyWriter`):** chỉ `job.annotations.put` công khai; không Save, không REST mutation, không Redux/private hook. Quyền: grant synthetic (fixture, như trước) **hoặc** grant job `vfJobApplyV1` (Lead, khoảng frame, 4 xác nhận, SHA-256) + kiểm tài khoản CVAT. Mỗi frame: đọc lại → anchor không đổi → kế hoạch theo nhóm (native/lost/ngoài biên bị bỏ qua và báo) → đọc lại lần cuối → một put → readback đúng một skeleton mỗi nhóm, tọa độ/visibility khớp, nhóm khác không đổi. Một xác nhận cho cả lô; Stop/lỗi dừng và báo đúng phần đã ghi; retry không trùng. Visibility = visibility của anchor (thay đổi chính sách so với V/O từng ID; nêu trong dialog). Provenance (anchor, generation, thuật toán, config) chỉ trong RAM; sau reload CVAT chỉ còn `source=auto`.
+
+**Kiểm:** `npm test` 358/358. Runtime CVAT 2.83.0 bằng dist của branch: job synthetic face (task 95/97), bản sao DMD S01 được Lead cho phép (task 94 / job 83, 31 frame), job probe (task 93) cho repro và ca âm. Chi tiết trong PR.
+
 ## Workflow một annotator (`seedMode: "self"`) — `lead/VF-048-single-annotator`
 
 Lead duyệt 09/12/2026: đây là workflow sản phẩm chính của annotator; independent review là chế độ tùy chọn dành cho benchmark/seed freeze, giữ nguyên code và hợp đồng. Thuật ngữ: [GLOSSARY](GLOSSARY.md). Hướng dẫn người gán: [ANNOTATOR_GUIDE](ANNOTATOR_GUIDE.md).
