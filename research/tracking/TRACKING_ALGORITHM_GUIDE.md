@@ -8,6 +8,10 @@
 
 Đây là ba phương pháp tracking hình học, không phải ba mô hình deep learning. Source chính nằm ở `packages/qc-core/src/tracking/pairwise.ts`, `image.ts`, `forward-backward.ts` và `config.ts`.
 
+## Đọc kết quả R02
+
+R02 đã được thực thi và đóng băng theo phê duyệt Lead; local freeze integrity đã được xác minh. Quang trực tiếp xác minh bằng PowerShell rằng SHA-256 S05/M0 khớp trường `freeze_checksum_sha256` trong inventory; hash chi tiết được giữ trong phụ lục private. Codex ghi nhận bằng chứng được cung cấp nhưng không truy cập artifact để tự tính lại hash. Prediction ZIP đã được upload và tải lại xác minh từ folder Drive Lead chỉ định. Lead acceptance và independent evaluation còn pending. Báo cáo GitHub không phát hành bảng coverage/runtime hoặc checksum theo sequence/method. Không có NME/PCK/gold coverage R02; không kết luận độ chính xác hoặc nguyên nhân mất điểm từ số lost. S05 được báo cáo evaluation-only, no-tune và riêng theo split đã khóa; không khẳng định subject/session independence. Cấu hình mặc định không đổi.
+
 ## Luồng quang học và Lucas–Kanade
 
 Brightness constancy giả định cường độ ảnh của một điểm nhỏ không đổi đáng kể giữa hai frame:
@@ -99,3 +103,14 @@ Mất độ bao phủ của V1 khiến phương pháp không đạt tiêu chí l
 Tùy chọn tinh chỉnh LK ngoại tuyến ước lượng hệ số khuếch đại và độ lệch cục bộ có giới hạn từ mẫu patch nguồn/đích, sau đó chuẩn hóa patch đích trước khi tính cập nhật phần dư. Trong phát triển, tùy chọn này nâng độ bao phủ ở ca chiếu sáng lên 100% và giảm sai số trung bình 96.8–99.6%. Tuy nhiên, phương pháp vẫn bị loại sau kiểm thử đã khóa: sai số trung bình ở đối chứng ảnh sạch tăng 0.01041 px trên seed 46619, vượt giới hạn hồi quy 0.01 px không thay đổi. Giới hạn này đã được khóa trước khi đánh giá kiểm thử; thay đổi sau khi thấy kết quả sẽ làm mất tính độc lập của bằng chứng. Đây là bằng chứng tổng hợp cô lập ở một bước, không phản ánh hiệu năng trên cả chuỗi. Chuẩn hóa affine giữ trạng thái `SYNTHETIC_TEST_FAIL` và không được bật trong M1/M2. Giảm chấn 0.75 có giới hạn không khôi phục được độ bao phủ ở ca chiếu sáng.
 
 Trước bất kỳ đánh giá độc lập nào, reviewer cần xác nhận hash mã nguồn và cấu hình hiệu lực, kiểm tra tập kiểm thử tổng quát hóa còn nguyên chưa bị mở, dùng baseline M0/M1/M2 đã khóa cùng các chỉ số/tiêu chí định trước, giữ gold ngoài tầm truy cập của bộ theo dõi, và báo cáo độ bao phủ/PCK cùng NME có điều kiện. Phê duyệt sản phẩm và đánh giá dữ liệu thực là hai quyết định riêng; chỉ kết quả tổng hợp đạt yêu cầu không thể thay thế cho quyết định nào trong hai quyết định đó.
+
+## Cập nhật đánh giá nghiên cứu — 09/12/2026
+
+Bốn hướng nghiên cứu mới vẫn là tùy chọn ngoại tuyến và không thay đổi giá trị mặc định M1/M2:
+
+- **Conditional Photometric V2:** cải thiện sai số trên nhiều ca thay đổi ánh sáng, nhưng chưa đạt đầy đủ tiêu chí do hạn chế ở gain/bias kết hợp, bỏ sót kích hoạt, hồi quy thời gian và sai khác preregistration: hằng số ngưỡng 0.04 không được ghi trong protocol.
+- **Forward–Backward Refinement:** không phát sinh lần retry nào trong 800 vị trí chẩn đoán; chưa có bằng chứng về khả năng cứu điểm. Kết quả này không đủ để kết luận retry chắc chắn không hữu ích.
+- **Adaptive Reference V3:** NME trên hỗ trợ chung giảm 28.9% và 29.7% ở ca tăng tốc/đảo chiều; bốn nhóm thử thách còn lại không đạt tiêu chí và có trường hợp vượt ngân sách thời gian.
+- **Coarse-search Scratch Reuse:** dự đoán và chẩn đoán khớp chính xác; lợi ích trung vị không đạt ngưỡng 5%, còn p95 ca kết cấu trung bình tăng 10.5% với M1 và 22.8% với M2. Tùy chọn tiếp tục tắt mặc định.
+
+Không candidate nâng cao nào vượt toàn bộ gate; không dùng các kết quả này làm bằng chứng held-out hay dữ liệu thật.

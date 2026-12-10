@@ -1,5 +1,13 @@
 # Báo cáo preflight R02
 
+## Trạng thái hiện hành — 09/12/2026
+
+Thực thi R02 đã hoàn tất theo phê duyệt Lead. Preflight, freeze và kiểm tra toàn vẹn được xác minh từ artifact private. Chi tiết số liệu, runtime, hash và prediction không công bố trong repository khi quyền công bố aggregate chưa được xác nhận. Chưa có NME/PCK/gold coverage R02; đang chờ Lead nghiệm thu và evaluator độc lập. Không chạy lại thực nghiệm.
+
+## Ghi chú checkpoint trước handoff
+
+Các đoạn phía dưới ghi nhận trạng thái và bằng chứng synthetic tại checkpoint trước khi nhận bàn giao R02; chúng không phải trạng thái thực thi hiện hành.
+
 **Trạng thái:** `BLOCKED_DATA_HANDOFF`. Chưa chạy theo dõi R02.
 
 Bộ chạy manifest tổng quát hiện có trong `run-manifest-tracking.mjs`; bộ chạy dùng tệp tin cậy riêng, không lấy phê duyệt từ manifest. Bộ ca thử và nghiệm thu tổng hợp nằm trong `make-synthetic-manifest-fixture.mjs` và `run-q6-synthetic-acceptance.mjs`. Phần triển khai này không cung cấp gói R02 và không đổi điều kiện tương thích S01/S02.

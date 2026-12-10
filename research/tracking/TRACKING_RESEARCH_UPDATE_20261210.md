@@ -1,6 +1,16 @@
 # Cập nhật nghiên cứu theo dõi — 10/12/2026
 
-> **Ghi chú (09/12):** tài liệu mang ngày 10/12 trong tên file và tiêu đề nhưng đã nằm trong PR #69 merge ngày 09/12 (main `1b2dae5`); ngày 10/12 là mốc báo cáo, không phải ngày ghi nhận kết quả. Các hướng QALT (Photometric V2, Reference V3, FB refinement, coarse scratch) đều `DEV_GATE_FAIL` trên dữ liệu tổng hợp và **ngoài MVP/Demo**; không đổi M1/M2 mặc định.
+## Cập nhật R02 — 09/12/2026
+
+Lượt R02 đã hoàn tất theo phê duyệt Lead; preflight, freeze và kiểm tra toàn vẹn được xác minh từ artifact private. Bảng số liệu theo sequence/method, runtime, hash và prediction giữ trong vùng bàn giao private do quyền công bố aggregate R02 chưa được xác nhận. S05 được báo cáo evaluation-only, no-tune và riêng theo split đã khóa; tập đánh giá khóa không dùng để tune. Chưa tính NME/PCK/gold coverage; evaluator độc lập và nghiệm thu Lead đang chờ. ZIP đã upload và tải lại xác minh từ folder Drive được chỉ định. Cấu hình mặc định M1/M2 không đổi.
+
+
+
+## Checkpoint trước lần chạy R02 — 09/12/2026 (lịch sử)
+
+PR #69 đã merge. Sau `git fetch origin`, `origin/main` ở `a5d4b3c`, branch `tracking/VF-046-optical-flow` ở `4a2d749` và `origin/extension-build` ở `7c5900d`; đây là các mốc tại thời điểm kiểm tra, không phải baseline được phê duyệt cho R02. Chưa có phiên trình duyệt đăng nhập khả dụng để xác minh file con trong Drive, vì vậy quyền Drive là `DRIVE_ACCESS_UNVERIFIED`. Chưa nhận ZIP/checksum chính thức hoặc ba approved-config; Q6.1/Q6.5 vẫn `BLOCKED_DATA_HANDOFF`. Không chạy preflight, prediction freeze hay đánh giá R02.
+
+Các nghiên cứu Conditional Photometric V2, Forward–Backward Refinement, Adaptive Reference V3 và Coarse-search Scratch Reuse đều không vượt toàn bộ gate. Chi tiết và giới hạn được cập nhật trong các báo cáo theo từng nghiên cứu và tài liệu hướng dẫn; không thay đổi mặc định M1/M2, không mở held-out và không suy ra kết quả trên dữ liệu thật.
 
 ## 1. Bài toán tracking
 

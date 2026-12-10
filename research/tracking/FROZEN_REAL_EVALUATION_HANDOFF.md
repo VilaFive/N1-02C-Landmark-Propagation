@@ -1,8 +1,12 @@
 # Frozen M0/M1/M2 evaluation handoff for S01–S05
 
+## Cập nhật trạng thái — 10/12/2026
+
+Lượt R02 đã hoàn tất theo phê duyệt Lead. Quang trực tiếp xác minh bằng PowerShell SHA-256 của S05/M0, khớp `freeze_checksum_sha256` trong inventory; Codex không truy cập artifact để tự băm hoặc chạy lại. Hash và bằng chứng nguồn chi tiết được giữ trong phụ lục private. Prediction package được bàn giao qua đích Drive Lead chỉ định; Lead sẽ kiểm tra trước khi chuyển cho evaluator. Không mở gold, không tune tập đánh giá khóa, không đổi defaults và không chạy lại. Xem `VF046_R02_REAL_DATA_REPORT.md` về ranh giới công bố; bản đầy đủ được giữ trong vùng bàn giao private.
+
 ## Status and purpose
 
-This is an execution plan for a future authorized real-data evaluation. It does not contain real images, seeds, gold, or an approval file. Q6 synthetic acceptance already exercised M0/M1/M2 on synthetic sequences named S01–S05 (15 freezes, 89,250 nominal slots); that acceptance is runner evidence, not real-data evaluation. Real execution remains `BLOCKED_DATA_HANDOFF` until the Lead supplies a reviewed-seed package and an independently approved config for the exact source checkout.
+This section preserves the original execution plan and its Q6 synthetic acceptance context; its `BLOCKED_DATA_HANDOFF` statement was superseded by the R02 completion update above. The document does not contain real images, seeds, gold, or an approval file. Q6 synthetic acceptance exercised M0/M1/M2 on synthetic sequences named S01–S05 (15 freezes, 89,250 nominal slots); that is runner evidence, not real-data evaluation.
 
 Do not use this plan to access gold, tune S03/S04/S05, run DMD, or place Adaptive Reference V2 in the real-data runner. No run is authorized by this document.
 
