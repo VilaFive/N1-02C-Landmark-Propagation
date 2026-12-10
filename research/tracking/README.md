@@ -1,5 +1,9 @@
 # Nghiên cứu tracking M0–M2
 
+## Trạng thái R02 — 10/12/2026
+
+R02 đã thực thi theo phê duyệt Lead; artifact private ghi nhận hoàn tất freeze và kiểm tra toàn vẹn. ZIP đã upload và tải lại xác minh từ folder Drive được chỉ định. Báo cáo chi tiết, sequence/method metrics, runtime và checksum chưa công bố vì quyền công bố aggregate chưa được xác nhận. S05 được báo cáo evaluation-only, no-tune và riêng theo split đã khóa. NME/PCK/gold coverage và đánh giá độc lập còn chờ; không đổi defaults và không chạy lại. Xem [báo cáo R02 đã khử nhạy cảm](./VF046_R02_REAL_DATA_REPORT.md), [báo cáo preflight](./R02_PREFLIGHT_REPORT.md) và [bàn giao đánh giá](./FROZEN_REAL_EVALUATION_HANDOFF.vi.md).
+
 ## Các lần sửa audit — 08/12/2026
 
 - [Audit hiệu chỉnh bộ chọn P3](./P3_SELECTOR_AUDIT.md): đầy đủ tiêu chí ứng viên đã khóa, xử lý chỉ số an toàn với null và giới hạn bằng chứng lịch sử.
