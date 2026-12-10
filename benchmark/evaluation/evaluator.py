@@ -281,13 +281,19 @@ def evaluate(gold_objects, predictions, seeds, splits=None):
                         "unscored_prediction_frame_faces": sum(k not in scored for k in indexed[method]),
                         "excluded_seed_gold_frame_faces": len(gold) - len(scored)})
     tables = {"points": rows, "summary": summary}
-    group_specs = [("frames", ("method", "sequence_id", "original_frame", "offset", "face_id")),
-                   ("landmarks", ("method", "semantic_id", "region")),
-                   ("regions", ("method", "region")),
-                   ("visibility", ("method", "gold_visibility")),
-                   ("sequences", ("method", "sequence_id"))]
     if splits is not None:
-        group_specs.append(("splits", ("method", "split")))
+        group_specs = [("frames", ("method", "split", "sequence_id", "original_frame", "offset", "face_id")),
+                       ("landmarks", ("method", "split", "semantic_id", "region")),
+                       ("regions", ("method", "split", "region")),
+                       ("visibility", ("method", "split", "gold_visibility")),
+                       ("sequences", ("method", "sequence_id")),
+                       ("splits", ("method", "split"))]
+    else:
+        group_specs = [("frames", ("method", "sequence_id", "original_frame", "offset", "face_id")),
+                       ("landmarks", ("method", "semantic_id", "region")),
+                       ("regions", ("method", "region")),
+                       ("visibility", ("method", "gold_visibility")),
+                       ("sequences", ("method", "sequence_id"))]
     for name, fields in group_specs:
         groups = defaultdict(list)
         for row in rows:
@@ -304,8 +310,8 @@ def evaluate(gold_objects, predictions, seeds, splits=None):
     return tables
 
 
-def load_inputs(manifest_path):
-    """Dispatch legacy synthetic inputs or the independently reviewed dev v2 gate."""
+def load_inputs(manifest_path, expected_spec_sha256=None):
+    """Dispatch legacy synthetic inputs, reviewed dev v2, or R02 trusted-spec intake."""
     manifest_path = Path(manifest_path).resolve()
     manifest_bytes = manifest_path.read_bytes()
     manifest = read_json(manifest_bytes)
@@ -316,7 +322,7 @@ def load_inputs(manifest_path):
         return load_reviewed_inputs(manifest_path)
     if manifest.get("schema") == "vf047-evaluation-r02-v1":
         from dmd_intake import load_r02_inputs
-        return load_r02_inputs(manifest_path)
+        return load_r02_inputs(manifest_path, expected_spec_sha256=expected_spec_sha256)
     require(manifest.get("schema") == "vf047-evaluation-v1", "Unsupported evaluator manifest")
     require(manifest.get("evidence_class") == "synthetic-fixture",
             "Real evaluation disabled: wait for reviewed gold revision and Lead protocol approval")
@@ -420,6 +426,62 @@ def write_plots(tables, output, evidence_class="synthetic-fixture", r02=False):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    if evidence_class == "synthetic-fixture":
+        title = "SYNTHETIC ONLY" + (" (R02 split-separated)" if r02 else "")
+    elif r02:
+        title = "DMD R02 - split-separated protocol, not mentor confirmed"
+    else:
+        title = "DMD DEV - internal protocol, not mentor confirmed"
+
+    if r02 and "splits" in tables:
+        split_names = sorted({r["split"] for r in tables["splits"]})
+        fig, axes = plt.subplots(len(split_names), 3, figsize=(12, 3.5 * len(split_names)), squeeze=False)
+        for row_idx, split_name in enumerate(split_names):
+            split_rows = [r for r in tables["splits"] if r["split"] == split_name]
+            for col_idx, (field, label) in enumerate(zip(("nme_micro", "common_nme_micro", "coverage"),
+                                                         ("NME micro (%)", "Common-support NME (%)", "Coverage (%)"))):
+                ax = axes[row_idx][col_idx]
+                for i, method in enumerate(METHODS):
+                    row = next(r for r in split_rows if r["method"] == method)
+                    value = row[field]
+                    if value is None:
+                        ax.text(i, 0, "N/A", ha="center")
+                    else:
+                        ax.bar(i, value * 100)
+                ax.set_xticks(range(3), METHODS)
+                ax.set_ylabel(f"[{split_name}] {label}")
+                ax.set_ylim(bottom=0)
+                if field == "coverage":
+                    ax.set_ylim(0, 105)
+        fig.suptitle(title + " - do not pool splits")
+        fig.tight_layout()
+        fig.savefig(output / "comparison.svg")
+        fig.savefig(output / "comparison.png", dpi=150)
+        plt.close(fig)
+
+        scored_splits = sorted({r["split"] for r in tables["regions"]})
+        fig, axes = plt.subplots(len(scored_splits), 2, figsize=(12, 3.5 * len(scored_splits)), squeeze=False)
+        regions = [name for name, _, _ in REGIONS]
+        for row_idx, split_name in enumerate(scored_splits):
+            for method in METHODS:
+                rs = [r for r in tables["landmarks"] if r["method"] == method and r["split"] == split_name]
+                axes[row_idx][0].plot([r["semantic_id"] for r in rs],
+                                      [r["error_px_mean"] if r["error_px_mean"] is not None else math.nan for r in rs], label=method)
+                lookup = {r["region"]: r for r in tables["regions"] if r["method"] == method and r["split"] == split_name}
+                axes[row_idx][1].plot(range(7), [lookup[name]["error_px_mean"] if name in lookup and lookup[name]["error_px_mean"] is not None else math.nan
+                                                 for name in regions], marker="o", label=method)
+            axes[row_idx][0].set_xlabel(f"[{split_name}] Semantic ID")
+            axes[row_idx][1].set_xticks(range(7), regions, rotation=30, ha="right")
+            for ax in axes[row_idx]:
+                ax.set_ylabel(f"[{split_name}] Mean error (px)")
+                ax.legend()
+        fig.suptitle(title + " - split-separated errors; read coverage alongside errors")
+        fig.tight_layout()
+        fig.savefig(output / "errors.svg")
+        fig.savefig(output / "errors.png", dpi=150)
+        plt.close(fig)
+        return
+
     summary = tables["summary"]
     fig, axes = plt.subplots(1, 3, figsize=(12, 4))
     for ax, field, label in zip(axes, ("nme_micro", "common_nme_micro", "coverage"),
@@ -435,12 +497,6 @@ def write_plots(tables, output, evidence_class="synthetic-fixture", r02=False):
         ax.set_ylim(bottom=0)
         if field == "coverage":
             ax.set_ylim(0, 105)
-    if evidence_class == "synthetic-fixture":
-        title = "SYNTHETIC ONLY"
-    elif r02:
-        title = "DMD R02 - split-separated protocol, not mentor confirmed"
-    else:
-        title = "DMD DEV - internal protocol, not mentor confirmed"
     fig.suptitle(title)
     fig.tight_layout()
     fig.savefig(output / "comparison.svg")
@@ -476,18 +532,25 @@ def export_report(tables, metadata, output, plots=False):
         except ImportError as exc:
             raise ValueError("--plots requires an existing matplotlib installation; no auto-install") from exc
     output.mkdir(parents=True)
+    is_r02 = metadata.get("schema") == "vf047-report-r02-v1"
     for name, rows in tables.items():
+        if is_r02 and name == "summary":
+            # Never export pooled cross-split accuracy in R02 summary.csv.
+            rows = tables["splits"]
         with (output / f"{name}.csv").open("x", encoding="utf-8", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
             writer.writeheader()
             writer.writerows(rows)
-    report = {**metadata, "summary": tables["summary"]}
-    if "splits" in tables:
-        report["splits"] = tables["splits"]
-        report["sequences"] = tables["sequences"]
+    if is_r02:
+        report = {**metadata, "summary_by_split": tables["splits"],
+                  "splits": tables["splits"], "sequences": tables["sequences"]}
+    else:
+        report = {**metadata, "summary": tables["summary"]}
+        if "splits" in tables:
+            report["splits"] = tables["splits"]
+            report["sequences"] = tables["sequences"]
     (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     synthetic = metadata["evidence_class"] == "synthetic-fixture"
-    is_r02 = metadata.get("schema") == "vf047-report-r02-v1"
     if is_r02:
         title = "Synthetic R02 evaluation — split-separated" if synthetic else "DMD R02 evaluation — split-separated"
         note = ("Synthetic R02 split-separated check only; no real accuracy or pilot results. Do not pool splits."
@@ -537,6 +600,7 @@ def main():
     parser.add_argument("--plots", action="store_true", help="Use already installed matplotlib, no network")
     parser.add_argument("--score-dev", action="store_true", help="Explicitly score reviewed r02 dev gold; never bypass review")
     parser.add_argument("--score-r02", action="store_true", help="Explicitly score reviewed R02 evaluation gold; never bypass review")
+    parser.add_argument("--trusted-spec-sha256", help="Independent Lead-confirmed SHA256 of trusted-round-spec.v1.json (required for real DMD R02)")
     args = parser.parse_args()
     try:
         header = read_json(args.manifest.read_bytes())
@@ -549,13 +613,14 @@ def main():
             else:
                 require(args.score_dev,
                         "Real scoring requires --score-dev after reviewed r02 handoff; use dmd_intake.py for prediction-only validation")
-        gold, predictions, seeds, metadata = load_inputs(args.manifest)
+        gold, predictions, seeds, metadata = load_inputs(args.manifest, expected_spec_sha256=args.trusted_spec_sha256)
         tables = evaluate(gold, predictions, seeds, splits=metadata.get("sequence_splits"))
         export_report(tables, metadata, args.output, args.plots)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         parser.exit(2, f"Evaluation refused: {exc}\n")
+    out_summary = tables["splits"] if metadata.get("schema") == "vf047-report-r02-v1" else tables["summary"]
     print(json.dumps({"evidence_class": metadata["evidence_class"], "output": str(args.output),
-                      "summary": tables["summary"]}, allow_nan=False, indent=2))
+                      "summary": out_summary}, allow_nan=False, indent=2))
 
 
 if __name__ == "__main__":
