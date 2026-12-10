@@ -25,7 +25,7 @@ export function groupSignature(faces:readonly Face[],ids:readonly number[]):stri
 export type GroupStatus="ready"|"lost"|"native"|"blocked";
 export type GroupPlan=Readonly<{name:string;ids:readonly number[];status:GroupStatus;reason:string;proposed:number;lost:readonly number[];occluded:readonly number[]}>;
 export type ApplyItem=Readonly<{seed:HumanSeed;draft:DraftFrame;groups:readonly string[]}>;
-export type ApplyReport={written:{frame:number;groups:string[];points:number}[];skipped:{frame:number;group:string;reason:string}[];failed:{frame:number;reason:string}|null;stopped:boolean;cancelled:boolean;notReached:number[]};
+export type ApplyReport={written:{frame:number;groups:string[];points:number}[];skipped:{frame:number;group:string;reason:string}[];failed:{frame:number;reason:string}|null;/** Frames where put returned but the result could not be verified: never counted as written, never rewritten blindly. */unverified:number[];stopped:boolean;cancelled:boolean;notReached:number[]};
 export type WriteEvent=Readonly<{job:number;frame:number;phase:"begin"|"done"|"failed";signature?:string}>;
 export type Provenance=Readonly<{frame:number;generation:number;anchorFrame:number;contentHash:string;algorithm:string;configHash:string;atMs:number;groups:Readonly<Record<string,string>>}>;
 export type WriteAccess=Readonly<{status:"unknown"|"checking"|"ok"|"denied"|"error";reason:string;user?:string}>;
@@ -138,7 +138,7 @@ export class NativeApplyWriter{
    * failure or on abort and reports exactly what was written. isCurrent(item) must re-check lineage/staleness.
    */
   async write(items:readonly ApplyItem[],opts:{summary:string;signal?:AbortSignal;isCurrent:(item:ApplyItem)=>boolean;revalidate:()=>Promise<boolean>;onProgress?:(done:number,total:number,frame:number)=>void}):Promise<ApplyReport>{
-    const report:ApplyReport={written:[],skipped:[],failed:null,stopped:false,cancelled:false,notReached:items.map(i=>i.draft.target.cvatFrame)};
+    const report:ApplyReport={written:[],skipped:[],failed:null,unverified:[],stopped:false,cancelled:false,notReached:items.map(i=>i.draft.target.cvatFrame)};
     // Claimed synchronously, before any await: two concurrent calls can never both reach put.
     requireValue(!this.busy,"Đang Apply; chờ xong");this.busy=true;
     try{
@@ -179,6 +179,9 @@ export class NativeApplyWriter{
         try{guard();}catch(error){report.stopped=opts.signal?.aborted===true;if(!report.stopped)report.failed={frame,reason:error instanceof Error?error.message:"Apply bị chặn"};break;}
         if(!opts.isCurrent(item)){for(const g of item.groups)report.skipped.push({frame,group:g,reason:"Proposal đã cũ"});report.notReached=report.notReached.filter(n=>n!==frame);continue;}
         opts.onProgress?.(k,items.length,frame);
+        // Every path out of a frame that announced "begin" must announce "done" or "failed" exactly once.
+        let begun=false,ended=false,sent=false;
+        const finish=(phase:"done"|"failed",signature?:string)=>{if(begun&&!ended){ended=true;this.emit({job:meta.jobId,frame,phase,signature});}};
         try{
           const before=await job!.annotations.get(frame,true,[]);guard();
           const anchorNow=JSON.stringify((await job!.annotations.get(item.seed.ref.cvatFrame,true,[])).map(readSkeleton));guard();
@@ -197,12 +200,18 @@ export class NativeApplyWriter{
             return make({shapeType:"skeleton",label,points:[],elements:binding.points.map(b=>{const pt=face.points.find(x=>x.semanticId===b.semanticId)!;
               return make({shapeType:"points",label:label.structure!.sublabels.find(l=>l.id===b.labelId),points:[pt.position!.x,pt.position!.y],occluded:pt.seedVisibility==="occluded"});})});});
           const beforeFaces=this.facesOf(before,meta,job!,frame,width,height);
-          // Final re-read in the same turn as put: never duplicate a group that appeared meanwhile.
-          const last=await job!.annotations.get(frame,true,[]);guard();
+          // Authority per frame (a revoked review proof or changed anchor must stop a long batch), then the LAST awaited step:
+          // target and anchor are read together. Everything after it up to put is synchronous, so nothing can change in between.
+          requireValue(await opts.revalidate(),"Anchor không còn hợp lệ; dừng Apply");guard();
+          const [last,anchorLast]=await Promise.all([job!.annotations.get(frame,true,[]),job!.annotations.get(item.seed.ref.cvatFrame,true,[])]);
+          guard();
+          requireValue(JSON.stringify(anchorLast.map(readSkeleton))===anchorSig.get(item.seed.ref.cvatFrame),`Anchor frame ${item.seed.ref.cvatFrame} đã đổi; dừng Apply`);
+          requireValue(opts.isCurrent(item),"Proposal đã cũ (lineage đổi); dừng Apply");
+          requireValue(this.scopeReason(frame)===null,this.scopeReason(frame)??"");
           requireValue(JSON.stringify(last.map(readSkeleton))===JSON.stringify(before.map(readSkeleton)),`Frame ${frame} vừa thay đổi; dừng để tránh trùng`);
-          this.emit({job:meta.jobId,frame,phase:"begin",signature:nativeSignature(beforeFaces)});
+          this.emit({job:meta.jobId,frame,phase:"begin",signature:nativeSignature(beforeFaces)});begun=true;
           let ids:number[];
-          try{ids=await job!.annotations.put(objects);}catch(error){this.emit({job:meta.jobId,frame,phase:"failed"});throw error;}
+          ids=await job!.annotations.put(objects);sent=true;
           const after=await job!.annotations.get(frame,true,[]);
           const afterFaces=this.facesOf(after,meta,job!,frame,width,height),groups:Record<string,string>={};
           for(const g of ready){
@@ -214,16 +223,22 @@ export class NativeApplyWriter{
           for(const g of plans.filter(g=>!ready.includes(g)))requireValue(groupSignature(afterFaces,g.ids)===groupSignature(beforeFaces,g.ids),`Readback frame ${frame}: nhóm ${g.name} bị đổi ngoài ý muốn`);
           const prior=this.provenance.get(`${meta.jobId}:${frame}`);
           this.provenance.set(`${meta.jobId}:${frame}`,{frame,generation:draft.generation,anchorFrame:item.seed.ref.cvatFrame,contentHash:item.seed.ref.contentHash,algorithm:draft.algorithm,configHash:draft.configHash,atMs:Date.now(),groups:{...(prior?.groups??{}),...groups}});
-          this.emit({job:meta.jobId,frame,phase:"done",signature:nativeSignature(afterFaces)});
+          finish("done",nativeSignature(afterFaces));
           report.written.push({frame,groups:ready.map(g=>g.name),points:ready.reduce((n,g)=>n+g.ids.length,0)});
           // Multi-frame: report progress and give the page a task turn so progress paints and Stop stays clickable.
           if(items.length>1){opts.onProgress?.(k+1,items.length,frame);await new Promise(r=>setTimeout(r,16));}
-        }catch(error){report.failed={frame,reason:error instanceof Error?error.message:"Apply lỗi"};report.notReached=report.notReached.filter(n=>n!==frame);break;}
+        }catch(error){
+          finish("failed");
+          const why=error instanceof Error?error.message:"Apply lỗi";
+          // put returned but readback did not confirm: report it as UNVERIFIED (the frame may already hold the groups); never retried blindly.
+          if(sent)report.unverified.push(frame);
+          report.failed={frame,reason:why};
+          report.notReached=report.notReached.filter(n=>n!==frame);break;}
       }
       if(opts.signal?.aborted&&report.notReached.length)report.stopped=true;
       // Show new objects on the frame on screen through CVAT's own public frame refresh; never navigate elsewhere.
       const a=api!.store.getState().annotation,r=this.route(),now=a.player.frame.number;
-      if(report.written.some(w=>w.frame===now)&&this.context()===api&&a.job.instance===job&&r.path===`/tasks/${meta.taskId}/jobs/${meta.jobId}`){
+      if((report.written.some(w=>w.frame===now)||report.unverified.includes(now))&&this.context()===api&&a.job.instance===job&&r.path===`/tasks/${meta.taskId}/jobs/${meta.jobId}`){
         try{await api!.dispatch(api!.actionCreators.changeFrameAsync(now,false,undefined,true));}catch{/* collection already verified; the next visit shows it */}
       }
       return report;

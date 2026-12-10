@@ -148,3 +148,38 @@ test('the pilot grant template is deliberately not loadable until the Lead fills
   const filled=structuredClone(t);filled.confirm=Object.fromEntries(Object.keys(t.confirm).map(k=>[k,true]));assert.throws(()=>parseJobApplyGrant(filled),/không hợp lệ/,'placeholders alone still fail');
   filled.grantedBy='Lead';filled.grantedAt='2026-12-11T09:00:00.000Z';filled.purpose='x';filled.jobs={7:{taskId:3,sequenceId:'S01',first:1,last:5}};assert.equal(parseJobApplyGrant(filled).use,'assisted-pilot');
 });
+
+/* ---- H2: nothing may change between the last read and put; every exit after "begin" is announced; unverified is not success ---- */
+test('P0-1 proposal that turns stale during the final read is never put',async()=>{
+  const f=await setup({grants:{job:JOB}});const ev=[];f.writer.subscribe(e=>ev.push(e.phase));f.hook((n,k)=>{if(n===1&&k===2)f.stale();});
+  const r=await f.write();assert.equal(f.puts.length,0);assert.deepEqual(r.written,[]);assert.match(r.failed.reason,/Proposal đã cũ/);assert.deepEqual(ev,[],'nothing was started, so nothing to end');assert.deepEqual(r.unverified,[]);
+});
+test('P0-1 anchor edited during the final read is never put (anchor and target are read in the same turn)',async()=>{
+  const f=await setup({grants:{job:JOB}});f.hook((n,k)=>{if(n===1&&k===2){const seed=structuredClone(f.raw.get(0));seed[0].elements[0].points[0]+=1;f.raw.set(0,seed);}});
+  const r=await f.write();assert.equal(f.puts.length,0);assert.match(r.failed.reason,/Anchor frame 0 đã đổi/);
+});
+test('P0-1 target that gained a group during the final read is never duplicated',async()=>{
+  const f=await setup({grants:{job:JOB}});const intruder=toState({...fixtureSnapshot(0).skeletons[0],frame:1,clientId:778});f.hook((n,k)=>{if(n===1&&k===2)f.raw.set(1,[intruder]);});
+  const r=await f.write();assert.equal(f.puts.length,0);assert.match(r.failed.reason,/vừa thay đổi/);
+});
+test('P0-1 authority revoked part-way through a batch stops before the next put',async()=>{
+  const f=await setup({grants:{job:JOB}});let calls=0;const d2={...f.draft,hops:2,target:{...f.draft.target,cvatFrame:2,originalFrame:2}};f.raw.set(2,[]);
+  const r=await f.writer.write([{seed:f.seed,draft:f.draft,groups:f.names},{seed:f.seed,draft:d2,groups:f.names}],{summary:'x',isCurrent:()=>true,revalidate:async()=>++calls<=2});
+  assert.equal(f.puts.length,1,'frame 1 written, frame 2 refused');assert.equal(r.written.length,1);assert.match(r.failed.reason,/Anchor không còn hợp lệ/);assert.deepEqual(r.notReached,[]);
+});
+test('P0-2 readback that does not confirm ends the write as failed, is reported unverified, and a retry never duplicates',async()=>{
+  const f=await setup({grants:{job:JOB}});const ev=[];f.writer.subscribe(e=>ev.push(e.phase));f.putHook(states=>states.slice(1));
+  const r=await f.write();assert.deepEqual(ev,['begin','failed']);assert.deepEqual(r.written,[]);assert.deepEqual(r.unverified,[1]);assert.match(r.failed.reason,/Readback/);
+  assert.equal(f.puts.length,1);assert.deepEqual(f.actions,[[1,false,undefined,true]],'the frame on screen is refreshed so the real content is observed');
+  f.putHook(null);const again=await f.write();
+  for(const n of f.names){const labelId=f.adapter.getMetadata().taxonomy.find(t=>t.name===n).labelId;assert(f.raw.get(1).filter(s=>s.label.id===labelId).length<=1,`no duplicate ${n}`);}
+  assert.equal(again.failed,null);
+});
+test('P0-2 a throw after put in any later step (readback read) also ends the write',async()=>{
+  const f=await setup({grants:{job:JOB}});const ev=[];f.writer.subscribe(e=>ev.push(e.phase));f.hook((n,k)=>{if(n===1&&k===3)throw Error('injected readback failure');});
+  const r=await f.write();assert.deepEqual(ev,['begin','failed']);assert.deepEqual(r.unverified,[1]);assert.equal(r.failed.reason,'injected readback failure');assert.equal(f.saves.length,0);
+});
+test('P0-2 put that throws is a plain failure: begin then failed, not unverified',async()=>{
+  const f=await setup({grants:{job:JOB}});const ev=[];f.writer.subscribe(e=>ev.push(e.phase));f.putHook(()=>{throw Error('CVAT put failed');});
+  const r=await f.write();assert.deepEqual(ev,['begin','failed']);assert.deepEqual(r.unverified,[]);
+});

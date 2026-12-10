@@ -33,7 +33,7 @@ export class StepControls implements TrackingControls{
   private epoch=0;private observation=0;private disposed=false;private projecting=false;
   private authorizing:AbortController|null=null;private starting=false;
   /** Native content accounted for per frame: first observation, then VilaFive writes. Anything else is an annotator edit. */
-  private known=new Map<number,{accepted:Set<string>;latest:string}>();private writingFrames=new Set<number>();
+  private known=new Map<number,{accepted:Set<string>;latest:string}>();private writingFrames=new Set<number>();private writeBase=new Map<number,{accepted:Set<string>;latest:string}>();
   private candidate:HumanSeed|null=null;private reviewAllowed=false;private reviewing=false;private reviewHint="";private explicitReseed=false;
   private message="";private paused=false;private restartReady=false;private total=0;
   private frames:readonly {cvatFrame:number;originalFrame:number}[]=[];
@@ -46,8 +46,12 @@ export class StepControls implements TrackingControls{
     this.offWriter=deps.writer?.subscribe(e=>{
       if(this.disposed||this.adapter.getMetadata()?.jobId!==e.job)return;
       const k=this.known.get(e.frame);
-      if(e.phase==="begin"){this.writingFrames.add(e.frame);if(!k&&e.signature!==undefined)this.known.set(e.frame,{accepted:new Set([e.signature]),latest:e.signature});}
-      else{this.writingFrames.delete(e.frame);if(e.phase==="done"&&e.signature!==undefined){const now=this.known.get(e.frame);if(now){now.accepted.add(e.signature);now.latest=e.signature;}else this.known.set(e.frame,{accepted:new Set([e.signature]),latest:e.signature});}}
+      if(e.phase==="begin"){this.writingFrames.add(e.frame);if(!k&&e.signature!==undefined)this.known.set(e.frame,{accepted:new Set([e.signature]),latest:e.signature});
+        const base=this.known.get(e.frame);if(base)this.writeBase.set(e.frame,{accepted:new Set(base.accepted),latest:base.latest});}
+      else{this.writingFrames.delete(e.frame);
+        // A write that did not verify must not leave "own write" signatures behind: whatever the frame shows afterwards is a change.
+        const base=this.writeBase.get(e.frame);this.writeBase.delete(e.frame);if(e.phase==="failed"&&base)this.known.set(e.frame,base);
+        if(e.phase==="done"&&e.signature!==undefined){const now=this.known.get(e.frame);if(now){now.accepted.add(e.signature);now.latest=e.signature;}else this.known.set(e.frame,{accepted:new Set([e.signature]),latest:e.signature});}}
     });
     this.observe();
   }
@@ -57,7 +61,7 @@ export class StepControls implements TrackingControls{
   private emit(){for(const fn of [...this.listeners])try{fn();}catch{/* isolated consumer */}}
   private cancel(){this.epoch++;this.controller?.abort();this.controller=null;}
   private clear(){this.authority="";this.cancel();this.batch?.controller.abort();this.batch=null;this.pin?.dispose();this.pin=null;this.seed=null;this.book.clear();this.candidate=null;this.reviewAllowed=false;this.reviewHint="";
-    this.known.clear();this.writingFrames.clear();this.selection.clear();this.feedback=null;this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;}
+    this.known.clear();this.writingFrames.clear();this.writeBase.clear();this.selection.clear();this.feedback=null;this.deps.writer?.reset();this.total=0;this.paused=false;this.restartReady=false;}
   private adopt(seed:HumanSeed){const m=this.adapter.getMetadata()!;this.seed=seed;this.total=m.frameNumbers.length-m.frameNumbers.indexOf(seed.ref.cvatFrame)-1;this.message="";
     this.frames=m.frameNumbers.slice(m.frameNumbers.indexOf(seed.ref.cvatFrame)).map(cvatFrame=>({cvatFrame,originalFrame:this.deps.originalFrames[m.jobId]?.[cvatFrame]}));}
   // While a run holds its pixel pin, the pin decides (CVAT loading/navigation does not stop it); otherwise the live reader.
@@ -357,6 +361,7 @@ export class StepControls implements TrackingControls{
     const wrote=frames.length?`Đã ghi ${grp} nhóm (${pts} điểm) vào ${frames.length} frame${frames.length<=6?` (${frames.join(", ")})`:` (${frames[0]}–${frames[frames.length-1]})`}`:"Chưa ghi nhóm nào";
     const skipped=r.skipped.length?` · bỏ qua ${r.skipped.length} nhóm`:"";
     if(r.cancelled)return {tone:"info",text:"Đã hủy Apply; chưa ghi annotation"};
+    if(r.failed&&r.unverified.length)return {tone:"error",text:`CHƯA XÁC MINH được ghi frame ${r.unverified.join(", ")}: lệnh ghi đã gửi nên frame có thể đã có nhóm mới trong CVAT. Không báo thành công và không tự ghi lại; kiểm tra frame trên CVAT, Undo nếu cần. Lý do: ${r.failed.reason}.${frames.length?` Đã xác minh: ${wrote.replace(/^Đã ghi /,"")}.`:""}${r.notReached.length?` Chưa ghi ${r.notReached.length} frame`:""}`};
     if(r.failed)return {tone:"error",text:`${wrote}${skipped}. Dừng ở frame ${r.failed.frame}: ${r.failed.reason}.${r.notReached.length?` Chưa ghi ${r.notReached.length} frame`:""}`};
     if(r.stopped)return {tone:"warn",text:`${wrote}${skipped}. Đã dừng; chưa ghi ${r.notReached.length} frame. Apply lại sẽ bỏ qua nhóm đã có`};
     return {tone:frames.length?"ok":"info",text:`${wrote}${skipped}.${frames.length?` ${VISIBILITY_NOTICE}`:""} Kiểm tra, chỉnh nếu cần rồi Save trên CVAT`};

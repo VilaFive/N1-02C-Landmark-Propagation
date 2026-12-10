@@ -226,3 +226,16 @@ test('visibility is stated as inherited and unverified: on screen, in the confir
   w.dispose();
   const t=await world();await started(t);t.show(1);await until(()=>t.c.getFrameView().apply.access==='ok');assert.match(t.c.getFrameView().apply.grant,/^Test\/demo/);t.dispose();
 });
+
+test('P0-2 readback failure is shown as unverified (never success); a later native edit still invalidates downstream proposals',async()=>{
+  const w=await world();await started(w);w.show(1);await until(()=>w.c.getFrameView().apply.access==='ok');
+  const get=w.job.annotations.get;let reads=0;w.job.annotations.get=async(...a)=>{if(a[0]===1&&++reads===3)throw Error('injected readback failure');return get(...a);};
+  await w.c.applyFrame();w.job.annotations.get=get;
+  const fb=w.c.getFrameView().feedback;assert.equal(fb.tone,'error');assert.match(fb.text,/CHƯA XÁC MINH/);assert.match(fb.text,/không tự ghi lại/);assert.doesNotMatch(fb.text,/Đã ghi 7 nhóm/);
+  assert.equal(w.puts.length,1,'sent once, not retried by itself');
+  w.show(1);await tick();
+  w.natives[1][0].elements[0].points[0]+=2;w.show(1);await tick();
+  w.show(2);assert.equal(w.c.getFrameView().proposal.state,'stale','the unverified write must not hide the next native edit');assert.equal(w.c.getDraft(),null);
+  await w.c.applyFrame();await w.c.applyBatch({kind:'range',first:2,last:3});assert.equal(w.puts.length,1,'no stale proposal is applied after it');
+  w.dispose();
+});
