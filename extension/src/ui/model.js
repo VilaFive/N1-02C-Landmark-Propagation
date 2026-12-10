@@ -6,7 +6,8 @@ export function sameKey(a, b) {
 export function sameViewport(a, b) {
     return a === b || (!!a && !!b && a.a === b.a && a.b === b.b && a.c === b.c && a.d === b.d && a.e === b.e && a.f === b.f);
 }
-/** Single status/action derivation. Never claims job/seed validity the adapter or session did not confirm. */
+/** Single status/action derivation. Never claims job/seed validity the adapter or session did not confirm.
+ * The primary action is only Start/Confirm, Stop or Resume; Apply lives in its own section. */
 export function derive(adapter, mode, session, simulated, overlayCount) {
     const mock = mode === "mock" || simulated;
     let meta = "";
@@ -18,40 +19,38 @@ export function derive(adapter, mode, session, simulated, overlayCount) {
         meta += `${meta ? " · " : ""}${session.range.first}–${session.range.last}`;
     const proposal = overlayCount > 0 ? `Đề xuất ${overlayCount} điểm · chưa duyệt` : "";
     const frameReason = adapter.status === "unavailable" ? adapter.reason : "";
+    const start = (enabled) => ({ id: "start", label: "Bắt đầu tracking", enabled });
+    const legacyApply = session?.canApply === true && adapter.status === "ready" ? { secondaryAction: { id: "apply", label: "Áp dụng frame này", enabled: true } } : {};
     if (!session) {
-        return { status: adapter.status === "ready" ? "Chưa xác nhận job/seed" : "Chưa có dữ liệu", meta, progress: null, mock,
-            action: { id: "start", label: "Bắt đầu tracking", enabled: false }, why: adapter.status === "ready" ? NO_PIPELINE : frameReason || NO_PIPELINE, note: proposal };
+        return { status: adapter.status === "ready" ? "Chưa xác nhận job/seed" : "Chưa có dữ liệu", tone: "idle", meta, progress: null, mock,
+            action: start(false), why: adapter.status === "ready" ? NO_PIPELINE : frameReason || NO_PIPELINE, note: proposal };
     }
     const reason = session.reason ?? "";
     switch (session.phase) {
         case "blocked":
-            return { status: "Đã kết nối CVAT", meta, progress: null, mock, action: { id: "start", label: "Bắt đầu tracking", enabled: false }, why: reason || "Chưa có thuật toán tracking", note: proposal };
+            return { status: "Đã kết nối CVAT", tone: "warn", meta, progress: null, mock, action: start(false), why: reason || "Chưa có thuật toán tracking", note: proposal };
         case "detecting":
-            return { status: "Đang nhận diện", meta, progress: null, mock, action: { id: "start", label: "Bắt đầu tracking", enabled: false }, why: "Đang nhận diện job", note: proposal };
+            return { status: "Đang nhận diện", tone: "busy", meta, progress: null, mock, action: start(false), why: "Đang nhận diện job", note: proposal };
         case "unsupported":
-            return { status: "Job chưa hỗ trợ", meta, progress: null, mock, action: { id: "start", label: "Bắt đầu tracking", enabled: false }, why: reason || "Job không được hỗ trợ", note: proposal };
+            return { status: "Job chưa hỗ trợ", tone: "idle", meta, progress: null, mock, action: start(false), why: reason || "Job không được hỗ trợ", note: proposal };
         case "no-seed":
-            return { status: "Chưa có seed", meta, progress: null, mock, action: { id: "start", label: "Bắt đầu tracking", enabled: false }, why: reason || "Cần seed người đã duyệt trong CVAT", note: proposal };
+            return { status: "Chưa có seed", tone: "idle", meta, progress: null, mock, action: start(false), why: reason || "Cần seed người đã duyệt trong CVAT", note: proposal };
         case "ready": {
             const ok = adapter.status === "ready" && session.canStart === true; // explicit capability only
-            return { status: "Sẵn sàng", meta, progress: null, mock, action: { id: "start", label: "Bắt đầu tracking", enabled: ok }, why: ok ? "" : (frameReason || reason || "Chưa đủ điều kiện bắt đầu"), note: proposal };
+            return { status: "Sẵn sàng", tone: "ok", meta, progress: null, mock, action: start(ok), why: ok ? "" : (frameReason || reason || "Chưa đủ điều kiện bắt đầu"), note: proposal };
         }
         case "running": { // Stop is always allowed: it is the safe action.
             const p = session.progress;
             const frac = p && p.total > 0 ? Math.min(1, Math.max(0, p.done / p.total)) : null;
-            return { status: "Đang tracking", meta: p ? `${meta}${meta ? " · " : ""}${p.done}/${p.total}` : meta, progress: frac, mock,
-                action: { id: "stop", label: "Dừng", enabled: true }, ...(adapter.status === "ready" && session.canApply === true ? { secondaryAction: { id: "apply", label: "Áp dụng frame này", enabled: true } } : {}), why: reason, note: proposal };
+            return { status: "Đang tracking", tone: "busy", meta: p ? `${meta}${meta ? " · " : ""}${p.done}/${p.total}` : meta, progress: frac, mock,
+                action: { id: "stop", label: "Dừng", enabled: true }, ...legacyApply, why: reason, note: proposal };
         }
         case "needs-seed": {
             const ok = session.canResume === true && adapter.status === "ready";
-            return { status: ok ? "Đã tạm dừng" : "Cần seed mới", meta, progress: null, mock, action: { id: "resume", label: "Tiếp tục", enabled: ok }, ...(session.canApply === true && adapter.status === "ready" ? { secondaryAction: { id: "apply", label: "Áp dụng frame này", enabled: true } } : {}), why: reason || (!ok ? "Đặt hoặc duyệt seed mới trong CVAT" : ""), note: proposal };
+            return { status: ok ? "Đã tạm dừng" : "Cần seed mới", tone: "warn", meta, progress: null, mock, action: { id: "resume", label: "Tiếp tục", enabled: ok }, ...legacyApply, why: reason || (!ok ? "Đặt hoặc duyệt seed mới trong CVAT" : ""), note: proposal };
         }
-        case "done": {
-            const note = proposal || "Đề xuất chưa duyệt";
-            if (session.canApply === true && adapter.status === "ready")
-                return { status: "Đã tạo đề xuất", meta, progress: null, mock, action: { id: "apply", label: "Áp dụng đề xuất", enabled: true }, why: reason, note };
-            return { status: "Đã tạo đề xuất", meta, progress: null, mock, action: null, why: reason, note: `${note} · kiểm tra bằng CVAT` };
-        }
+        case "done":
+            return { status: "Đã tạo đề xuất", tone: "ok", meta, progress: null, mock, action: null, ...legacyApply, why: reason, note: `${proposal || "Đề xuất chưa duyệt"} · kiểm tra bằng CVAT` };
     }
 }
 /* ---- overlay projection: one SVG path of thin rings ---- */
@@ -72,6 +71,27 @@ export function overlayPath(frame, vp, r = MARK_RADIUS) {
             count++;
         }
     return { d, count };
+}
+/** One path per group (semantic ID -> group index), so groups can be coloured and highlighted separately. */
+export function overlayGroups(frame, vp, groupOf, groups, r = MARK_RADIUS) {
+    const d = Array.from({ length: groups }, () => ""), points = [];
+    let count = 0;
+    const arc = `a${fix(r)} ${fix(r)} 0 1 0 ${fix(2 * r)} 0a${fix(r)} ${fix(r)} 0 1 0 ${fix(-2 * r)} 0`;
+    for (const face of frame.faces)
+        for (const pt of face.points) {
+            if (!pt.position || (pt.state !== "proposed" && pt.state !== "review"))
+                continue;
+            const g = groupOf.get(pt.semanticId);
+            if (g === undefined || g < 0 || g >= groups)
+                continue;
+            const p = project(pt.position, vp);
+            if (!Number.isFinite(p.x) || !Number.isFinite(p.y))
+                continue;
+            d[g] += `M${fix(p.x - r)} ${fix(p.y)}${arc}`;
+            count++;
+            points.push({ id: pt.semanticId, group: g, x: p.x, y: p.y });
+        }
+    return { d, count, points };
 }
 /* ---- drag / position ---- */
 export const DRAG_THRESHOLD = 4;

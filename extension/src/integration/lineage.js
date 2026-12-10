@@ -45,6 +45,91 @@ export async function createHumanSeed(frame, approval) {
     const snapshot = owned(frame), hash = await contentHash(snapshot);
     return owned({ frame: snapshot, guideline: "VF50-BP1", ref: { sequenceId: snapshot.key.sequenceId, originalFrame: approval.originalFrame, cvatFrame: approval.cvatFrame, contentHash: hash }, approvedBy: approval.approvedBy, approvedAtMs: approval.approvedAtMs });
 }
+/** Structural/semantic checks shared by every draft store: proposals only, exact identity, lost=null. */
+function checkDraft(seed, draft) {
+    requireValue(nonnegative(draft.hops) && draft.hops > 0 && draft.hops === draft.target.originalFrame - draft.humanSeed.originalFrame && draft.parentOriginalFrame === draft.target.originalFrame - 1, "Draft lineage không hợp lệ");
+    requireValue(draft.faces.length === seed.frame.faces.length && new Set(draft.faces.map(f => f.faceId)).size === draft.faces.length, "Draft face identity không hợp lệ");
+    for (const face of draft.faces) {
+        const human = seed.frame.faces.find(f => f.faceId === face.faceId);
+        requireValue(human && face.points.length === 50 && new Set(face.points.map(p => p.semanticId)).size === 50, "Draft semantic identity không hợp lệ");
+        for (const point of face.points) {
+            const seedPoint = human.points.find(p => p.semanticId === point.semanticId), xy = point.position;
+            requireValue(seedPoint && point.seedVisibility === seedPoint.visibility && point.visibility === "unknown" && ["proposed", "lost"].includes(point.state), "Draft không phải nhãn đã duyệt");
+            requireValue(point.state === "lost" ? xy === null && point.reason !== null : xy !== null && Number.isFinite(xy.x) && Number.isFinite(xy.y) && xy.x >= 0 && xy.y >= 0 && xy.x < seed.frame.width && xy.y < seed.frame.height && point.reason === null && point.lostAtOriginalFrame === null, "Draft coordinate/loss không hợp lệ");
+        }
+    }
+}
+/**
+ * VF-FINAL multi-anchor lineage. Each confirmed anchor (human seed) starts a segment; earlier segments
+ * keep their drafts for frames before the newer anchor, so navigating back never loses them.
+ * A proposal for frame t from anchor a is CURRENT unless, after it was started, the annotator changed
+ * native labels at some frame k with a <= k < t (kind "edited"), or a newer anchor a' with a < a' <= t
+ * exists (kind "superseded"). Stale proposals stay readable for reference but are never applicable.
+ * Native writes made by VilaFive Apply are not annotator edits and must not be reported here.
+ */
+export class LineageBook {
+    segments = [];
+    edits = [];
+    seq = 0;
+    currentGeneration = 0;
+    get generation() { return this.currentGeneration; }
+    /** Seed of the newest segment (the anchor tracking continues from). */
+    get anchor() { return this.segments.at(-1)?.seed ?? null; }
+    begin(seed) {
+        assertHumanSeedFrame(seed.frame);
+        requireValue(seed.guideline === "VF50-BP1" && seed.approvedBy.trim() && seed.ref.contentHash && seed.ref.sequenceId === seed.frame.key.sequenceId, "HumanSeed confirmation không hợp lệ");
+        requireValue(!this.segments.length || this.segments[0].seed.ref.sequenceId === seed.ref.sequenceId, "Anchor khác chuỗi");
+        const generation = ++this.currentGeneration;
+        // The seed object itself is kept (already immutable): authority providers recognise their seeds by identity.
+        this.segments.push({ seed, generation, drafts: new Map(), since: ++this.seq });
+        return generation;
+    }
+    /** Only the newest segment accepts drafts; a late result from an older generation is dropped. */
+    put(draft) {
+        const s = this.segments.at(-1);
+        if (!s || draft.generation !== s.generation || draft.target.sequenceId !== s.seed.ref.sequenceId || !sameRef(draft.humanSeed, s.seed.ref) || draft.target.cvatFrame <= s.seed.ref.cvatFrame)
+            return;
+        checkDraft(s.seed, draft);
+        s.drafts.set(draft.target.cvatFrame, owned(draft));
+    }
+    /** Annotator-originated native change at a frame (never a VilaFive Apply). */
+    edited(cvatFrame) { requireValue(nonnegative(cvatFrame), "Correction frame không hợp lệ"); this.edits.push({ frame: cvatFrame, seq: ++this.seq }); }
+    staleness(s, frame) {
+        const a = s.seed.ref.cvatFrame;
+        const newer = this.segments.filter(x => x.since > s.since).map(x => x.seed.ref.cvatFrame).filter(n => n > a && n <= frame).sort((x, y) => x - y)[0];
+        if (newer !== undefined)
+            return { kind: "superseded", frame: newer };
+        const edit = this.edits.filter(e => e.seq > s.since && e.frame >= a && e.frame < frame).sort((x, y) => x.frame - y.frame)[0];
+        return edit ? { kind: "edited", frame: edit.frame } : null;
+    }
+    /** Proposal for the frame from the closest anchor (newest run on ties) and whether it is still current. */
+    entry(cvatFrame) {
+        const best = this.segments.filter(s => s.drafts.has(cvatFrame)).sort((x, y) => y.seed.ref.cvatFrame - x.seed.ref.cvatFrame || y.since - x.since)[0];
+        return best ? { draft: best.drafts.get(cvatFrame), seed: best.seed, stale: this.staleness(best, cvatFrame) } : null;
+    }
+    /** Frames with a proposal (current or stale), ascending. */
+    frames() { return [...new Set(this.segments.flatMap(s => [...s.drafts.keys()]))].sort((a, b) => a - b); }
+    /** Frames that were taken as an anchor (annotator-confirmed native; never Apply targets). */
+    anchors() { return new Set(this.segments.map(s => s.seed.ref.cvatFrame)); }
+    /** Last draft of the newest segment while it is still current (Resume point). */
+    latest() {
+        const i = this.segments.length - 1, s = this.segments[i];
+        if (!s)
+            return null;
+        const last = [...s.drafts.values()].sort((a, b) => b.hops - a.hops)[0];
+        return last ?? null;
+    }
+    /** True when the newest segment's own anchor or a frame inside its computed range was edited. */
+    activeEditedAt() {
+        const s = this.segments.at(-1);
+        if (!s)
+            return null;
+        // Any edit at/after the anchor counts, also ahead of the computed frontier: resuming would only produce stale frames.
+        const e = this.edits.filter(e => e.seq > s.since && e.frame >= s.seed.ref.cvatFrame).sort((x, y) => x.frame - y.frame)[0];
+        return e?.frame ?? null;
+    }
+    clear() { this.segments = []; this.edits = []; this.currentGeneration++; }
+}
 /** In-memory display lineage. Native labels win; correction/reseed cannot resurrect old drafts. */
 export class SessionDraftStore {
     drafts = new Map();
@@ -65,17 +150,7 @@ export class SessionDraftStore {
         if (!this.seed || draft.generation !== this.currentGeneration || draft.target.sequenceId !== this.seed.ref.sequenceId ||
             !sameRef(draft.humanSeed, this.seed.ref) || draft.target.cvatFrame >= this.hiddenFrom)
             return;
-        requireValue(nonnegative(draft.hops) && draft.hops > 0 && draft.hops === draft.target.originalFrame - draft.humanSeed.originalFrame && draft.parentOriginalFrame === draft.target.originalFrame - 1, "Draft lineage không hợp lệ");
-        requireValue(draft.faces.length === this.seed.frame.faces.length && new Set(draft.faces.map(f => f.faceId)).size === draft.faces.length, "Draft face identity không hợp lệ");
-        for (const face of draft.faces) {
-            const human = this.seed.frame.faces.find(f => f.faceId === face.faceId);
-            requireValue(human && face.points.length === 50 && new Set(face.points.map(p => p.semanticId)).size === 50, "Draft semantic identity không hợp lệ");
-            for (const point of face.points) {
-                const seedPoint = human.points.find(p => p.semanticId === point.semanticId), xy = point.position;
-                requireValue(seedPoint && point.seedVisibility === seedPoint.visibility && point.visibility === "unknown" && ["proposed", "lost"].includes(point.state), "Draft không phải nhãn đã duyệt");
-                requireValue(point.state === "lost" ? xy === null && point.reason !== null : xy !== null && Number.isFinite(xy.x) && Number.isFinite(xy.y) && xy.x >= 0 && xy.y >= 0 && xy.x < this.seed.frame.width && xy.y < this.seed.frame.height && point.reason === null && point.lostAtOriginalFrame === null, "Draft coordinate/loss không hợp lệ");
-            }
-        }
+        checkDraft(this.seed, draft);
         this.drafts.set(draft.target.cvatFrame, owned(draft));
     }
     show(sequenceId, cvatFrame, nativeSkeletons) {

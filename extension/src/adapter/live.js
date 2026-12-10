@@ -32,18 +32,19 @@ export class CvatReadOnlyAdapter {
             return;
         this.publish({ ...this.state, viewport: viewport ? { ...viewport } : null }, this.metadata);
     }
-    /** Display-only projection. Never replaces native annotations or relaxes UI key guards. */
-    setProposals(frame) {
+    /** Display-only projection. Never replaces native annotations or relaxes UI key guards. Native wins per
+     * semantic ID: a proposal may only cover IDs with no native point on this frame. stale = shown for reference only. */
+    setProposals(frame, stale = false) {
         if (this.disposed || this.state.status !== "ready")
             return;
-        const current = this.state.frame;
+        const current = this.state.frame, native = new Set(current.faces.flatMap(f => f.points.map(p => p.semanticId)));
         const valid = frame && frame.key.sequenceId === current.key.sequenceId && frame.key.frameIndex === current.key.frameIndex && frame.key.revision === current.key.revision &&
-            frame.width === current.width && frame.height === current.height && !current.faces.length && frame.faces.every(f => f.points.every(p => ["proposed", "review", "lost"].includes(p.state)));
-        const proposals = valid ? structuredClone(frame) : undefined;
-        if (JSON.stringify(this.state.proposals) === JSON.stringify(proposals))
+            frame.width === current.width && frame.height === current.height && frame.faces.every(f => f.points.every(p => ["proposed", "review", "lost"].includes(p.state) && !native.has(p.semanticId))) && frame.faces.some(f => f.points.length > 0);
+        const proposals = valid ? structuredClone(frame) : undefined, flag = !!proposals && stale;
+        if (JSON.stringify(this.state.proposals) === JSON.stringify(proposals) && !!this.state.proposalsStale === flag)
             return;
-        const { proposals: previous, ...state } = this.state;
-        this.publish(proposals ? { ...state, proposals } : state, this.metadata);
+        const { proposals: previous, proposalsStale: wasStale, ...state } = this.state;
+        this.publish(proposals ? { ...state, proposals, ...(flag ? { proposalsStale: true } : {}) } : state, this.metadata);
     }
     subscribe(listener) {
         if (this.disposed)

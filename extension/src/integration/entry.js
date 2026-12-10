@@ -5,8 +5,8 @@ import { StepControls } from "./step-session.js";
 import { LocalApprovalProvider, parseApprovals } from "./approval.js";
 import { createStepTracker } from "../../../packages/qc-core/src/tracking/index.js";
 import { CvatPixelReader, decodeOriginal } from "../adapter/pixels.js";
-import { parseApplyGrant } from "./apply-permission.js";
-import { SyntheticApplyWriter } from "./apply.js";
+import { parseApplyGrant, parseJobApplyGrant } from "./apply-permission.js";
+import { NativeApplyWriter } from "./apply.js";
 import { NativeReviewProvider } from "./native-review.js";
 import { SelfConfirmedSeedProvider } from "./self-seed.js";
 import { SeedModeRouter } from "./seed-mode.js";
@@ -55,13 +55,18 @@ async function start() {
         applyGrant = parseApplyGrant(JSON.parse(script?.dataset.vfApply ?? "null"));
     }
     catch { /* no Apply grant by default */ }
-    const writer = new SyntheticApplyWriter(installed.adapter, permission, applyGrant, installed.publicContext, () => ({ origin: location.origin, path: location.pathname }), text => window.confirm(text), reader);
+    let jobGrant = null;
+    try {
+        jobGrant = parseJobApplyGrant(JSON.parse(script?.dataset.vfJobApply ?? "null"));
+    }
+    catch { /* no per-job Apply grant by default */ }
+    const writer = new NativeApplyWriter(installed.adapter, permission, { synthetic: applyGrant, job: jobGrant }, installed.publicContext, () => ({ origin: location.origin, path: location.pathname }), text => window.confirm(text), reader, (url, options) => window.fetch(url, options));
     const nativeApprovals = new NativeReviewProvider(installed.adapter, permission, installed.publicContext, () => ({ origin: location.origin, path: location.pathname }), (url, options) => window.fetch(url, options), reader, text => window.confirm(text), approvals);
     const selfApprovals = new SelfConfirmedSeedProvider(installed.adapter, permission, installed.publicContext, () => ({ origin: location.origin, path: location.pathname }));
     // Per-job operator configuration (permission seedMode) picks the workflow; there is no fallback between them.
     const seedApprovals = new SeedModeRouter(installed.adapter, permission, nativeApprovals, selfApprovals);
     controls = new StepControls(installed.adapter, { pixels: reader, approvals: seedApprovals, tracker, method: "M2", writer, originalFrames: Object.fromEntries(Object.entries(permission.jobs).map(([id, g]) => [id, g.originalFrames])) });
-    unmount = mountUi(element, installed.adapter, { controls, human: controls });
+    unmount = mountUi(element, installed.adapter, { controls, human: controls, annotator: controls });
 }
 function revoke(event) {
     if (event.detail !== session)
