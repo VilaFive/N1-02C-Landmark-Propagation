@@ -25,7 +25,7 @@ Nhóm đánh giá tiếp tục được giữ khóa, không tune. S05 được p
 
 **Độ bao phủ khác accuracy thế nào?** Độ bao phủ là phần slot đủ điều kiện có proposal hợp lệ. Accuracy cần so tọa độ proposal với nhãn chuẩn theo metric và protocol đã khóa. Một proposal vẫn có thể sai; một điểm lost vẫn thuộc mẫu số theo định nghĩa metric tương ứng.
 
-**NME và PCK đo gì?** NME chuẩn hóa khoảng cách sai số hình học theo normalizer đã khóa; PCK là tỷ lệ điểm có sai số chuẩn hóa không vượt ngưỡng đã định. Phải báo mẫu số, xử lý lost/occluded/outside và cách gộp điểm cùng metric; không thể tính từ proposal coverage.
+**NME và PCK đo gì?** NME chuẩn hóa khoảng cách sai số hình học theo normalizer đã khóa. PCK@5px của R02 là tỷ lệ điểm gold Visible đủ điều kiện có khoảng cách Euclidean giữa tọa độ dự đoán và tọa độ gold không quá 5 pixel trên ảnh gốc. Điểm lost được tính là không đạt và vẫn nằm trong mẫu số. PCK@5px không sử dụng sai số chuẩn hóa. Phải báo rõ mẫu số, quy tắc eligibility và cách gộp điểm theo protocol đã khóa; không thể tính các metric này từ proposal coverage.
 
 **Vì sao M2 có thể có nhiều điểm lost hơn M1?** M2 thêm kiểm tra thuận–ngược và loại mơ hồ, nên có thể từ chối proposal mà M1 giữ. Cấu hình R02 bật đồng thời các điều kiện đã duyệt; không thể quy phần chênh lệch riêng cho FB. Từ chối không chứng minh điểm sai, cũng không chứng minh M2 chính xác hơn.
 
