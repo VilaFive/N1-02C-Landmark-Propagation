@@ -1,3 +1,5 @@
+> **Lịch sử — không dùng để thực hiện pilot hiện hành.** Xem [Checkpoint 11/12](../../docs/CHECKPOINT_2026-12-11.md#3-pilot--chưa-đo) và package pilot 0.10.2 do Lead bàn giao riêng. Native Apply có grant; cùng 31 frame và seed, Manual trước Assisted. Không dùng protocol 11 frame/overlay-only cũ.
+
 # Assisted B (overlay-assisted read-only) — memo quyết định cho Lead, và checklist acceptance Practice
 
 Trạng thái: **bản đề xuất; Lead đã review hướng recovery (09/12/2026, main `19d4157`) nhưng B chưa được khóa** — chỉ khóa sau kết quả Practice và Lead duyệt. Hướng Lead: ưu tiên quy tắc 1. Không mở A/B, không đổi protocol chính thức, không đổi code. Thuật ngữ: [GLOSSARY](../../docs/GLOSSARY.md). Protocol: [PILOT_PROTOCOL](PILOT_PROTOCOL.md).
