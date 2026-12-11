@@ -171,7 +171,7 @@ Tối ưu tương lai có thể khảo sát coarse search trong texture lặp/th
 
 ## Nghiên cứu mở rộng — ngoài build hiện tại
 
-H1–H4 MediaPipe/YOLO/SAM và GNN không được triển khai trong đợt này. Không tải/chạy weights, thêm dependency, nối vào M2/extension hoặc mô tả thành capability sản phẩm. Phase 3 không chạy vì Tasks 1–4 đã dùng ngân sách cho audit, prototype và regression; không mở holdout mới. Candidate recovery hiện `NO_GO` cho tích hợp; giữ M2 mặc định. Deep learning notes chỉ là literature review trong `DEEP_LEARNING_RESEARCH.vi.md`.
+H1–H4 MediaPipe/YOLO/SAM và GNN không được triển khai trong đợt này. Không tải/chạy weights, thêm dependency, nối vào M2/extension hoặc mô tả thành capability sản phẩm. Phase 3 không chạy vì Tasks 1–4 đã dùng ngân sách cho audit, prototype và regression; không mở holdout mới. Candidate recovery hiện `NO_GO` cho tích hợp; giữ M2 mặc định. `DEEP_LEARNING_RESEARCH.vi.md` gồm literature review và kiến trúc nghiên cứu; tất cả vẫn `RESEARCH_ONLY`, chưa có model/source/training/inference hay phép đo VF50.
 
 ## Pilot — checklist theo checkpoint 11/12
 
