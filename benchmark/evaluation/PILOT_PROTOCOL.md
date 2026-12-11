@@ -1,3 +1,5 @@
+> **Lịch sử — không dùng để thực hiện pilot hiện hành.** Xem [Checkpoint 11/12](../../docs/CHECKPOINT_2026-12-11.md#3-pilot--chưa-đo) và package pilot 0.10.2 do Lead bàn giao riêng. Native Apply có grant; cùng 31 frame và seed, Manual trước Assisted. Không dùng protocol 11 frame/overlay-only cũ.
+
 # Pilot gán tay và hỗ trợ CVAT — single-annotator, bản đề xuất chờ Lead duyệt, chưa chạy
 
 Protocol log `vf047-pilot-v1-draft`, theo [BENCHMARK](../../docs/BENCHMARK.md). Bản này cập nhật theo workflow single-annotator (PR #72) và **chờ Lead duyệt**; chưa có kết quả correction/time hoặc người tham gia pilot trong các mẫu này. Normalizer `eye-corner-midpoints-v1` do Lead duyệt cho dev ngày 06/12/2026, không phải xác nhận của mentor. Thuật ngữ: [GLOSSARY](../../docs/GLOSSARY.md).
