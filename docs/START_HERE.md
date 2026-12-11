@@ -8,7 +8,7 @@
 Kiểm GitHub login, quyền, git status và branch theo [PLAN](PLAN.md#1-thành-viên). Nếu tài liệu còn ở PR, đọc để tham khảo, không merge branch tài liệu vào branch member.
 
 ## 2. Việc của bạn
-Đọc [Checkpoint hiện hành](CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành), [CHAT_HANDOFF](CHAT_HANDOFF.md) và role card của bạn; làm ưu tiên trước. [PLAN §6](PLAN.md) là kế hoạch lịch sử 03/12, không giao lại việc từ đó (ví dụ port M3/M4, quy trình reviewer hai tài khoản). Người gán dùng extension: [ANNOTATOR_GUIDE](ANNOTATOR_GUIDE.md). Thuật ngữ: [GLOSSARY](GLOSSARY.md). Chỉ đọc hướng dẫn kỹ thuật của việc đang làm.
+Đọc [Checkpoint hiện hành 11/12](CHECKPOINT_2026-12-11.md), [CHAT_HANDOFF](CHAT_HANDOFF.md) và role card của bạn; làm ưu tiên trước. [PLAN §6](PLAN.md) là kế hoạch lịch sử 03/12, không giao lại việc từ đó (ví dụ port M3/M4, quy trình reviewer hai tài khoản). Người gán dùng extension: [ANNOTATOR_GUIDE](ANNOTATOR_GUIDE.md). Thuật ngữ: [GLOSSARY](GLOSSARY.md). Chỉ đọc hướng dẫn kỹ thuật của việc đang làm.
 
 ## 3. Dữ liệu trên Drive
 Link riêng do Lead cấp. Tải đúng batch được phép qua Drive desktop/API/connector có bridge, hoặc một lần tải folder thủ công về máy nếu cần. Dữ liệu ở `data/handoff/` (ignored) hoặc ngoài repo; kiểm mapping/hash. Nếu agent không đọc được file local, báo đúng đường dẫn còn thiếu. Không xin token, không đọc gold từ tracking. [Quy cách](DATA_HANDOFF.md).
