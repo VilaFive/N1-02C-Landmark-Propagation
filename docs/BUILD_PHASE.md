@@ -1,6 +1,6 @@
 # Build phase và mốc nghiệm thu
 
-> **Phần "Mốc 03/12" và "Trình bày tối 03/12" là lịch sử.** Hiện hành: [Checkpoint 09/12](CHECKPOINT_2026-12-09.md#cập-nhật-tối-0912--sau-pr-72-hiện-hành). Ghi chú Mentor Duty 06/12 bên dưới là bản ghi theo lời Lead, giữ nguyên.
+> **Phần "Mốc 03/12" và "Trình bày tối 03/12" là lịch sử.** Hiện hành: [Checkpoint 11/12](CHECKPOINT_2026-12-11.md). Ghi chú Mentor Duty 06/12 bên dưới là bản ghi theo lời Lead, giữ nguyên.
 
 Mốc 03/12 đã báo cáo theo Lead; mục tiêu tiếp theo là MVP và số liệu thật, không thêm quy trình quản lý riêng.
 
@@ -34,3 +34,7 @@ Lead đã báo cáo tiến độ M0–M2 và công cụ CVAT. Ghi lại theo l�
 3. Ưu tiên nghiệm thu workflow CVAT được phép, rồi pilot gán tay so với dùng tool trên đoạn tương đương độ khó. Đo runtime riêng, tỷ lệ đạt dung sai guideline, số ID phải chỉnh/sửa visibility/bổ sung (tách Lost), thời gian review/chỉnh sửa và tổng thời gian từ seed đến Save; kiểm chất lượng cuối bằng reviewer độc lập. Giữ cùng tiêu chuẩn chất lượng, không coi NME thấp hay runtime giảm là bằng chứng tiết kiệm thời gian annotator. Chỉ lựa chọn phương pháp sau khi có bằng chứng phù hợp; không suy ra ngưỡng trade-off cố định từ lời mentor.
 
 Không phát sinh phân công mới, không mở quyền ghi DMD và không thay đổi code, protocol, gold hoặc prediction trong ghi chú này. Giữ scope đang giao; Lead chốt kế hoạch bổ sung trước khi giao việc. M3/M4 không chặn nghiệm thu MVP. Mốc Demo Day 17/12.
+
+## Mentor Duty — 10/12/2026
+
+Theo lời Lead: báo cáo thuần, mentor dành demo sản phẩm cho Chủ nhật 13/12. Mentor hỏi lý do không ghi nhóm thiếu điểm và gợi ý hình học, IoU kết hợp ngưỡng để hỗ trợ annotator/reseed. Chi tiết vùng IoU/ngưỡng chưa chốt. Xem checkpoint 11/12; không suy thành yêu cầu mở rộng AI model.
