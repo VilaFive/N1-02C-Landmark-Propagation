@@ -1,0 +1,419 @@
+{
+  "schema": "vf046-geometry-recovery-synthetic-v1",
+  "experimentId": "VF046-GREC-SYNTH-20261211-01",
+  "status": "SYNTHETIC_ONLY",
+  "seed": 461211,
+  "node": "v22.17.1",
+  "protocol": {
+    "thresholdsFixedInSource": true,
+    "holdoutUsedForSelection": false,
+    "correctIfErrorAtMostPx": 2,
+    "negativeCaseIsIneligibleAndIsNotCountedAsCorrect": true,
+    "memory": "NOT_MEASURED",
+    "note": "Synthetic coordinates; no DMD, gold, hidden labels, image payload or R02 artifacts."
+  },
+  "results": {
+    "G1": {
+      "dev": {
+        "eligible": 7,
+        "accepted": 3,
+        "correctAccepted": 3,
+        "precision": 1,
+        "recall": 0.42857142857142855,
+        "coverage": 0.42857142857142855,
+        "falseAccepted": 0,
+        "ineligibleAccepted": 0,
+        "rejectedEligible": 4,
+        "pckAt2": 0.42857142857142855,
+        "pckAt5": 0.42857142857142855,
+        "pckAt10": 0.42857142857142855,
+        "meanErrorPx": 0.4989478651888113,
+        "medianErrorPx": 0,
+        "p95ErrorPx": 1.4968435955664339,
+        "maxErrorPx": 1.4968435955664339,
+        "rows": [
+          {
+            "id": "d-translation-1",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-translation-2",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-rotation",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "d-scale",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 1.4968435955664339,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-similarity",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "d-one-outlier",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "d-two-outliers",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "d-insufficient-neighbors",
+            "eligible": false,
+            "status": "INSUFFICIENT_EVIDENCE",
+            "errorPx": null,
+            "correctAccepted": false
+          }
+        ]
+      },
+      "lockedSyntheticHoldout": {
+        "eligible": 4,
+        "accepted": 1,
+        "correctAccepted": 1,
+        "precision": 1,
+        "recall": 0.25,
+        "coverage": 0.25,
+        "falseAccepted": 0,
+        "ineligibleAccepted": 0,
+        "rejectedEligible": 3,
+        "pckAt2": 0.25,
+        "pckAt5": 0.25,
+        "pckAt10": 0.25,
+        "meanErrorPx": 0,
+        "medianErrorPx": 0,
+        "p95ErrorPx": 0,
+        "maxErrorPx": 0,
+        "rows": [
+          {
+            "id": "h-translation",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "h-similarity",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "h-one-outlier",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "h-two-outliers",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          }
+        ]
+      },
+      "runtimeDev": {
+        "unit": "ms/case; geometry-only",
+        "repeats": 20,
+        "casesPerSample": 800,
+        "mean": 0.005386218749999998,
+        "median": 0.0052296250000000025,
+        "p95": 0.007619625000000001
+      }
+    },
+    "G2": {
+      "dev": {
+        "eligible": 7,
+        "accepted": 5,
+        "correctAccepted": 5,
+        "precision": 1,
+        "recall": 0.7142857142857143,
+        "coverage": 0.7142857142857143,
+        "falseAccepted": 0,
+        "ineligibleAccepted": 0,
+        "rejectedEligible": 2,
+        "pckAt2": 0.7142857142857143,
+        "pckAt5": 0.7142857142857143,
+        "pckAt10": 0.7142857142857143,
+        "meanErrorPx": 6.861607637270864e-15,
+        "medianErrorPx": 7.105427357601002e-15,
+        "p95ErrorPx": 1.0048591735576161e-14,
+        "maxErrorPx": 1.0048591735576161e-14,
+        "rows": [
+          {
+            "id": "d-translation-1",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 7.105427357601002e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-translation-2",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-rotation",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 1.0048591735576161e-14,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-scale",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 1.0048591735576161e-14,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-similarity",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 7.105427357601002e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-one-outlier",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "d-two-outliers",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "d-insufficient-neighbors",
+            "eligible": false,
+            "status": "INSUFFICIENT_EVIDENCE",
+            "errorPx": null,
+            "correctAccepted": false
+          }
+        ]
+      },
+      "lockedSyntheticHoldout": {
+        "eligible": 4,
+        "accepted": 2,
+        "correctAccepted": 2,
+        "precision": 1,
+        "recall": 0.5,
+        "coverage": 0.5,
+        "falseAccepted": 0,
+        "ineligibleAccepted": 0,
+        "rejectedEligible": 2,
+        "pckAt2": 0.5,
+        "pckAt5": 0.5,
+        "pckAt10": 0.5,
+        "meanErrorPx": 3.972054645195637e-15,
+        "medianErrorPx": 0,
+        "p95ErrorPx": 7.944109290391274e-15,
+        "maxErrorPx": 7.944109290391274e-15,
+        "rows": [
+          {
+            "id": "h-translation",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "h-similarity",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 7.944109290391274e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "h-one-outlier",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          },
+          {
+            "id": "h-two-outliers",
+            "eligible": true,
+            "status": "RECOVERY_REJECTED",
+            "errorPx": null,
+            "correctAccepted": false
+          }
+        ]
+      },
+      "runtimeDev": {
+        "unit": "ms/case; geometry-only",
+        "repeats": 20,
+        "casesPerSample": 800,
+        "mean": 0.004697899999999997,
+        "median": 0.0036828749999999744,
+        "p95": 0.009545124999999998
+      }
+    },
+    "G3": {
+      "dev": {
+        "eligible": 7,
+        "accepted": 7,
+        "correctAccepted": 7,
+        "precision": 1,
+        "recall": 1,
+        "coverage": 1,
+        "falseAccepted": 0,
+        "ineligibleAccepted": 0,
+        "rejectedEligible": 0,
+        "pckAt2": 1,
+        "pckAt5": 1,
+        "pckAt10": 1,
+        "meanErrorPx": 6.4237398889651176e-15,
+        "medianErrorPx": 7.105427357601002e-15,
+        "p95ErrorPx": 1.0048591735576161e-14,
+        "maxErrorPx": 1.0048591735576161e-14,
+        "rows": [
+          {
+            "id": "d-translation-1",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 7.105427357601002e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-translation-2",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-rotation",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 1.0048591735576161e-14,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-scale",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 1.0048591735576161e-14,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-similarity",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 7.105427357601002e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-one-outlier",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 7.105427357601002e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-two-outliers",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 3.552713678800501e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "d-insufficient-neighbors",
+            "eligible": false,
+            "status": "INSUFFICIENT_EVIDENCE",
+            "errorPx": null,
+            "correctAccepted": false
+          }
+        ]
+      },
+      "lockedSyntheticHoldout": {
+        "eligible": 4,
+        "accepted": 4,
+        "correctAccepted": 4,
+        "precision": 1,
+        "recall": 1,
+        "coverage": 1,
+        "falseAccepted": 0,
+        "ineligibleAccepted": 0,
+        "rejectedEligible": 0,
+        "pckAt2": 1,
+        "pckAt5": 1,
+        "pckAt10": 1,
+        "meanErrorPx": 5.5387410013983194e-15,
+        "medianErrorPx": 0,
+        "p95ErrorPx": 1.4210854715202004e-14,
+        "maxErrorPx": 1.4210854715202004e-14,
+        "rows": [
+          {
+            "id": "h-translation",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "h-similarity",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 7.944109290391274e-15,
+            "correctAccepted": true
+          },
+          {
+            "id": "h-one-outlier",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 0,
+            "correctAccepted": true
+          },
+          {
+            "id": "h-two-outliers",
+            "eligible": true,
+            "status": "RECOVERY_PROPOSAL",
+            "errorPx": 1.4210854715202004e-14,
+            "correctAccepted": true
+          }
+        ]
+      },
+      "runtimeDev": {
+        "unit": "ms/case; geometry-only",
+        "repeats": 20,
+        "casesPerSample": 800,
+        "mean": 0.014146681250000005,
+        "median": 0.013336375000000018,
+        "p95": 0.018743875000000045
+      }
+    }
+  }
+}

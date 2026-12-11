@@ -1,0 +1,7 @@
+metric,condition,value,unit,denominator,protocol_revision,qc_status,notes
+active_time,manual,,,,,,
+active_time,assisted,,,,,,
+corrections_per_frame,manual,,,,,,
+corrections_per_frame,assisted,,,,,,
+qc_final,manual,,,,,,
+qc_final,assisted,,,,,,

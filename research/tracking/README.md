@@ -1,8 +1,17 @@
 # Nghiên cứu tracking M0–M2
 
-## Trạng thái R02 — 09/12/2026
+## Prototype nghiên cứu VF-046 — 11/12/2026
 
-R02 đã thực thi theo phê duyệt Lead; artifact private ghi nhận hoàn tất freeze và kiểm tra toàn vẹn. Báo cáo chi tiết, sequence/method metrics, runtime và checksum chưa công bố vì quyền công bố aggregate chưa được xác nhận. NME/PCK/gold coverage và đánh giá độc lập còn chờ; không đổi defaults và không chạy lại. Xem [báo cáo R02 đã khử nhạy cảm](./VF046_R02_REAL_DATA_REPORT.md), [báo cáo preflight](./R02_PREFLIGHT_REPORT.md) và [bàn giao đánh giá](./FROZEN_REAL_EVALUATION_HANDOFF.vi.md).
+- [Geometry Recovery G1–G3, affine có điều kiện và benchmark synthetic](./GEOMETRY_RECOVERY_REPORT.vi.md): module tách khỏi M2/extension; không có accuracy DMD; ID 7 S01 còn chờ artifact diagnostic gốc có ACL để xác minh độc lập.
+- [Phase 2 procedural benchmark protocol](./PHASE2_RECOVERY_PROTOCOL_20261211.md) và frozen result [JSON](./phase2-synthetic-results-20261211.json): 200 dev, 100 locked synthetic holdout, 120-frame stress path; G3 comparator và bốn proposal-only candidates. Không chọn candidate để tích hợp.
+- Confusion audit hậu kiểm chỉ đọc frozen case rows: [JSON](./phase2-confusion-matrix-audit-20261211.json), `node research/tracking/audit-phase2-confusion.mjs`; không chạy candidate hay mở/tune holdout.
+- Tái lập Phase 2: `node --test research/tracking/phase2-recovery.test.mjs` rồi `node research/tracking/run-phase2-synthetic.mjs` chỉ khi tạo experiment mới với protocol mới; runner hiện từ chối ghi đè frozen output.
+- Tái lập prototype: `node --test research/tracking/geometry-recovery.test.mjs` và `node --test research/tracking/id7-diagnostic-fixture.test.mjs`; runner geometry synthetic chỉ chạy với output path mới. Không chạy lại R02.
+- [Final handoff/Demo Day](./FINAL_TRACKING_HANDOFF_20261211.vi.md) và [pilot summary/chart templates](./PILOT_DEMO_SUMMARY_TEMPLATE.vi.md), [CSV](./PILOT_DEMO_CHART_TEMPLATE.csv); các template chưa chứa số liệu pilot.
+
+## Trạng thái R02 — cập nhật theo checkpoint 11/12/2026
+
+Theo checkpoint 11/12, R02 evaluator đã chạy trên 60 gold, exit 0 và final preflight PASS theo báo cáo Hạ/Claude. Aggregate NME/common NME/PCK/coverage đã được báo cáo; Hạ còn nghiệm thu độc lập. Không chạy lại, không đọc gold, không sửa freeze, không khẳng định M2 chính xác hơn M1. Quyền publication ngoài aggregate được Lead cho phép còn cần xác nhận riêng. Xem [báo cáo R02](./VF046_R02_REAL_DATA_REPORT.md), [báo cáo preflight](./R02_PREFLIGHT_REPORT.md) và [bàn giao evaluator](./FROZEN_REAL_EVALUATION_HANDOFF.vi.md).
 
 ## Các lần sửa audit — 08/12/2026
 
