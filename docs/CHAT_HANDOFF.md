@@ -1,4 +1,10 @@
-# Checkpoint hiện hành — 09/12/2026 (tối, sau PR #72)
+# Handoff hiện hành — 11/12/2026
+
+**Đọc [Checkpoint bàn giao 11/12](CHECKPOINT_2026-12-11.md) trước.** Demo Day Chủ nhật 13/12. Main sau PR #76: extension 0.10.2 đã nghiệm thu kỹ thuật, native Apply có quyền; R02 đã chấm 60 gold theo báo cáo Claude, chờ Hạ nghiệm thu độc lập; pilot chưa đo, task đã tạo. Không sử dụng snapshot bên dưới để giao việc mới hoặc xác định capability hiện tại.
+
+---
+
+# Snapshot lịch sử — 09/12/2026 (tối, sau PR #72)
 
 Đọc [Checkpoint Build Phase 09/12](CHECKPOINT_2026-12-09.md), mục "Cập nhật tối 09/12", trước khi nhận việc. Thuật ngữ: [GLOSSARY](GLOSSARY.md). Các số liệu dưới đây là báo cáo của Lead/thành viên, chưa phải kiểm lại artifact, trừ khi ghi "đã kiểm".
 

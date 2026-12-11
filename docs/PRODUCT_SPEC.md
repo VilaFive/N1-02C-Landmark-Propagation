@@ -1,3 +1,5 @@
+> **Cập nhật 11/12:** [Checkpoint hiện hành](CHECKPOINT_2026-12-11.md) và [Annotator Guide](ANNOTATOR_GUIDE.md) mô tả capability 0.10.2. Những mô tả DMD read-only hoặc Apply chỉ synthetic dưới đây nếu còn là chính sách lịch sử, không áp dụng cho job local đã cấp grant hợp lệ.
+
 # Sản phẩm và MVP
 
 ## Đề chính thức
