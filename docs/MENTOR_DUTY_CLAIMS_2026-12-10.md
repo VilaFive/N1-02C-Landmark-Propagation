@@ -1,3 +1,5 @@
+> **Snapshot lịch sử, không dùng làm claim hiện hành.** Đọc [Checkpoint 11/12](CHECKPOINT_2026-12-11.md) để biết capability 0.10.2, R02, pilot và deadline 13/12. Các ngày 17/12 bên dưới là kế hoạch cũ.
+
 # Mentor Duty 10/12 và Demo Day 17/12 — bảng claim và bằng chứng
 
 Lead đã review hướng recovery (09/12/2026, main `19d4157`); bảng cập nhật theo chỉnh sửa cuối, vẫn là tài liệu làm việc. Mỗi claim chỉ được nói theo cột "Câu được phép". Cột "Trạng thái": **Đã kiểm** (đã xác minh từ artifact/test), **Theo báo cáo** (người/agent báo, chưa kiểm lại), **Synthetic** (chỉ fixture), **Chưa có**. Thuật ngữ: [GLOSSARY](GLOSSARY.md). Phân biệt khi trình bày: synthetic demo, DMD thật, CI PASS, browser smoke, pilot người dùng, evaluation accuracy — không dùng cái này thay cái kia.
