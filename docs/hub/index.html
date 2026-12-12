@@ -112,7 +112,7 @@
 <section id="demo">
   <div class="wrap">
     <h2>Interactive Demo: chạy tracker thật trong trình duyệt</h2>
-    <p class="lead-sm">Sandbox này gọi <strong>đúng mã tracker M0/M1/M2</strong> của extension 0.10.2 (qc-core chép nguyên byte từ extension-build <code>c69d6cb</code>) trên một <strong>fixture synthetic</strong> tự sinh: khuôn mặt vẽ thủ tục với 50 landmark, chuyển động đã biết, và một vật che trượt vào từ frame 6. Không dùng ảnh DMD, gold hay prediction riêng.</p>
+    <p class="lead-sm">Sandbox này gọi <strong>mã tracker M0/M1/M2 của extension 0.10.2</strong> (qc-core chép nguyên byte từ extension-build <code>c69d6cb</code>): <code>trackPairWithDiagnostics</code> cho M1/M2 và <code>createCopyTracker</code> cho M0, trên từng cặp frame liên tiếp. Sandbox <strong>không</strong> chạy StepTracker, lineage hay workflow native CVAT của extension. Dữ liệu là một <strong>fixture synthetic</strong> tự sinh: khuôn mặt vẽ thủ tục với 50 landmark, chuyển động đã biết, và một vật che trượt vào từ frame 6. Không dùng ảnh DMD, gold hay prediction riêng.</p>
     <div class="sandbox" id="sandbox">
       <div class="sb-stage">
         <canvas width="480" height="360" aria-label="Frame synthetic cùng landmark proposal"></canvas>
@@ -149,7 +149,7 @@
       </table>
     </div>
     <div class="callout">
-      <strong>Sandbox khác workflow thật ra sao?</strong> Sandbox nối từng cặp frame liên tiếp, không reseed, không có nhãn native. Trên CVAT, extension dùng cùng lõi tracker nhưng chỉ chạy với job có tệp quyền; người gán Apply theo nhóm/frame/batch, rà visibility, chỉnh và Save bằng CVAT. Kết quả trên fixture synthetic không ước lượng độ chính xác trên DMD.
+      <strong>Sandbox khác workflow thật ra sao?</strong> Sandbox chỉ gọi <code>trackPairWithDiagnostics</code>/<code>createCopyTracker</code> cho từng cặp frame và nối đề xuất sang cặp kế tiếp (open-loop): không StepTracker, không lineage, không reseed, không nhãn native, không Apply. Trên CVAT, extension dùng cùng lõi Lucas–Kanade qua StepTracker và chỉ chạy với job có tệp quyền; người gán Apply theo nhóm/frame/batch, rà visibility, chỉnh và Save bằng CVAT. Kết quả trên fixture synthetic không ước lượng độ chính xác trên DMD.
     </div>
   </div>
 </section>
@@ -255,17 +255,6 @@
       <li>M1 và M2 giống nhau trên dev. Ở S03, M2 bỏ thêm 30 điểm gold-occluded; trên 782 điểm chung hai phương pháp như nhau. <strong>Không kết luận M2 chính xác hơn M1.</strong></li>
       <li>Mỗi sequence 20 gold, một khuôn mặt, chưa có khoảng tin cậy thống kê. Số liệu làm tròn từ báo cáo chấm, chờ nghiệm thu độc lập.</li>
     </ul>
-    <h3>P0: 8 gold dev, cùng session <span class="badge badge-ok">Đã nghiệm thu 06/12</span></h3>
-    <div class="table-wrap">
-      <table class="data num">
-        <thead><tr><th scope="col">Method</th><th scope="col">Coverage</th><th scope="col">NME common support (389 điểm)</th><th scope="col">Pixel mean / median</th></tr></thead>
-        <tbody>
-          <tr><td>M0</td><td>100.0%</td><td>21.37%</td><td>20.4 / 12.4</td></tr>
-          <tr><td>M1</td><td>97.49%</td><td>4.23%</td><td>4.1 / 3.1</td></tr>
-          <tr><td>M2</td><td>97.49%</td><td>4.23%</td><td>4.1 / 3.1</td></tr>
-        </tbody>
-      </table>
-    </div>
     <p class="note"><strong>Pilot người gán:</strong> chưa đo. Chưa có số liệu thời gian gán hoặc số điểm phải sửa; không suy ra từ runtime thuật toán.</p>
   </div>
 </section>
@@ -321,7 +310,8 @@
 <section id="video" class="band">
   <div class="wrap">
     <h2>Video demo</h2>
-    <div class="pending" role="note">
+    <!-- LINK VIDEO: thay khối .pending này bằng link video thật sau khi upload và kiểm bằng cửa sổ ẩn danh. -->
+    <div class="pending" role="note" id="video-link">
       <span class="badge badge-pending">PENDING</span>
       <p>Video demo đang được quay: Product Hub → tải extension → CVAT với dữ liệu được phép → seed → tracking → Apply / Batch Apply → rà soát → Save → reseed. Link sẽ được cập nhật tại đây.</p>
     </div>
@@ -336,7 +326,7 @@
         <thead><tr><th scope="col">Hạng mục</th><th scope="col">Trạng thái</th></tr></thead>
         <tbody>
           <tr><td>M0, M1, M2 trong extension</td><td><span class="badge badge-ok">Production</span></td></tr>
-          <tr><td>Geometry Recovery, conditioned affine, NCC/IoU (Nguyễn Thanh Quang)</td><td><span class="badge badge-warn">Prototype synthetic · NO_GO production</span></td></tr>
+          <tr><td>Geometry Recovery, conditioned affine, NCC/IoU (nhánh Tracking)</td><td><span class="badge badge-warn">Prototype synthetic · NO_GO production</span></td></tr>
           <tr><td>Phase 2 candidates G3, P2-GLOBAL-R1: đo false recovery trên synthetic holdout</td><td><span class="badge badge-warn">Chưa đạt tiêu chí</span></td></tr>
           <tr><td>VF50-STGR: học quan hệ không gian–thời gian trên đồ thị 50 landmark, có đầu ra độ bất định và từ chối</td><td><span class="badge badge-pending">Mới ở mức thiết kế</span></td></tr>
           <tr><td>TAPNext++ / TAPIR cho tracking dài hạn và tái phát hiện sau che khuất</td><td><span class="badge badge-pending">Hướng nghiên cứu tiếp theo</span></td></tr>
@@ -350,19 +340,20 @@
 <section id="nhom" class="band">
   <div class="wrap">
     <h2>Nhóm VilaFive và tài liệu</h2>
+    <p class="muted">Nhóm 5 thành viên, AI20K Build Phase K5. Trang chỉ ghi vai trò.</p>
     <ul class="team">
-      <li><strong>Phạm Hải</strong><span>Lead · Tích hợp sản phẩm</span></li>
-      <li><strong>Nguyễn Thanh Quang</strong><span>Tracking · Geometry Recovery</span></li>
-      <li><strong>Nguyễn Nhật Hạ</strong><span>Đánh giá · QC gold · Evaluator</span></li>
-      <li><strong>Phạm Văn Dương</strong><span>Kiểm tra hình học · Pilot người gán</span></li>
-      <li><strong>Lê Trần Phi Hùng</strong><span>Nghiên cứu ca khó</span></li>
+      <li><strong>Lead</strong><span>Tích hợp sản phẩm</span></li>
+      <li><strong>Tracking</strong><span>M0–M2 · Geometry Recovery</span></li>
+      <li><strong>Đánh giá</strong><span>QC gold · Evaluator</span></li>
+      <li><strong>Hình học</strong><span>Guideline · Pilot người gán</span></li>
+      <li><strong>Ca khó</strong><span>Phân tích giới hạn</span></li>
     </ul>
     <div class="table-wrap">
       <table class="data compact">
         <thead><tr><th scope="col">Tài liệu</th><th scope="col">Trạng thái</th></tr></thead>
         <tbody>
-          <tr><td>Slide Demo Day</td><td><span class="badge badge-pending">PENDING</span></td></tr>
-          <tr><td>Video demo</td><td><span class="badge badge-pending">PENDING</span></td></tr>
+          <tr id="slides-link"><td>Slide Demo Day</td><td><span class="badge badge-pending">PENDING</span></td></tr><!-- LINK SLIDE -->
+          <tr><td>Video demo</td><td><span class="badge badge-pending">PENDING</span></td></tr><!-- LINK VIDEO (bảng) -->
           <tr><td>Hướng dẫn cài đặt và sử dụng</td><td>Mục <a href="#bat-dau">Bắt đầu nhanh</a> trên trang này</td></tr>
           <tr><td>Mã nguồn, guideline VF50-BP1, báo cáo kỹ thuật</td><td>Repo private của nhóm; cấp quyền đọc khi BTC yêu cầu</td></tr>
         </tbody>

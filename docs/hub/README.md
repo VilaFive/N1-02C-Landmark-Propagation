@@ -14,3 +14,6 @@ Mở `http://localhost:8765/`. Script chép site vào `dist/hub` (ignored), ché
 ## Deploy
 
 `dist/hub` là site tĩnh hoàn chỉnh (có `.nojekyll`). Chỉ đưa lên hosting công khai sau khi Lead duyệt nội dung, quyền phân phối package và phạm vi số liệu. Video, slide và thumbnail đang ghi PENDING; cập nhật link thật khi có, không dùng link giả.
+
+## Cập nhật link video, slide
+Trong `index.html`, tìm comment `LINK VIDEO` (khối `#video-link` và dòng bảng tài liệu) và `LINK SLIDE` (dòng `#slides-link`). Thay badge PENDING bằng link thật chỉ sau khi đã mở được link bằng cửa sổ ẩn danh. Build lại rồi triển khai lại `dist/hub`.
