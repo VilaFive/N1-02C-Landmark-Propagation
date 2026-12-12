@@ -11,7 +11,9 @@ Hiện trạng 11/12: extension 0.10.2 hỗ trợ native Apply trên CVAT local 
 - [Sản phẩm và MVP](docs/PRODUCT_SPEC.md) · [Hướng dẫn người gán](docs/ANNOTATOR_GUIDE.md) · [Thuật ngữ](docs/GLOSSARY.md) · [Đánh giá](docs/BENCHMARK.md) · [Dữ liệu](docs/DATA_HANDOFF.md)
 
 ## Cài và chạy
-Người dùng: clone riêng branch `extension-build`, Load unpacked trên Chrome/Edge; cập nhật bằng git pull → Reload → refresh CVAT. [Hướng dẫn](docs/INSTALL_EXTENSION.md).
+**Tải extension 0.10.2 (bản bàn giao Demo Day, link nội bộ cần quyền repo):** [ZIP cố định theo commit](https://github.com/VilaFive/N1-02C-Landmark-Propagation/archive/c69d6cb12a178b50e6ea8b346dec4252204b4c74.zip) · [Bắt đầu nhanh](docs/QUICK_START.vi.md). Cần CVAT local 2.83.0 tại localhost:8080 và tệp quyền do Lead cấp.
+
+Người dùng Git: clone riêng branch `extension-build`, Load unpacked trên Chrome/Edge; cập nhật bằng git pull → Reload → refresh CVAT. [Hướng dẫn](docs/INSTALL_EXTENSION.md).
 
 Dev: Git, Node.js 22+, Python 3.11+ khi cần. `npm ci`, `npm run build`, `npm test`. [Quy tắc agent](AGENTS.md).
 
