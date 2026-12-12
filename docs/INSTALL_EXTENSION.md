@@ -1,6 +1,6 @@
 # Cài và cập nhật VilaFive
 
-Cần Git (hoặc GitHub Desktop), quyền vào repo private và Chrome/Edge cho phép Developer mode. Không cần Node.js, Python, ZIP, giải nén hay chạy script cho người chỉ dùng extension.
+Cần Git (hoặc GitHub Desktop), quyền vào repo private và Chrome/Edge cho phép Developer mode. Không cần Node.js, Python hay chạy script cho người chỉ dùng extension. Không dùng Git: tải ZIP bản 0.10.2 cố định theo commit, xem [QUICK_START](QUICK_START.vi.md).
 
 ## Cài lần đầu
 Phần phân phối đã merge và branch `extension-build` đã xuất thành công. Cài demo hiện tại bằng:
