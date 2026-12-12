@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 690" role="img" aria-labelledby="title desc">
+<title id="title">Kiến trúc VilaFive 0.10.2</title>
+<desc id="desc">CVAT local, quyền đọc, seed, tracker, proposal và lineage, review, quyền Apply, writer native và Save; evaluator offline và sandbox synthetic riêng.</desc>
+<rect width="1280" height="690" fill="#0b1220"/>
+<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#2dd4bf"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#e6edf7"><text x="36" y="50" font-size="27" font-weight="bold">VilaFive 0.10.2 · kiến trúc browser-local</text>
+<g fill="#131f36" stroke="#2dd4bf" stroke-width="2">
+<rect x="35" y="100" width="260" height="120" rx="8"/><rect x="360" y="100" width="260" height="120" rx="8"/><rect x="685" y="100" width="260" height="120" rx="8"/><rect x="1010" y="100" width="235" height="120" rx="8"/>
+<rect x="35" y="320" width="260" height="120" rx="8"/><rect x="360" y="320" width="260" height="120" rx="8"/><rect x="685" y="320" width="260" height="120" rx="8"/><rect x="1010" y="320" width="235" height="120" rx="8"/>
+<rect x="35" y="520" width="545" height="110" rx="8"/><rect x="700" y="520" width="545" height="110" rx="8"/>
+</g>
+<g font-size="20"><text x="55" y="140">CVAT 2.83.0 local</text><text x="55" y="175" font-size="16">Ảnh + seed native</text><text x="380" y="140">Quyền đọc / adapter</text><text x="380" y="175" font-size="16">Đúng job và frame</text><text x="705" y="140">Tracker M0 / M1 / M2</text><text x="705" y="175" font-size="16">Copy · LK · FB</text><text x="1030" y="140">Proposal / lineage</text><text x="1030" y="175" font-size="16">Lost / stale</text>
+<text x="55" y="360">CVAT Save / reseed</text><text x="55" y="395" font-size="16">Người gán quyết định</text><text x="380" y="360">Native writer</text><text x="380" y="395" font-size="16">Apply / Batch Apply</text><text x="705" y="360">Quyền ghi theo job</text><text x="705" y="395" font-size="16">Phạm vi / mục đích / tài khoản</text><text x="1030" y="360">Annotator review</text><text x="1030" y="395" font-size="16">Vị trí + visibility</text>
+<text x="55" y="560">Evaluator độc lập · offline</text><text x="55" y="594" font-size="16">Freeze + gold được duyệt → metric theo split</text><text x="720" y="560">Product Hub sandbox · synthetic</text><text x="720" y="594" font-size="16">Pairwise; không StepTracker, CVAT, Apply hoặc nhãn native</text></g>
+<g stroke="#2dd4bf" stroke-width="3" fill="none" marker-end="url(#arrow)"><path d="M295 160H350"/><path d="M620 160H675"/><path d="M945 160H1000"/><path d="M1125 220V310"/><path d="M1010 380H955"/><path d="M685 380H630"/><path d="M360 380H305"/><path d="M165 320V230"/></g>
+<text x="36" y="665" font-size="16" fill="#9fb0c8">Extension không tự Save; gold/QC/Manual/R02 không Apply. Dữ liệu thật ngoài Git và chỉ dùng theo quyền.</text></g></svg>
