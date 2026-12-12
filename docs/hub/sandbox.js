@@ -68,16 +68,47 @@ function arcPoints(x0, x1, yBase, lift, n) {
   });
 }
 
-// Driver's left appears on the image right (anatomical sides, as in VF50-BP1).
-function baseLandmarks() {
+// VF50-BP1 semantic order. Driver's left appears on the image right (frontal, not mirrored).
+// Eye and lip rings run along the upper edge from image right to image left, then back along
+// the lower edge.
+function lidY(cx, cy, rx, ry, x, upper) {
+  const u = Math.max(0, 1 - ((x - cx) / rx) ** 2);
+  return cy + (upper ? -1 : 1) * ry * Math.sqrt(u);
+}
+
+function ring(cx, cy, rx, ry, upperFractions, lowerFractions) {
+  const right = cx + rx;
+  const left = cx - rx;
+  const at = (f, upper) => {
+    const x = right - (right - left) * f;
+    return { x, y: lidY(cx, cy, rx, ry, x, upper) };
+  };
   return [
-    ...arcPoints(262, 318, 128, 12, 5),
-    ...arcPoints(162, 218, 128, 12, 5),
-    ...Array.from({ length: 4 }, (_, i) => ({ x: 240, y: 146 + i * 20 })),
-    ...ellipsePoints(290, 158, 24, 10, 8),
-    ...ellipsePoints(190, 158, 24, 10, 8),
-    ...ellipsePoints(240, 252, 46, 19, 12),
-    ...ellipsePoints(240, 252, 30, 6, 8),
+    { x: right, y: cy },
+    ...upperFractions.map(f => at(f, true)),
+    { x: left, y: cy },
+    ...lowerFractions.map(f => at(f, false)),
+  ];
+}
+
+export function baseLandmarks() {
+  const quarter = [0.25, 0.5, 0.75];
+  const back = [0.75, 0.5, 0.25];
+  return [
+    // 0-4 longmaytrai: 0 outer tail of the driver's left brow -> 4 inner head.
+    ...arcPoints(318, 262, 128, 12, 5),
+    // 5-9 longmayphai: 5 inner head of the driver's right brow -> 9 outer tail.
+    ...arcPoints(218, 162, 128, 12, 5),
+    // 10-13 songmui: 10 between the inner eye corners, 11/12 along the bridge, 13 nose tip.
+    ...Array.from({ length: 4 }, (_, i) => ({ x: 240, y: 158 + i * 18 })),
+    // 14-21 mattrai: 14 outer corner, 15-17 upper lid outer->inner, 18 inner corner, 19-21 lower lid inner->outer.
+    ...ring(290, 158, 24, 10, quarter, back),
+    // 22-29 matphai: 22 inner corner, 23-25 upper lid inner->outer, 26 outer corner, 27-29 lower lid outer->inner.
+    ...ring(190, 158, 24, 10, quarter, back),
+    // 30-41 moingoai: 30 driver's left corner, 31-35 upper edge at 0.18/0.36/0.50/0.66/0.84, 36 right corner, 37-41 lower edge back.
+    ...ring(240, 252, 46, 19, [0.18, 0.36, 0.5, 0.66, 0.84], [5 / 6, 4 / 6, 3 / 6, 2 / 6, 1 / 6]),
+    // 42-49 moitrong: 42 left corner, 43-45 inner upper at 1/4, 1/2, 3/4, 46 right corner, 47-49 inner lower back.
+    ...ring(240, 252, 30, 6, quarter, back),
   ];
 }
 
@@ -259,7 +290,9 @@ function summarize(fixture, steps) {
   let errSum = 0;
   let errN = 0;
   let hiddenProposed = 0;
+  let hiddenSlots = 0;
   for (let t = 1; t < steps.length; t++) {
+    hiddenSlots += fixture[t].truth.filter(p => p.hidden).length;
     for (const p of steps[t].points) {
       if (!p.position) continue;
       proposed++;
@@ -274,6 +307,7 @@ function summarize(fixture, steps) {
     coverage: proposed / (50 * (steps.length - 1)),
     meanError: errN ? errSum / errN : null,
     hiddenProposed,
+    hiddenSlots,
     totalMs: times.reduce((a, b) => a + b, 0),
     medianMs: times[Math.floor(times.length / 2)],
   };
@@ -359,10 +393,11 @@ export async function initSandbox(root) {
     }
     const step = steps[t];
     const proposed = step.points.filter(p => p.position).length;
-    const hidden = fixture[t].truth.filter(p => p.hidden).length;
+    const hiddenIds = fixture[t].truth.map((p, id) => (p.hidden ? id : -1)).filter(id => id >= 0);
+    const hiddenWithProposal = hiddenIds.filter(id => step.points[id].position).length;
     frameOut.textContent = t === 0
       ? "Seed: 50/50 landmark."
-      : `Proposal ${proposed}/50 · lost ${50 - proposed} · bị vật che ${hidden} · thời gian cặp frame ${step.ms.toFixed(1)} ms`;
+      : `Proposal ${proposed}/50 · lost ${50 - proposed} · điểm bị che theo ground truth: ${hiddenIds.length}, trong đó vẫn có proposal: ${hiddenWithProposal} · thời gian cặp frame ${step.ms.toFixed(1)} ms`;
     const counts = new Map();
     for (const [id, reason] of Object.entries(step.reasons)) {
       if (!counts.has(reason)) counts.set(reason, []);
@@ -385,7 +420,7 @@ export async function initSandbox(root) {
       const r = results[m];
       const tr = document.createElement("tr");
       const cells = r
-        ? [m.toUpperCase(), `${(r.coverage * 100).toFixed(1)}%`, r.meanError === null ? "N/A" : `${r.meanError.toFixed(2)} px`, String(r.hiddenProposed), `${r.totalMs.toFixed(0)} ms`, `${r.medianMs.toFixed(1)} ms`]
+        ? [m.toUpperCase(), `${(r.coverage * 100).toFixed(1)}%`, r.meanError === null ? "N/A" : `${r.meanError.toFixed(2)} px`, `${r.hiddenProposed} / ${r.hiddenSlots}`, `${r.totalMs.toFixed(0)} ms`, `${r.medianMs.toFixed(1)} ms`]
         : [m.toUpperCase(), "—", "—", "—", "—", "—"];
       for (const c of cells) {
         const td = document.createElement("td");
