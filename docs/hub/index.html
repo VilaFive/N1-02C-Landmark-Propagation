@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VilaFive — Landmark Propagation cho CVAT</title>
+<meta name="description" content="VilaFive: extension Chrome/Edge lan truyền 50 landmark khuôn mặt qua các frame video trong CVAT. AI20K Build Phase K5 — N1-02C.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Bỏ qua tới nội dung</a>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top" aria-label="VilaFive, về đầu trang">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 6l12 20L28 6" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><circle cx="4" cy="6" r="2.6" fill="#f8fafc"/><circle cx="16" cy="26" r="2.6" fill="#f8fafc"/><circle cx="28" cy="6" r="2.6" fill="#f8fafc"/></svg>
+      <span>VilaFive</span>
+    </a>
+    <nav aria-label="Mục chính">
+      <ul class="nav">
+        <li><a href="#van-de">Bài toán</a></li>
+        <li><a href="#demo">Demo</a></li>
+        <li><a href="#tai">Tải</a></li>
+        <li><a href="#bat-dau">Cài đặt</a></li>
+        <li><a href="#ket-qua">Kết quả</a></li>
+        <li><a href="#kien-truc">Kiến trúc</a></li>
+        <li><a href="#video">Video</a></li>
+        <li><a href="#nhom">Nhóm</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">AI20K Build Phase K5 · Đề tài N1-02C</p>
+      <h1>Đặt 50 landmark ở một frame. VilaFive đề xuất cho các frame tiếp theo.</h1>
+      <p class="lead">Extension Chrome/Edge cho <strong>CVAT</strong>: lan truyền landmark khuôn mặt qua video bằng optical flow chạy ngay trong trình duyệt. Người gán Apply đề xuất thành nhãn native, rà soát, chỉnh sửa và tự Save.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#tai">Tải extension 0.10.2</a>
+        <a class="btn" href="#demo">Thử thuật toán trong trình duyệt</a>
+      </div>
+      <ul class="facts">
+        <li><span>Phiên bản</span><strong>0.10.2</strong></li>
+        <li><span>CVAT</span><strong>2.83.0 local</strong></li>
+        <li><span>Thuật toán mặc định</span><strong>M2: LK + kiểm tra thuận–ngược</strong></li>
+        <li><span>Dữ liệu</span><strong>Không rời máy người gán</strong></li>
+      </ul>
+    </div>
+    <figure class="hero-art" aria-label="Minh họa: seed ở frame t, đề xuất ở frame t+1 và t+2, một điểm bị từ chối">
+      <svg viewBox="0 0 420 300" role="img" aria-labelledby="hero-title">
+        <title id="hero-title">Seed ở frame t được lan truyền sang frame t+1 và t+2</title>
+        <g font-family="ui-monospace, Consolas, monospace" font-size="11" fill="#9fb0c8">
+          <rect x="8" y="40" width="170" height="210" rx="6" fill="#111a2e" stroke="#2a3a57"/>
+          <rect x="125" y="25" width="170" height="210" rx="6" fill="#111a2e" stroke="#2a3a57"/>
+          <rect x="242" y="10" width="170" height="210" rx="6" fill="#132036" stroke="#2dd4bf" stroke-opacity=".6"/>
+          <text x="16" y="266">frame t · seed</text>
+          <text x="133" y="251">t+1 · proposal</text>
+          <text x="250" y="236">t+2 · proposal</text>
+        </g>
+        <g fill="none" stroke="#33445f" stroke-width="1.5">
+          <ellipse cx="327" cy="115" rx="58" ry="78"/>
+        </g>
+        <g fill="#2dd4bf">
+          <circle cx="300" cy="88" r="3"/><circle cx="312" cy="84" r="3"/><circle cx="324" cy="86" r="3"/>
+          <circle cx="344" cy="86" r="3"/><circle cx="356" cy="84" r="3"/>
+          <circle cx="303" cy="103" r="3"/><circle cx="315" cy="100" r="3"/><circle cx="315" cy="106" r="3"/>
+          <circle cx="341" cy="103" r="3"/><circle cx="353" cy="100" r="3"/><circle cx="353" cy="106" r="3"/>
+          <circle cx="327" cy="112" r="3"/><circle cx="327" cy="124" r="3"/><circle cx="327" cy="136" r="3"/>
+          <circle cx="306" cy="160" r="3"/><circle cx="317" cy="154" r="3"/><circle cx="327" cy="152" r="3"/><circle cx="337" cy="154" r="3"/><circle cx="348" cy="160" r="3"/>
+          <circle cx="317" cy="166" r="3"/><circle cx="327" cy="168" r="3"/><circle cx="337" cy="166" r="3"/>
+        </g>
+        <g stroke="#f87171" stroke-width="2"><path d="M364 80l7 7M371 80l-7 7"/></g>
+        <text x="262" y="210" font-family="system-ui, sans-serif" font-size="11" fill="#fca5a5">× lost → người gán bổ sung</text>
+        <g fill="#f8fafc" opacity=".85">
+          <circle cx="60" cy="120" r="2.6"/><circle cx="72" cy="116" r="2.6"/><circle cx="84" cy="118" r="2.6"/><circle cx="104" cy="118" r="2.6"/><circle cx="116" cy="116" r="2.6"/>
+          <circle cx="63" cy="136" r="2.6"/><circle cx="75" cy="133" r="2.6"/><circle cx="101" cy="136" r="2.6"/><circle cx="113" cy="133" r="2.6"/>
+          <circle cx="88" cy="146" r="2.6"/><circle cx="88" cy="158" r="2.6"/>
+          <circle cx="70" cy="190" r="2.6"/><circle cx="88" cy="184" r="2.6"/><circle cx="106" cy="190" r="2.6"/><circle cx="88" cy="198" r="2.6"/>
+        </g>
+        <path d="M180 140 C 205 130, 215 125, 236 118" stroke="#2dd4bf" stroke-width="1.5" fill="none" marker-end="url(#arrow)"/>
+        <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2dd4bf"/></marker></defs>
+      </svg>
+    </figure>
+  </div>
+</section>
+
+<section id="van-de" class="band">
+  <div class="wrap">
+    <h2>Bài toán và giá trị cho người gán</h2>
+    <div class="cols-3">
+      <div>
+        <h3>Bài toán</h3>
+        <p>Gán nhãn landmark khuôn mặt trên video tài xế (DMD) theo chuẩn <strong>VF50-BP1</strong>: 7 nhóm, 50 điểm mỗi frame. Đặt lại từng điểm qua hàng trăm frame gần giống nhau tốn nhiều thao tác lặp.</p>
+      </div>
+      <div>
+        <h3>Giải pháp</h3>
+        <p>Người gán tạo <strong>seed</strong> ở một frame. Tracker <strong>Lucas–Kanade pyramidal</strong> lan truyền sang frame kế tiếp. M2 thêm kiểm tra <strong>forward–backward</strong> và lọc khớp mơ hồ, từ chối điểm không chắc chắn thay vì đoán.</p>
+      </div>
+      <div>
+        <h3>Người gán luôn kiểm soát</h3>
+        <p>Đề xuất chỉ trở thành nhãn khi người gán <strong>Apply</strong>. Extension không ghi đè nhãn native, không ghi nhóm thiếu điểm, <strong>không bao giờ tự Save</strong>. Gold, QC, Manual và R02 bị chặn Apply.</p>
+      </div>
+    </div>
+    <p class="note">Chưa có số đo tiết kiệm thời gian: pilot Manual/Assisted chưa đo. Trang này không đưa ra con số speedup.</p>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <h2>Interactive Demo: chạy tracker thật trong trình duyệt</h2>
+    <p class="lead-sm">Sandbox này gọi <strong>đúng mã tracker M0/M1/M2</strong> của extension 0.10.2 (qc-core chép nguyên byte từ extension-build <code>c69d6cb</code>) trên một <strong>fixture synthetic</strong> tự sinh: khuôn mặt vẽ thủ tục với 50 landmark, chuyển động đã biết, và một vật che trượt vào từ frame 6. Không dùng ảnh DMD, gold hay prediction riêng.</p>
+    <div class="sandbox" id="sandbox">
+      <div class="sb-stage">
+        <canvas width="480" height="360" aria-label="Frame synthetic cùng landmark proposal"></canvas>
+        <div class="sb-frame">
+          <button type="button" data-sb="prev" aria-label="Frame trước">◀</button>
+          <input type="range" min="0" max="11" value="0" data-sb="frame" aria-label="Chọn frame">
+          <button type="button" data-sb="next" aria-label="Frame sau">▶</button>
+          <span data-sb="frame-label" aria-live="polite">Frame 0</span>
+        </div>
+        <p class="legend"><span class="dot dot-seed"></span>seed <span class="dot dot-prop"></span>proposal <span class="dash"></span>vùng bị che <label><input type="checkbox" data-sb="truth"> Hiện vị trí đúng của fixture (dấu +) và độ lệch</label></p>
+      </div>
+      <div class="sb-panel">
+        <fieldset>
+          <legend>Phương pháp</legend>
+          <label><input type="radio" name="sb-method" value="m0"> <strong>M0</strong> Sao chép seed</label>
+          <label><input type="radio" name="sb-method" value="m1"> <strong>M1</strong> Lucas–Kanade</label>
+          <label><input type="radio" name="sb-method" value="m2" checked> <strong>M2</strong> LK + thuận–ngược + lọc mơ hồ</label>
+        </fieldset>
+        <div class="sb-actions">
+          <button type="button" class="btn btn-primary" data-sb="start">Start Tracking</button>
+          <button type="button" class="btn" data-sb="reset">Reset</button>
+        </div>
+        <p class="sb-status" data-sb="status" role="status">Đang tải tracker…</p>
+        <p class="sb-frame-stats" data-sb="frame-stats"></p>
+        <h3 class="h-small">Vì sao điểm bị từ chối ở frame này</h3>
+        <ul class="reasons" data-sb="reasons"></ul>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data">
+        <caption>So sánh trên fixture synthetic (11 cặp frame). Runtime đo thật trên máy bạn; sai số so với vị trí dựng sẵn của fixture, không phải gold DMD.</caption>
+        <thead><tr><th scope="col">Method</th><th scope="col">Proposal coverage</th><th scope="col">Sai số TB (điểm không bị che)</th><th scope="col">Proposal trong vùng bị che</th><th scope="col">Tổng runtime</th><th scope="col">Median / cặp frame</th></tr></thead>
+        <tbody data-sb="summary"></tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <strong>Sandbox khác workflow thật ra sao?</strong> Sandbox nối từng cặp frame liên tiếp, không reseed, không có nhãn native. Trên CVAT, extension dùng cùng lõi tracker nhưng chỉ chạy với job có tệp quyền; người gán Apply theo nhóm/frame/batch, rà visibility, chỉnh và Save bằng CVAT. Kết quả trên fixture synthetic không ước lượng độ chính xác trên DMD.
+    </div>
+  </div>
+</section>
+
+<section id="tai" class="band">
+  <div class="wrap">
+    <h2>Tải extension 0.10.2</h2>
+    <div class="download">
+      <div>
+        <a class="btn btn-primary btn-lg" href="downloads/VilaFive-0.10.2-4c1128f.zip" download>Tải VilaFive-0.10.2-4c1128f.zip</a>
+        <p class="muted">107 903 bytes · Chrome hoặc Edge (Manifest V3) · <a href="downloads/SHA256SUMS.txt">SHA256SUMS.txt</a></p>
+      </div>
+      <dl class="meta">
+        <dt>SHA-256</dt><dd><code class="hash">8b38fbe3a074bff64ff08717c661da27de9734129f65130fa805e85f56652fca</code> <button type="button" class="copy" data-copy="8b38fbe3a074bff64ff08717c661da27de9734129f65130fa805e85f56652fca">Sao chép</button></dd>
+        <dt>Nguồn gốc</dt><dd>Package đã nghiệm thu độc lập (review H2, PR #76), build từ <code>4c1128f</code>. Runtime trùng 44/44 file với bản CI từ main <code>7b9f14f</code>.</dd>
+        <dt>Kiểm tra sau giải nén</dt><dd><code>manifest.json</code> ghi <code>"version": "0.10.2"</code>.</dd>
+        <dt>Cần có</dt><dd>CVAT <strong>2.83.0</strong> tại <code>http://localhost:8080</code> và tệp quyền theo job. Không có hai thứ này, extension không hoạt động; hãy dùng sandbox ở trên và video demo.</dd>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="bat-dau">
+  <div class="wrap">
+    <h2>Bắt đầu nhanh</h2>
+    <ol class="steps">
+      <li><h3>Chuẩn bị</h3><p>CVAT 2.83.0 chạy tại <code>localhost:8080</code> hoặc <code>127.0.0.1:8080</code>. Kiểm phiên bản ở <code>http://localhost:8080/api/server/about</code>. Phiên bản hoặc địa chỉ khác thì extension tự tắt.</p></li>
+      <li><h3>Giải nén và Load unpacked</h3><p>Giải nén vào thư mục cố định. Mở <code>chrome://extensions</code> hoặc <code>edge://extensions</code>, bật <strong>Developer mode</strong>, bấm <strong>Load unpacked</strong> và chọn <strong>thư mục chứa <code>manifest.json</code></strong>. Ghim icon VilaFive lên thanh công cụ. Không xóa hay di chuyển thư mục sau đó.</p></li>
+      <li><h3>Cấp quyền theo job</h3><p><strong>Quyền đọc</strong> (bắt buộc): icon trên thanh công cụ → <em>Tệp cấp quyền</em> → chọn tệp → <em>Cấp quyền</em> → F5 tab CVAT. <strong>Quyền Apply</strong> (tùy chọn): mục <em>Quyền Apply theo job</em>, chỉ cho đúng job và khoảng frame. Không có quyền Apply thì vẫn xem được proposal.</p></li>
+    </ol>
+    <div class="table-wrap">
+      <table class="data compact">
+        <caption>Hai lối vào, đừng nhầm</caption>
+        <thead><tr><th scope="col">Ở đâu</th><th scope="col">Dùng để</th></tr></thead>
+        <tbody>
+          <tr><td>Icon VilaFive trên <strong>thanh công cụ trình duyệt</strong></td><td>Trang quyền: nạp tệp quyền đọc, quyền Apply, thu hồi</td></tr>
+          <tr><td>Icon <strong>V</strong> nhỏ nổi trên <strong>trang CVAT</strong></td><td>Panel làm việc: tracking, proposal, Apply</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Workflow sáu bước</h3>
+    <ol class="flow">
+      <li><strong>Seed</strong><span>Gán đủ 7 nhóm / 50 điểm ở frame đầu, Save.</span></li>
+      <li><strong>Tracking</strong><span>Bấm V → <em>Bắt đầu tracking</em>; bấm là xác nhận seed.</span></li>
+      <li><strong>Apply</strong><span>Theo nhóm, cả frame, hoặc <em>Apply hàng loạt</em> nhiều frame. Dừng được, không tạo trùng.</span></li>
+      <li><strong>Review</strong><span>Kéo điểm lệch, bổ sung nhóm lost, kiểm Visible/Occluded từng điểm.</span></li>
+      <li><strong>Save</strong><span>Bằng CVAT. Extension không bao giờ tự Save.</span></li>
+      <li><strong>Reseed</strong><span>Lệch nhiều: hoàn thiện frame k → <em>Xác nhận frame &amp; tiếp tục</em>.</span></li>
+    </ol>
+    <details class="faq">
+      <summary>Lỗi thường gặp và cách xử lý</summary>
+      <div class="table-wrap">
+        <table class="data compact">
+          <thead><tr><th scope="col">Hiện tượng</th><th scope="col">Xử lý</th></tr></thead>
+          <tbody>
+            <tr><td>Load unpacked báo <em>Manifest file is missing</em></td><td>Chọn đúng thư mục chứa <code>manifest.json</code>.</td></tr>
+            <tr><td>Không thấy icon V trên CVAT</td><td>Dùng <code>localhost:8080</code>, kiểm CVAT 2.83.0, F5 tab.</td></tr>
+            <tr><td>Panel đòi “bằng chứng review”</td><td>Tệp quyền thiếu <code>"seedMode": "self"</code>; sửa tệp quyền.</td></tr>
+            <tr><td>Bắt đầu tracking bị khóa</td><td>Seed chưa đủ 50 điểm, hoặc <code>originalFrames</code> không phủ đủ frame của job.</td></tr>
+            <tr><td>“Job này chưa được Lead cấp quyền Apply”</td><td>Bình thường khi chưa có quyền Apply; gán bằng CVAT.</td></tr>
+            <tr><td>“Tài khoản không đủ quyền”</td><td>Đăng nhập tài khoản là chủ task, người được giao hoặc admin.</td></tr>
+            <tr><td>Task/job bị chặn vì tên Manual/gold/QC/R02</td><td>Cố ý chặn; đổi tên task thử nghiệm rồi cấp quyền lại.</td></tr>
+            <tr><td>Proposal hiện “Cũ”</td><td>Đã sửa một frame trước đó; xác nhận frame đó để tính lại.</td></tr>
+            <tr><td>Mất proposal sau F5</td><td>Proposal chỉ nằm trong bộ nhớ; bắt đầu tracking lại từ frame đủ 50 điểm.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+    <details class="faq">
+      <summary>Tự dựng môi trường thử với dữ liệu synthetic</summary>
+      <ol>
+        <li>Dựng CVAT 2.83.0 riêng theo hướng dẫn chính thức của CVAT: <code>git clone --depth 1 --branch v2.83.0 https://github.com/cvat-ai/cvat</code>, <code>docker compose up -d</code>, tạo tài khoản bằng <code>docker exec -it cvat_server bash -ic 'python3 ~/manage.py createsuperuser'</code>.</li>
+        <li>Tạo task từ các frame liên tiếp của video synthetic hoặc video bạn có quyền dùng, với label skeleton VF50-BP1 (7 nhóm, 50 điểm). Tên task không chứa <code>manual</code>, <code>gold</code>, <code>qc</code>, <code>r02</code>.</li>
+        <li>Tệp quyền đọc cho job đó: origin <code>http://localhost:8080</code>, version <code>2.83.0</code>, <code>readPixels: true</code>, <code>seedMode: "self"</code>, <code>originalFrames</code> liền nhau từ 0. Quyền Apply mục đích <strong>Test/demo</strong> chỉ cấp khi các xác nhận trên trang quyền đúng sự thật.</li>
+      </ol>
+      <p class="muted">Permission guard được giữ nguyên trong mọi bản phân phối; trang này không cung cấp tệp quyền dựng sẵn cho job thật.</p>
+    </details>
+  </div>
+</section>
+
+<section id="ket-qua" class="band">
+  <div class="wrap">
+    <h2>Kết quả benchmark</h2>
+    <p class="lead-sm">NME là sai số chuẩn hóa theo khoảng cách hai trung điểm khóe mắt (thấp hơn là tốt hơn). Coverage là tỷ lệ điểm đủ điều kiện có proposal hợp lệ. Luôn đọc NME cùng coverage; NME không phải “accuracy”.</p>
+    <h3>R02: 5 sequence × 120 frame, 60 gold <span class="badge badge-warn">Đã chấm · chờ nghiệm thu độc lập</span></h3>
+    <div class="table-wrap">
+      <table class="data num">
+        <thead><tr><th scope="col">Method</th><th scope="col">Split</th><th scope="col">Gold coverage</th><th scope="col">NME</th><th scope="col">Common-support NME</th><th scope="col">PCK@5px</th><th scope="col">Pixel mean / median / P95</th></tr></thead>
+        <tbody>
+          <tr><td>M0</td><td>dev S01+S02</td><td>1.000</td><td>18.7%</td><td>18.6%</td><td>0.108</td><td>17.9 / 12.0 / 53.0</td></tr>
+          <tr><td>M1</td><td>dev S01+S02</td><td>0.978</td><td>5.1%</td><td>5.1%</td><td>0.681</td><td>4.9 / 3.2 / 15.7</td></tr>
+          <tr><td>M2</td><td>dev S01+S02</td><td>0.978</td><td>5.1%</td><td>5.1%</td><td>0.681</td><td>4.9 / 3.2 / 15.7</td></tr>
+          <tr><td>M0</td><td>locked_eval S03</td><td>1.000</td><td>N/A</td><td>N/A</td><td>0.524</td><td>10.6 / 4.7 / 31.6</td></tr>
+          <tr><td>M1</td><td>locked_eval S03</td><td>0.967</td><td>N/A</td><td>N/A</td><td>0.729</td><td>4.1 / 3.0 / 10.9</td></tr>
+          <tr><td>M2</td><td>locked_eval S03</td><td>0.931</td><td>N/A</td><td>N/A</td><td>0.729</td><td>4.0 / 3.0 / 10.6</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul class="notes">
+      <li>S01/S02 là <strong>dev</strong>; S03 là <strong>locked_eval</strong> có gold; S04/S05 <strong>không có gold</strong>, không báo accuracy.</li>
+      <li>NME S03 là <strong>N/A</strong>: các điểm neo quanh mắt bị che hoặc ra ngoài ảnh nên normalizer không hợp lệ. PCK@5px, pixel error và coverage vẫn hợp lệ.</li>
+      <li>Trên dev, common-support NME giảm khoảng 73% so với M0; PCK@5px tăng từ 10.8% lên 68.1% (S03: 52.4% lên 72.9%).</li>
+      <li>M1 và M2 giống nhau trên dev. Ở S03, M2 bỏ thêm 30 điểm gold-occluded; trên 782 điểm chung hai phương pháp như nhau. <strong>Không kết luận M2 chính xác hơn M1.</strong></li>
+      <li>Mỗi sequence 20 gold, một khuôn mặt, chưa có khoảng tin cậy thống kê. Số liệu làm tròn từ báo cáo chấm, chờ nghiệm thu độc lập.</li>
+    </ul>
+    <h3>P0: 8 gold dev, cùng session <span class="badge badge-ok">Đã nghiệm thu 06/12</span></h3>
+    <div class="table-wrap">
+      <table class="data num">
+        <thead><tr><th scope="col">Method</th><th scope="col">Coverage</th><th scope="col">NME common support (389 điểm)</th><th scope="col">Pixel mean / median</th></tr></thead>
+        <tbody>
+          <tr><td>M0</td><td>100.0%</td><td>21.37%</td><td>20.4 / 12.4</td></tr>
+          <tr><td>M1</td><td>97.49%</td><td>4.23%</td><td>4.1 / 3.1</td></tr>
+          <tr><td>M2</td><td>97.49%</td><td>4.23%</td><td>4.1 / 3.1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><strong>Pilot người gán:</strong> chưa đo. Chưa có số liệu thời gian gán hoặc số điểm phải sửa; không suy ra từ runtime thuật toán.</p>
+  </div>
+</section>
+
+<section id="kien-truc">
+  <div class="wrap">
+    <h2>Kiến trúc sản phẩm</h2>
+    <figure class="diagram">
+      <svg viewBox="0 0 900 330" role="img" aria-labelledby="arch-title arch-desc">
+        <title id="arch-title">Kiến trúc VilaFive</title>
+        <desc id="arch-desc">Mọi xử lý diễn ra trong trình duyệt của người gán. Extension đọc frame và nhãn từ CVAT local, chạy tracker qc-core, hiển thị proposal; Apply ghi nhãn native chưa Save qua API plugin của CVAT khi có quyền theo job. Evaluator Python chạy offline.</desc>
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5eead4"/></marker></defs>
+        <g font-family="system-ui, Segoe UI, sans-serif" font-size="13" fill="#e6edf7">
+          <rect x="10" y="20" width="880" height="230" rx="10" fill="none" stroke="#2a3a57" stroke-dasharray="6 5"/>
+          <text x="24" y="42" fill="#9fb0c8" font-size="12">Máy người gán · Chrome/Edge · không server, không cloud</text>
+          <rect x="30" y="70" width="200" height="150" rx="8" fill="#14213a" stroke="#3b5278"/>
+          <text x="46" y="96" font-weight="600">CVAT 2.83.0 local</text>
+          <text x="46" y="120" fill="#9fb0c8">localhost:8080</text>
+          <text x="46" y="146" fill="#9fb0c8">Frame + nhãn native</text>
+          <text x="46" y="168" fill="#9fb0c8">Save do người gán</text>
+          <rect x="290" y="70" width="290" height="150" rx="8" fill="#10263a" stroke="#2dd4bf"/>
+          <text x="306" y="96" font-weight="600">Extension VilaFive 0.10.2</text>
+          <text x="306" y="120" fill="#9fb0c8">Adapter CVAT · panel V · lineage</text>
+          <text x="306" y="144" fill="#9fb0c8">qc-core tracker: M0 · M1 · M2</text>
+          <text x="306" y="168" fill="#9fb0c8">Proposal, lost, stale, Undo</text>
+          <text x="306" y="192" fill="#9fb0c8">Apply nhóm / frame / batch</text>
+          <rect x="640" y="70" width="230" height="150" rx="8" fill="#14213a" stroke="#3b5278"/>
+          <text x="656" y="96" font-weight="600">Guard quyền</text>
+          <text x="656" y="120" fill="#9fb0c8">Tệp quyền đọc theo job</text>
+          <text x="656" y="144" fill="#9fb0c8">Quyền Apply: job, frame, mục đích</text>
+          <text x="656" y="168" fill="#9fb0c8">Chặn gold / QC / Manual / R02</text>
+          <text x="656" y="192" fill="#9fb0c8">Kiểm tài khoản CVAT</text>
+          <path d="M230 115 H286" stroke="#5eead4" stroke-width="2" marker-end="url(#ah)"/>
+          <text x="236" y="106" font-size="11" fill="#5eead4">đọc pixel</text>
+          <path d="M290 180 H234" stroke="#5eead4" stroke-width="2" marker-end="url(#ah)"/>
+          <text x="236" y="198" font-size="11" fill="#5eead4">Apply</text>
+          <path d="M580 145 H636" stroke="#5eead4" stroke-width="2" marker-end="url(#ah)"/>
+          <text x="586" y="136" font-size="11" fill="#5eead4">kiểm</text>
+          <rect x="290" y="270" width="290" height="46" rx="8" fill="#14213a" stroke="#3b5278"/>
+          <text x="306" y="298">Evaluator Python offline (NME, PCK, P95)</text>
+          <text x="600" y="298" fill="#9fb0c8" font-size="12">Không chạy trong sản phẩm</text>
+        </g>
+      </svg>
+    </figure>
+    <div class="cols-3">
+      <div><h3>M0 · Copy</h3><p>Sao chép vị trí seed. Đường cơ sở để đo xem tracker có giúp được gì.</p></div>
+      <div><h3>M1 · Lucas–Kanade</h3><p>Optical flow pyramidal theo từng điểm, khớp thô khi chuyển động lớn.</p></div>
+      <div><h3>M2 · Mặc định</h3><p>M1 cộng kiểm tra forward–backward (ngưỡng 2 px) và loại khớp mơ hồ. Ưu tiên báo lost hơn đề xuất sai.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="video" class="band">
+  <div class="wrap">
+    <h2>Video demo</h2>
+    <div class="pending" role="note">
+      <span class="badge badge-pending">PENDING</span>
+      <p>Video demo đang được quay: Product Hub → tải extension → CVAT với dữ liệu được phép → seed → tracking → Apply / Batch Apply → rà soát → Save → reseed. Link sẽ được cập nhật tại đây.</p>
+    </div>
+  </div>
+</section>
+
+<section id="nghien-cuu">
+  <div class="wrap">
+    <h2>Nghiên cứu và hướng phát triển</h2>
+    <div class="table-wrap">
+      <table class="data compact">
+        <thead><tr><th scope="col">Hạng mục</th><th scope="col">Trạng thái</th></tr></thead>
+        <tbody>
+          <tr><td>M0, M1, M2 trong extension</td><td><span class="badge badge-ok">Production</span></td></tr>
+          <tr><td>Geometry Recovery, conditioned affine, NCC/IoU (Nguyễn Thanh Quang)</td><td><span class="badge badge-warn">Prototype synthetic · NO_GO production</span></td></tr>
+          <tr><td>Phase 2 candidates G3, P2-GLOBAL-R1: đo false recovery trên synthetic holdout</td><td><span class="badge badge-warn">Chưa đạt tiêu chí</span></td></tr>
+          <tr><td>VF50-STGR: học quan hệ không gian–thời gian trên đồ thị 50 landmark, có đầu ra độ bất định và từ chối</td><td><span class="badge badge-pending">Mới ở mức thiết kế</span></td></tr>
+          <tr><td>TAPNext++ / TAPIR cho tracking dài hạn và tái phát hiện sau che khuất</td><td><span class="badge badge-pending">Hướng nghiên cứu tiếp theo</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">Không có model học sâu, weights hay dependency mới trong sản phẩm. Kết quả synthetic không ước lượng hiệu năng trên DMD.</p>
+  </div>
+</section>
+
+<section id="nhom" class="band">
+  <div class="wrap">
+    <h2>Nhóm VilaFive và tài liệu</h2>
+    <ul class="team">
+      <li><strong>Phạm Hải</strong><span>Lead · Tích hợp sản phẩm</span></li>
+      <li><strong>Nguyễn Thanh Quang</strong><span>Tracking · Geometry Recovery</span></li>
+      <li><strong>Nguyễn Nhật Hạ</strong><span>Đánh giá · QC gold · Evaluator</span></li>
+      <li><strong>Phạm Văn Dương</strong><span>Kiểm tra hình học · Pilot người gán</span></li>
+      <li><strong>Lê Trần Phi Hùng</strong><span>Nghiên cứu ca khó</span></li>
+    </ul>
+    <div class="table-wrap">
+      <table class="data compact">
+        <thead><tr><th scope="col">Tài liệu</th><th scope="col">Trạng thái</th></tr></thead>
+        <tbody>
+          <tr><td>Slide Demo Day</td><td><span class="badge badge-pending">PENDING</span></td></tr>
+          <tr><td>Video demo</td><td><span class="badge badge-pending">PENDING</span></td></tr>
+          <tr><td>Hướng dẫn cài đặt và sử dụng</td><td>Mục <a href="#bat-dau">Bắt đầu nhanh</a> trên trang này</td></tr>
+          <tr><td>Mã nguồn, guideline VF50-BP1, báo cáo kỹ thuật</td><td>Repo private của nhóm; cấp quyền đọc khi BTC yêu cầu</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>VilaFive · AI20K Build Phase K5 · N1-02C Landmark Propagation · Demo Day 13/12/2026.</p>
+    <p class="muted">Extension 0.10.2 phân phối để BTC và giám khảo đánh giá. Trang tĩnh, không thu thập dữ liệu, không cookie. Hình minh họa và sandbox chỉ dùng dữ liệu synthetic.</p>
+  </div>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
