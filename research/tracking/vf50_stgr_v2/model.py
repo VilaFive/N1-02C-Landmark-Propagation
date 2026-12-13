@@ -58,6 +58,8 @@ class Predictor:
         if state["schema"]!="vf50-stgr-v2-candidate-net" or state["features"]!=list(FEATURES) or state["config_hash"]!=canonical_hash(PROTOCOL):
             raise ValueError("Incompatible model/schema/config")
         self.model=CandidateNet(state["hidden"]); self.model.load_state_dict(state["state"],strict=True); self.model.eval()
+        if not all(torch.isfinite(v).all() for v in self.model.state_dict().values()):
+            raise ValueError("Nonfinite model weights")
         self.state=state
 
     @torch.no_grad()

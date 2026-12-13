@@ -142,7 +142,7 @@ class RecoveryV2:
                     c.evidence=exact_evidence(ref.gray,gray,ref.xy[i],c.xy,identity=self.identity,frame=frame,reference_frame=ref.frame)
                 if not in_bounds(c.xy,w,h):
                     rejected["out_of_frame"]+=1; continue
-                if not np.isfinite([accept_score,sigma]).all() or accept_score<self.threshold:
+                if not np.isfinite([accept_score,sigma]).all() or accept_score<self.threshold or (self.model is not None and self.threshold>=1):
                     rejected["rejection_head_rejection"]+=1; continue
                 if c.depth>self.config["memory"]["max_dependency_depth"] or c.uncertainty+sigma>8:
                     rejected["uncertainty_rejection"]+=1; continue
