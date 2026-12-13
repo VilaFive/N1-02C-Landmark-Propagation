@@ -25,6 +25,6 @@ const session=new BrowserRecoveryV2({seedGray:gray,seed:a,width:120,height:90,id
 session.step(gray,a,identity,0);
 assert.throws(()=>session.step(gray,a,[...identity.slice(0,4),'changed'],1));
 assert.equal(session.closed,true);
-const out={neural_max_abs_error:error,neural_parity_pass:true,checks:11,status:'PASS',
+const out={neural_max_abs_error:error,neural_parity_pass:true,checks:12,status:'PASS',
   scope:'Candidate neural outputs and exact-image primitives; full Python/JS geometry pipelines are different capability subsets'};
 await writeFile(outputPath,JSON.stringify(out,null,2),{flag:'wx'});console.log(out);
