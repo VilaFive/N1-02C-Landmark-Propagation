@@ -1,0 +1,15 @@
+# Protocol pilot — bản chuẩn bị, chưa thu dữ liệu người dùng
+
+Trạng thái: **BLOCKED** cho đến khi quality/identity gate, workflow browser và quyền dữ liệu/writer được Lead nghiệm thu. Không mở pilot bằng cách đổi cờ trong code nghiên cứu. Python/Node không thay thế workflow assisted trên CVAT.
+
+So sánh Manual và Assisted trên cùng video được cấp phép, cùng VF50-BP1, cùng 50 semantic ID/bảy nhóm, cùng phạm vi frame và visibility. Cân bằng thứ tự hai điều kiện giữa người tham gia; nếu dùng cùng clip hai lần, ghi thời gian cách phiên và hạn chế hiệu ứng nhớ. Khóa assignment, số người/clip, quy tắc loại phiên và tiêu chí chất lượng trước thu. Không đưa gold cho người thực hiện hoặc tracker. Người QC độc lập với người gán và người phát triển; QC cả điểm valid/lost/Outside và driver, không chỉ phần recovery.
+
+Mỗi phiên dùng `session_id`, `participant_alias`, `clip_alias`, điều kiện, guideline revision, model/source/config hashes và mapping revision. Alias không chứa thông tin cá nhân hoặc đường dẫn riêng. Dữ liệu phiên thật chỉ ở vùng private được phép; hai CSV trong folder này chỉ có header.
+
+`pilot-events.csv`: ghi timestamp đơn điệu tính giây từ lúc bắt đầu và duration nếu có, frame gốc, semantic ID/nhóm khi phù hợp. Các event gồm `place`, `drag_adjust`, `visibility_edit`, `reseed`, `review`, `apply`, `save`, `wait_start`, `wait_end`, `pause_start`, `pause_end`, `start`, `finish`. Ghi nguồn human/system và mã nguyên nhân, không ghi tọa độ/pixel/token. Undo/revert là event riêng `undo`/`redo`, không xóa event cũ. Một drag từ mouse-down đến mouse-up là một thao tác; click review/apply/save mỗi lần là một thao tác. System proposals không được tính là thao tác đã tránh được.
+
+`pilot-sessions.csv`: active time = tổng thời gian tương tác không bao gồm khoảng chờ/nghỉ; waiting time = các interval wait đã đóng; total completion = finish − start − thời gian nghỉ. Bao gồm đặt seed, review mọi frame, sửa, reseed, Apply và Save. Hai interval cùng loại không được overlap; log thiếu start/end hoặc mất tập trung không xác định thì đánh dấu phiên incomplete, không điền số 0. Tính thời gian từ event, không dùng thời gian chạy tracker thay tổng công việc.
+
+Số thao tác báo riêng theo loại và tổng; corrections/frame dùng số ID–frame duy nhất thực sự cần sửa, chỉ trên frame đã review đầy đủ (không gồm seed). Visibility, bổ sung điểm thiếu, reseed và review báo riêng, không suy từ net-diff hoặc số lost. Saving operations = `1 − assisted_human_events/manual_human_events`; saving time = `1 − assisted_total/manual_total`; baseline bằng 0 thì N/A. Báo mẫu số, số phiên/clip/người, độ phân tán và CI theo clip/người khi đủ mẫu. Không cộng click hệ thống thành thao tác người dùng.
+
+Chỉ so tiết kiệm sau QC độc lập xác nhận Assisted ít nhất tương đương Manual trên cùng support và tiêu chí được khóa trước. Giữ ảnh/nhãn người thật ngoài Git; công bố aggregate được phép. Không claim giảm 99% từ benchmark synthetic, test PASS hay zero observed errors. Chưa có số đo pilot trong checkpoint này.

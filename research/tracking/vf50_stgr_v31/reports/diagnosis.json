@@ -1,0 +1,58 @@
+{
+  "wrong_location": 18,
+  "regions": {
+    "eye": 18
+  },
+  "semantic_ids": {
+    "25": 3,
+    "21": 2,
+    "24": 13
+  },
+  "raw_correct_final_wrong": 0,
+  "raw_already_wrong": 18,
+  "closer_to_other_semantic": 18,
+  "correct_top16_alternative": 18,
+  "correct_alternative_image_safe": 0,
+  "max_replay_error_delta_px": 0.0,
+  "root_reference_only": true,
+  "error_range_px": [
+    5.199001911595014,
+    8.722474844490305
+  ],
+  "input_hashes": {
+    "calibration\\v3-calibration-00-proposals.json": "8aaf27ec1383baffac436cf34d2a16ffd42f32766106431383ff37e101be0ada",
+    "v3-calibration-00/targets.npz": "86edbea6bd56db3fe3a03abda2e89555bf71f0afac141ef52f58a1f0caef0a52",
+    "calibration\\v3-calibration-01-proposals.json": "918b9c64db4be0da7a603d36aeec0bb2cf2787a54081c01edebed03ac2f9aa9d",
+    "v3-calibration-01/targets.npz": "d3fd2190d2b3a3ecd9c8b0a1ec1efaa24ed5ebdb0256cfa6138cc4ff0deead05",
+    "calibration\\v3-calibration-02-proposals.json": "0e3694038fc8bc670c933f1f6d19c10b6616b8d5035f4ad39133015ba6118bec",
+    "v3-calibration-02/targets.npz": "4540d4ab36cc4f874b7ae5f664f22c5cd698d24bbe95b335b9890c9f78993a53",
+    "calibration\\v3-calibration-03-proposals.json": "e2f30dc52e973983e5e5f83d9b2197819aad34ff57da6c077de3baea74c347ab",
+    "v3-calibration-03/targets.npz": "8222071b5c9e5668ef32a8ad76a77d46506267bba7a4e2e1f900fefc6bd3d67f"
+  },
+  "limits": "No causal label inferred from aggregate metrics; raw/final intervention measured per case. Nearest ID is not a proven semantic swap. No calibration tuning, no old holdout access.",
+  "nearest_opposite_eyelid_pairs": {
+    "25->27": 3,
+    "21->15": 2,
+    "24->28": 13
+  },
+  "best_alternative_ranks": {
+    "1": 18
+  },
+  "evidence_ranges": {
+    "similarity": [
+      0.8352124691009521,
+      0.9383695125579834
+    ],
+    "margin": [
+      0.040005266666412354,
+      0.11557561159133911
+    ],
+    "cycle_px": [
+      0.7692974805831909,
+      2.090113639831543
+    ]
+  },
+  "visibility_codes": [
+    0
+  ]
+}
