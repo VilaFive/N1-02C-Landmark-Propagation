@@ -1,0 +1,12 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><title>VF50 Geometry-first V2 research</title>
+<style>
+body{margin:0;background:#10151d;color:#e1eaf5;font:15px system-ui}header,main{padding:20px 28px}header{border-bottom:1px solid #334253}
+h1{font-size:24px;margin:0 0 8px}.note{color:#a8bbce;max-width:1050px}button,select{padding:10px 14px;margin:12px 8px 0 0;background:#263c50;color:white;border:1px solid #62829a;border-radius:6px}
+#panels{display:grid;grid-template-columns:repeat(3,minmax(230px,1fr));gap:16px}.panel{background:#182431;padding:12px;border:1px solid #3c5061;border-radius:8px}
+canvas{width:100%;image-rendering:auto}h2{font-size:15px;margin:0 0 9px}pre{white-space:pre-wrap;color:#9be6cb}#status{padding:12px 0;color:#ffe1a3}
+</style>
+<header><h1>VF50-STGR V2 · Geometry-first recovery</h1><div class="note">Synthetic markerless · Research only · Không Apply/Save. M2 và browser V2 chạy từ RGBA hiện tại. G1/G2, temporal và keyframes chạy trong browser; G3/G4/G5 là nhánh Python riêng. Geometry V2, STGR V1 và full Python V2 là replay inference thực đã lưu, không phải browser inference.</div>
+<select id="sequence"><option value="2">Full loss / reappearance · 300 frame</option><option value="3">Pose / expression / blur · 600 frame</option><option value="1">ID7 / brow occlusion · 120 frame</option></select>
+<button id="run120">Chạy 120 frame</button><button id="runall">Chạy toàn chuỗi</button><button id="stop">Stop</button><div id="status">Sẵn sàng nạp dữ liệu local</div></header>
+<main><div id="panels"></div><h2>Đo pipeline browser thực</h2><pre id="report">NOT_MEASURED</pre><canvas id="trajectory" width="1050" height="130"></canvas></main>
+<script type="module" src="app.mjs"></script></html>
