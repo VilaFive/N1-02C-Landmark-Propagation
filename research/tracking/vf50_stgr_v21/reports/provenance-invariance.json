@@ -1,0 +1,7 @@
+{
+  "frames": 780,
+  "prediction_feature_ranked_candidates_equal": true,
+  "numeric_source": "fe184cf",
+  "provenance_source": "f62bc8c",
+  "note": "Only mixed-frame/per-slot provenance tags change; state hashes include these tags, coordinate/feature arrays stay exactly equal"
+}

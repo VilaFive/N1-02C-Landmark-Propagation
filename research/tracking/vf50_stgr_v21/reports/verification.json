@@ -1,0 +1,62 @@
+{
+  "source_head": "f62bc8ccc934fdff82908315d03ee24ad0d00aa8",
+  "checks": [
+    {
+      "name": "npm",
+      "exit_code": 0,
+      "pass_count": 397,
+      "seconds": 23.5
+    },
+    {
+      "name": "research",
+      "exit_code": 0,
+      "pass_count": 116,
+      "seconds": 198.81199999999808
+    },
+    {
+      "name": "runtime",
+      "exit_code": 0,
+      "pass_count": 11,
+      "seconds": 2.187999999998283
+    },
+    {
+      "name": "python-v1",
+      "exit_code": 0,
+      "pass_count": 33,
+      "seconds": 12.406000000002678
+    },
+    {
+      "name": "python-v2",
+      "exit_code": 0,
+      "pass_count": 22,
+      "seconds": 3.7190000000009604
+    },
+    {
+      "name": "python-v21",
+      "exit_code": 0,
+      "pass_count": 12,
+      "seconds": 0.75
+    },
+    {
+      "name": "layout",
+      "exit_code": 0,
+      "pass_count": null,
+      "seconds": 0.09400000000096043
+    },
+    {
+      "name": "scope",
+      "exit_code": 0,
+      "pass_count": null,
+      "seconds": 0.18699999999807915
+    },
+    {
+      "name": "diff",
+      "exit_code": 0,
+      "pass_count": null,
+      "seconds": 0.03200000000288128
+    }
+  ],
+  "all_pass": true,
+  "distinct_regression_pass": 591,
+  "note": "Fresh full run; no old PASS numbers reused; no commit/build mutations during provenance-locked tests"
+}

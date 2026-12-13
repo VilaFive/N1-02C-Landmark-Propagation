@@ -1,0 +1,50 @@
+{
+  "checks": [
+    {
+      "path": "index.html",
+      "status": 200,
+      "bytes": 1580,
+      "sha256": "915ab71597712cf0d6c6b80c32c887cff53a0f8cae26ea98a78468e3e9524f59"
+    },
+    {
+      "path": "app.mjs",
+      "status": 200,
+      "bytes": 5986,
+      "sha256": "9f5e41e3a435847de4f8c56334a552596224a45518927d6e4eeeff00db33d262"
+    },
+    {
+      "path": "manifest.json",
+      "status": 200,
+      "bytes": 4764,
+      "sha256": "15f3404771975ebd3a55524aefe1836076ef78eec4a9c835ecaa36d713a2d495"
+    },
+    {
+      "path": "model.json",
+      "status": 200,
+      "bytes": 70352,
+      "sha256": "50414a2d91d7e15fe7c35c9bc182881a164139eace67633442c38ca11569bbc2"
+    },
+    {
+      "path": "core/src/tracking/index.js",
+      "status": 200,
+      "bytes": 454,
+      "sha256": "deb8c769c0ed61bb35baa7b0c815407290c8859885161af536b9afc7b84376c0"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v21/runtime/kernel.mjs",
+      "status": 200,
+      "bytes": 36584,
+      "sha256": "528d9da9f61b6d0cf79c0c63e77fd1c021ecf8a26b2ab9b6e53d1a81b48debe4"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/runtime/model.mjs",
+      "status": 200,
+      "bytes": 7301,
+      "sha256": "b7efdb9daa1e778613fa5a1addb901f0e5c9744682d185caf9611a86b064e2b6"
+    }
+  ],
+  "latest_kernel_and_model_checksum_verified": true,
+  "scope": "HTTP/package only; no browser layout/interaction/timing acceptance",
+  "browser": "UNAVAILABLE_CHROME_EDGE",
+  "pilot": "NOT_MEASURED"
+}

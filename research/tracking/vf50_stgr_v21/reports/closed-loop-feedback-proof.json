@@ -1,0 +1,9 @@
+{
+  "policy_pair": [
+    "neural-0.5",
+    "neural-0.8"
+  ],
+  "first_different_state_frame": 30,
+  "fresh_node_process_per_sequence": true,
+  "candidate_trace_replay_for_selection": false
+}

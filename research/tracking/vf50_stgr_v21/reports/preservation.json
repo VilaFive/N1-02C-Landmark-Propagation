@@ -1,0 +1,11 @@
+{
+  "original_checkpoint": "8d0d350ecee78c75266d5a8057d0dc9cb9c83b86",
+  "old_source_and_production_tracking_diff_empty": true,
+  "old_v1_checkpoint_sha256": "bd9e6b54e0d4bbd848799d0a951b6f4ff0513c37d27b18a4a48d2e6e76e0a38f",
+  "old_v2_checkpoint_sha256": "3a1a44952a1da674cf1f1826089665db671f7fbde1f01868a8ca6fff1d5b312e",
+  "old_v200_snapshot_hashes_match": true,
+  "old_locked_reopened": false,
+  "new_locked_generated": false,
+  "new_locked_opened": false,
+  "risk_qualified_freeze_present": false
+}
