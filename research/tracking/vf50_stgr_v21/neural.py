@@ -38,12 +38,14 @@ class RolloutWindows(Dataset):
                     has[t,i]=True
             row={'x':x,'rank':rank,'base':base,'gt':data['gt'],'eligible':data['eligible'],'visibility':data['visibility'],
                 'mask':has&~np.isfinite(data['m2']).all(-1),'scale':float(np.linalg.norm((data['gt'][0,14]+data['gt'][0,18]-data['gt'][0,22]-data['gt'][0,26])/2))}
+            prediction=np.array([[[np.nan,np.nan] if p is None else p for p in r['prediction']] for r in frames])
+            row['hard']=(rank<4)&~(np.isfinite(prediction).all(-1)&(np.linalg.norm(prediction-data['gt'],axis=-1)<=5))
             self.rows.append(row);self.index.extend((len(self.rows)-1,t) for t in range(1,len(frames),2))
 
     def __len__(self):return len(self.index)
     def __getitem__(self,index):
         sequence,t=self.index[index];r=self.rows[sequence];indexes=np.arange(t-self.window+1,t+1);valid=indexes>=0;selected=np.maximum(indexes,0)
-        batch={key:torch.from_numpy(r[key][selected].copy()) for key in ('x','rank','base','gt','eligible','visibility','mask')}
+        batch={key:torch.from_numpy(r[key][selected].copy()) for key in ('x','rank','base','gt','eligible','visibility','mask','hard')}
         batch['time_mask']=torch.from_numpy(valid);batch['mask'][~batch['time_mask']]=False
         batch['scale']=torch.tensor(r['scale'],dtype=torch.float32);batch['x'][~batch['time_mask']]=0
         return batch
@@ -55,6 +57,7 @@ def losses(output,batch):
     # Wrong-location/negative candidate rejection is costlier; samples without
     # candidates don't dominate ranking by teaching the network to always abstain.
     weight=torch.where(batch['rank']==4,5.,1.).to(ce.dtype)
+    weight=weight*torch.where(batch.get('hard',torch.zeros_like(mask)),2.,1.)
     ranking=(ce*weight*mask).sum()/mask.sum().clamp_min(1)
     scale=batch['scale'][:,None,None,None];delta=(torch.nan_to_num(batch['gt']-batch['base']))/scale
     coordinate=mask&batch['eligible']&torch.isfinite(batch['base']).all(-1)&(batch['rank']<4)&(delta.abs().max(-1).values*scale[...,0]<=3)
@@ -136,3 +139,43 @@ def train(root):
         'residual_mean_px':float(np.mean(residual)) if residual else None,'enabled':False,'note':'off unless additional exact-coordinate rollout improves localization and risk'}
     write_json(folder/'selection.json',{'trials':results,'selected':selected,'localization':localization,'residual_enabled':False})
     return selected
+
+
+def refine_on_policy(root):
+    """One data-aggregation iteration within original trial time/epoch caps."""
+    root=Path(root);folder=root/'training';record=json.loads((folder/'selection.json').read_text());candidates=list(record['trials']);continuations=[]
+    targets=[record['selected'],next(r for r in record['trials'] if r['name']=='GNN_GRU')]
+    for original in targets:
+        name=original['name'];remaining_epochs=min(8,24-len(original['history']));remaining_seconds=90-original['training_seconds']
+        if remaining_epochs<=0 or remaining_seconds<=2:continue
+        asset=root/original['asset'];rollout(root,'train','on-policy-'+name,asset=asset,policy={'threshold':.5,'sigma':5})
+        trainset=RolloutWindows(root,'train','train-on-policy-'+name);dev=RolloutWindows(root,'dev','dev-model-'+name)
+        loader=DataLoader(trainset,batch_size=16,shuffle=True,generator=torch.Generator().manual_seed(121));validation=DataLoader(dev,batch_size=32)
+        state=torch.load(folder/(name+'.pt'),map_location='cpu',weights_only=True);config=ModelConfig(**state['config']);device=original['device']
+        seed_all(121);model=VF50STGR(config).to(device);model.load_state_dict(state['state']);optimizer=torch.optim.AdamW(model.parameters(),lr=.001)
+        started=time.monotonic();best=float('inf');history=[];checkpoint=folder/(name+'-on-policy.pt')
+        for epoch in range(remaining_epochs):
+            model.train();values=[]
+            for b in loader:
+                b={k:v.to(device) for k,v in b.items()};optimizer.zero_grad(set_to_none=True);value=losses(model(b['x'],b['time_mask']),b)
+                value.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True);optimizer.step();values.append(float(value.detach()))
+                if time.monotonic()-started>remaining_seconds:break
+            model.eval();v=[]
+            with torch.no_grad():
+                for b in validation:
+                    b={k:x.to(device) for k,x in b.items()};v.append(float(losses(model(b['x'],b['time_mask']),b)))
+            val=float(np.mean(v));history.append({'epoch':len(original['history'])+epoch,'train_loss':float(np.mean(values)),'dev_policy_trace_loss':val})
+            if val<best:
+                best=val;torch.save({'state':model.state_dict(),'config':asdict(config),'name':name,'config_hash':canonical_hash(CONFIG)},checkpoint)
+            if time.monotonic()-started>remaining_seconds:break
+        training_seconds=time.monotonic()-started;state=torch.load(checkpoint,map_location='cpu',weights_only=True);cpu=VF50STGR(config);cpu.load_state_dict(state['state']);cpu.eval()
+        exported=folder/(name+'-on-policy.json');export(cpu,exported,checkpoint,name+'-on-policy')
+        report=rollout(root,'dev','on-policy-'+name,asset=exported,policy={'threshold':.5,'sigma':5});s=report['summary']
+        result={**original,'name':name+'-on-policy','parent_trial':name,'history':original['history']+history,
+            'training_seconds':original['training_seconds']+training_seconds,'asset':str(exported.relative_to(root)),
+            'asset_sha256':digest(exported),'checkpoint_sha256':digest(checkpoint),'dev':s,'utility':s['tp']-25*(s['wrong_location']+s['false_accept'])}
+        continuations.append(result);candidates.append(result)
+        print(f'on-policy {name} TP={s["tp"]} WL={s["wrong_location"]} utility={result["utility"]}',flush=True)
+    chosen=max(candidates,key=lambda r:(r['utility'],-r['parameters']))
+    final={**record,'continuations':continuations,'selected':chosen,'note':'Six architecture trials; two continued on self-policy rollouts within original <=24 epochs/90 training seconds per architecture. No locked access.'}
+    write_json(folder/'selection-rollout.json',final);return final

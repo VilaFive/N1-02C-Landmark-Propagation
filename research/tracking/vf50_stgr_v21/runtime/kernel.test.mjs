@@ -19,7 +19,7 @@ test('rotation and scale registration is independent of M2 anchors',()=>{
  const theta=.17,scale=1.12,shift=[9,-5],target=warp(gray,256,192,theta,scale,shift),fit=registration(bank.root,target,256,192,config.registration);
  assert.ok(fit,'similarity registration absent');
  const expected={A:[Math.cos(theta)*scale,-Math.sin(theta)*scale,Math.sin(theta)*scale,Math.cos(theta)*scale],origin:[128,96],center:[137,91]};
- assert.ok(Math.max(...seed.map(p=>Math.hypot(...apply(fit,p).map((v,k)=>v-apply(expected,p)[k]))))<3);
+ assert.ok(Math.max(...seed.map(p=>Math.hypot(...apply(fit,p).map((v,k)=>v-apply(expected,p)[k]))))<3,JSON.stringify(fit));
 });
 test('duplicate appearance gives distinct equal peaks and abstains',()=>{
  const w=512,h=192,gray=image(w,h),bank=new ReferenceBank(gray,seed,['s','d',1,'seed','r'],w,h,config.memory),target=gray.slice();
@@ -54,4 +54,50 @@ test('gap clock/depth semantics match the explicit temporal contract',()=>{
  for(let t=2;t<6;t++)m.fail(7,t);assert.deepEqual(m.forecast(7,5).xy,[20,40]);
  assert.equal(m.points[7].episode,1);assert.equal(m.age(7,5,'m2'),4);
  assert.throws(()=>m.observe(7,[15,40],6,{source:'machine',independent:true}));
+});
+function constantAsset(){
+ const zeros=(r,c)=>Array.from({length:r},()=>Array(c).fill(0)),state={'semantic.weight':zeros(50,1)};
+ for(const [name,r,c] of [['input',4,75],['fusion',4,8],['residual',2,4],['visibility',3,4],['log_variance',2,4],['rejection',5,4]]){
+  state[name+'.weight']=zeros(r,c);state[name+'.bias']=Array(r).fill(0);}
+ state['log_variance.bias']=[-9,-9];state['rejection.bias']=[10,0,0,0,-10];
+ return {schema:'vf50-stgr-json-fp32-v1',input_channels:74,features:FEATURE_NAMES,config:{spatial:'none',temporal:'none',hidden:4,embedding:1,residual_limit:.25,depth:1},
+  state,v21:{features:'geometry-candidates-74-v1',config_hash:'test'}};
+}
+function randomGray(w,h){let r=66;return Float64Array.from({length:w*h},()=>{r=(1664525*r+1013904223)>>>0;return r/4294967296;});}
+test('each acceptance policy owns its actual memory and reference feedback',()=>{
+ const gray=randomGray(256,192),identity=['s','d',1,'seed','r'],asset=constantAsset();
+ const accept=new PersistentRecovery({gray,seed,width:256,height:192,identity,config,asset,policy:{threshold:.5,config_hash:'test'}});
+ const reject=new PersistentRecovery({gray,seed,width:256,height:192,identity,config,asset,policy:{threshold:1,config_hash:'test'}});
+ for(let t=0;t<10;t++){const m2=seed.map(p=>p.slice());if(t)m2[7]=null;accept.step(gray,m2,identity,t);reject.step(gray,m2,identity,t);}
+ assert.equal(accept.memory.points[7].last_image,9);assert.equal(reject.memory.points[7].last_image,0);
+ assert.ok(accept.bank.frames.at(-1).xy[7]);assert.equal(reject.bank.frames.at(-1).xy[7],null);
+ assert.notDeepEqual(accept.history,reject.history);
+});
+test('fast valid-frame neural skip preserves future features and proposals',()=>{
+ const gray=randomGray(256,192),identity=['s','d',1,'seed','r'],asset=constantAsset(),args={gray,seed,width:256,height:192,identity,config,asset,policy:{threshold:.5,config_hash:'test'}};
+ const fast=new PersistentRecovery(args),full=new PersistentRecovery({...args,ablation:{force_neural_valid:true}});
+ for(let t=0;t<15;t++){
+  const m2=seed.map(p=>p.slice());if(t>8)m2[7]=null;
+  const a=fast.step(gray,m2,identity,t),b=full.step(gray,m2,identity,t);
+  assert.deepEqual(a.prediction,b.prediction);assert.deepEqual(a.features,b.features);assert.deepEqual(fast.memory.points,full.memory.points);
+ }
+});
+test('dynamic image aspect ratios preserve original coordinates and M2',()=>{
+ for(const [w,h] of [[320,240],[512,128]]){
+  const gray=randomGray(w,h),identity=['s','d',1,'seed','r'],session=new PersistentRecovery({gray,seed,width:w,height:h,identity,config});
+  session.step(gray,seed,identity,0);const m2=seed.map(p=>p.slice());m2[7]=null;
+  const out=session.step(gray,m2,identity,1);assert.ok(out.prediction[7]);
+  for(let i=0;i<50;i++)if(i!==7)assert.deepEqual(out.prediction[i],m2[i]);
+ }
+});
+test('after 100 frames without image evidence full-face search can recover again',()=>{
+ const gray=image(),blank=new Float64Array(gray.length).fill(.25),identity=['s','d',1,'seed','r'];
+ const session=new PersistentRecovery({gray,seed,width:256,height:192,identity,config});session.step(gray,seed,identity,0);
+ for(let t=1;t<=101;t++){const out=session.step(blank,Array(50).fill(null),identity,t);assert.equal(out.accepted.length,0);}
+ const reappeared=session.step(gray,Array(50).fill(null),identity,102);assert.ok(reappeared.accepted.length>0,JSON.stringify({pose:reappeared.pose,trace:reappeared.candidates[7]}));assert.ok(session.bank.frames.length<=6);
+ for(const p of reappeared.accepted)assert.ok(Math.hypot(...p.xy.map((v,k)=>v-seed[p.id][k]))<1e-7);
+ for(let t=103;t<113;t++){
+  const continued=session.step(gray,Array(50).fill(null),identity,t);
+  for(const p of reappeared.accepted)assert.ok(continued.prediction[p.id],`re-loss after independent evidence ${t}`);
+ }
 });

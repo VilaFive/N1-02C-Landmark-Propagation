@@ -196,16 +196,23 @@ export function registration(ref,gray,w,h,config,prior=null){
  const small=pyramid(gray,w,h),smallRef=ref.small??(ref.small=pyramid(ref.gray,w,h));
  const low=ref.lowROI??(ref.lowROI=roiTemplate({...smallRef,xy:ref.xy.map(p=>p?p.map(v=>v/4):null)}));
  if(!low)return null;
- const scores=[],probe=(center,scale,theta)=>{const c=Math.cos(theta)*scale,s=Math.sin(theta)*scale,A=[c,-s,s,c],e=correlate(t,gray,w,h,center,A);
-  if(e)scores.push({...e,center:center.slice(),origin:t.center,A,scale,theta});};
+ const scores=[],probe=(center,scale,theta)=>{const c=Math.cos(theta)*scale,s=Math.sin(theta)*scale,A=[c,-s,s,c],e=correlate(t,gray,w,h,center,A),lowEvidence=correlate(low,small.gray,small.w,small.h,center.map(v=>v/4),A);
+  if(e)scores.push({...e,low_ncc:lowEvidence?.ncc??-1,center:center.slice(),origin:t.center,A,scale,theta});};
  // Cover all centers for EVERY pose. Budget is allocated uniformly, not burned
  // by the first region in a row-major search.
  const side=Math.max(2,Math.floor(Math.sqrt(config.coarse_centers)));
  const coarse=[];
  for(const scale of config.scales)for(const theta of config.rotations)for(let y=0;y<side;y++)for(let x=0;x<side;x++){
-  const center=[(x+.5)*w/side,(y+.5)*h/side],c=Math.cos(theta)*scale,s=Math.sin(theta)*scale,A=[c,-s,s,c];
+  const c=Math.cos(theta)*scale,s=Math.sin(theta)*scale,A=[c,-s,s,c];
+  const extentX=Math.max(...t.offsets.map(p=>Math.abs(A[0]*p[0]+A[1]*p[1]))),extentY=Math.max(...t.offsets.map(p=>Math.abs(A[2]*p[0]+A[3]*p[1])));
+  if(2*extentX+3>=w||2*extentY+3>=h)continue;
+  // A full-frame lattice aligned to the known human reference, clamped to the
+  // observable footprint. It includes the unchanged pose and all image regions.
+  const center=[clamp((t.center[0]%(w/side))+x*w/side,extentX+1,w-extentX-2),clamp((t.center[1]%(h/side))+y*h/side,extentY+1,h-extentY-2)];
   const e=correlate(low,small.gray,small.w,small.h,center.map(v=>v/4),A);if(e)coarse.push({...e,center,scale,theta});
+  const full=correlate(t,gray,w,h,center,A);if(full)scores.push({...full,low_ncc:e?.ncc??-1,center:center.slice(),origin:t.center,A,scale,theta});
  }
+ probe(t.center,1,0);
  if(prior)probe(prior.center,prior.scale??1,prior.theta??0);
  if(!coarse.length&&!scores.length)return null;
  const initial=[];for(const p of [...coarse,...scores].sort((a,b)=>b.ncc-a.ncc))if(!initial.some(q=>dist(p.center,q.center)<t.width*.4)){initial.push(p);if(initial.length===3)break;}
@@ -214,10 +221,11 @@ export function registration(ref,gray,w,h,config,prior=null){
   // magnitudes when selecting the refined peak.
   best={...start,ncc:-Infinity};
   const spacing=Math.max(w,h)/side/2;
-  for(const [step,angle,scaleStep] of [[spacing,.12,.10],[spacing/2,.06,.05],[spacing/4,.025,.025],[2,.012,.012],[.5,.006,.006]]){
+  for(const [level,[step,angle,scaleStep]] of [[spacing,.16,.15],[spacing/2,.08,.075],[spacing/4,.04,.035],[2,.04,.10],[1,.01,.025],[.25,.003,.006]].entries()){
    const center=best.center.slice(),theta=best.theta,scale=best.scale,before=scores.length;
    for(const dtheta of [-angle,0,angle])for(const ds of [-scaleStep,0,scaleStep])for(let dy=-step;dy<=step;dy+=step)for(let dx=-step;dx<=step;dx+=step)probe([center[0]+dx,center[1]+dy],scale+ds,theta+dtheta);
-   best=scores.slice(before).reduce((a,b)=>b.ncc>a.ncc?b:a,best);
+   const score=p=>level<3?(p.low_ncc??p.ncc):p.ncc;
+   best=scores.slice(before).reduce((a,b)=>score(b)>score(a)?b:a,{...best,ncc:level===0?-Infinity:best.ncc,low_ncc:level===0?-Infinity:best.low_ncc});
   }
  }
  scores.sort((a,b)=>b.ncc-a.ncc);const best=scores[0],distinct=scores.filter(p=>dist(p.center,best.center)>t.width*.55);
@@ -408,7 +416,7 @@ export class PersistentRecovery{
   stages.matching=performance.now()-matchingStart;
   const features=featureFrame(m2,options,this.memory,frame,this.w,this.h,this.scale);this.history.push(features);if(this.history.length>8)this.history.shift();
   const neuralStart=performance.now();let neural=null;
-  if(this.asset){const output=runModel(this.asset,this.history,{signal}),last=output.rejection.length-1;
+  if(this.asset&&(valid<50||this.ablation.force_neural_valid)){const output=runModel(this.asset,this.history,{signal}),last=output.rejection.length-1;
    neural={rank:output.rejection[last],residual:output.residual[last],sigma:output.log_variance[last].map(p=>Math.sqrt(p.map(Math.exp).reduce((a,b)=>a+b,0)/2)*this.scale)};
    options.forEach((cs,i)=>{const probabilities=softmax(neural.rank[i]);cs.forEach((c,j)=>c.neural=probabilities[j]);});
   }
