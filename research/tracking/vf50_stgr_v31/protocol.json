@@ -1,0 +1,16 @@
+{
+  "schema": "vf50-stgr-v31-research-1",
+  "base_commit": "65085a9",
+  "seed": 261213431,
+  "size": [192, 144],
+  "splits": {"train": 4, "dev": 12, "calibration": 8},
+  "families": ["expression", "occlusion", "full_loss", "pose", "two_faces", "similar_faces", "near_driver", "crossing", "disappear_return", "duplicate", "head_pose", "reference_mismatch"],
+  "dev_lengths": [120, 120, 120, 600, 100, 100, 100, 100, 140, 100, 120, 100],
+  "budgets": {"development": 1, "cnn_training": 1, "cnn_steps": 200, "cnn_seconds": 90, "fusion_training": 3, "fusion_steps": 180, "fusion_seconds": 30, "generate_seconds": 1200, "benchmark_seconds": 1200, "calibration": 1, "runtime": 1},
+  "policy": {"geometry_max_shift": 2.0, "geometry_min_support": 8, "identity_alternative_min_support": 10, "identity_alternative_radius": 20, "identity_similarity_gap": 0.04, "fusion_probability": 0.8},
+  "selection": "dev utility TP-25*(wrong_location+false_accept), prefer baseline on ties; promote only if precision and recall do not decrease and same-support pixel error does not increase",
+  "calibration_gate": {"dev_precision_min": 0.99, "dev_recall_min": 0.50, "negative_false_accept_max": 0, "wrong_driver_accept_max": 0, "identity_family_coverage_required": 8},
+  "holdout": "NO_API",
+  "production_enabled": false,
+  "old_calibration": "diagnostic read-only; excluded from training and selection"
+}
