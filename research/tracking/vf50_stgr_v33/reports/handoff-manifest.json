@@ -1,0 +1,68 @@
+{
+  "files": {
+    "__init__.py": {
+      "worktree_sha256": "b6edd89cb7d2cdc8249eac142a7be70562bbdbbbb58e207ae1b9a9c750f5945b",
+      "lf_sha256": "b6edd89cb7d2cdc8249eac142a7be70562bbdbbbb58e207ae1b9a9c750f5945b"
+    },
+    "association.py": {
+      "worktree_sha256": "ae72fb7b99275bd30ae45949ba32edf49e24e63a16e82f80a1f9a6b0b82c244f",
+      "lf_sha256": "ae72fb7b99275bd30ae45949ba32edf49e24e63a16e82f80a1f9a6b0b82c244f"
+    },
+    "evidence.py": {
+      "worktree_sha256": "0f76b24b151d8808345a05376ec70814adfabd80d879e6f5935ddef8eca8780a",
+      "lf_sha256": "0f76b24b151d8808345a05376ec70814adfabd80d879e6f5935ddef8eca8780a"
+    },
+    "experiment.py": {
+      "worktree_sha256": "6106b64f5dc7d7418d3cb04b364fc423c7773e254ae63e3e98294985cbb32dbb",
+      "lf_sha256": "6106b64f5dc7d7418d3cb04b364fc423c7773e254ae63e3e98294985cbb32dbb"
+    },
+    "HANDOFF.vi.md": {
+      "worktree_sha256": "d82b13b82eeaf17e7635c0605b4b165a6da255993efe6f73f06bab8d7a15c99b",
+      "lf_sha256": "2d1fd7b39901aae87eecc2f918383ce43a176beb49eca26747cb0dd4a3134115"
+    },
+    "matching.py": {
+      "worktree_sha256": "b2cab68bd94b3fd5f6931992a2edba7330e7877561b77881de2c88fff5a18596",
+      "lf_sha256": "b2cab68bd94b3fd5f6931992a2edba7330e7877561b77881de2c88fff5a18596"
+    },
+    "protocol.json": {
+      "worktree_sha256": "074edd849e4e7996334c63ff2d02b726584a437e5c8573b30ec8b254a7937959",
+      "lf_sha256": "074edd849e4e7996334c63ff2d02b726584a437e5c8573b30ec8b254a7937959"
+    },
+    "README.md": {
+      "worktree_sha256": "8218e0cfbccc745219eb43f6002af7c875451c557b8bec05d3bd0c509279686d",
+      "lf_sha256": "8218e0cfbccc745219eb43f6002af7c875451c557b8bec05d3bd0c509279686d"
+    },
+    "reports/provenance.json": {
+      "worktree_sha256": "ce2a5f48689da03bd8c69018dfa38a06aac049218f072bf3436b3646fd611cab",
+      "lf_sha256": "cbafabb17f599b543e898bd15435df3bf461a45c77b8853cd50b125c1e735b94"
+    },
+    "reports/summary.json": {
+      "worktree_sha256": "2912b23cc2f57eb69b2ad4539db001aa1fbb3c2b4388ae20360709f43ade98be",
+      "lf_sha256": "2fca4a1bc134b8c129de07938c1190b2ab2f930d62a191e8e7c48c7c3f23565b"
+    },
+    "reports/support-audit.json": {
+      "worktree_sha256": "80c90c45853978176369f8cfdfad991552b42acd22913934313d7bd248a58474",
+      "lf_sha256": "b943a2ccff6b6531fc3682b97bf7d8384c2e4acd799c840a0e9168b8507f00fb"
+    },
+    "reports/verification.json": {
+      "worktree_sha256": "0ef9b9d1f51578b808f878b61ef1e7b2e370627f11e61bed2499f8ea67bd5304",
+      "lf_sha256": "30eb23f9e5e88e2e1319e4da128431629b74f2fa86b185753da3095add273e45"
+    },
+    "RESULTS.vi.md": {
+      "worktree_sha256": "e8a5d98c3d0b2c8ae026af55faa144bf5b97f386b8176feaa96d717004f1b0a4",
+      "lf_sha256": "b618d81cf78991cc5eba9b83c1486b5040fe5d2b1ddbbc45b274d5e042adff02"
+    },
+    "session.py": {
+      "worktree_sha256": "e5cd2db5c35a3a6781023e348b5e37fb3fa173a82f5eef2dc75a8efd826acfd3",
+      "lf_sha256": "e5cd2db5c35a3a6781023e348b5e37fb3fa173a82f5eef2dc75a8efd826acfd3"
+    },
+    "tests/test_v33.py": {
+      "worktree_sha256": "90a12eb8669fecb2dda43eb531201c4245638e4bfba62850fa203d06ea26ed23",
+      "lf_sha256": "90a12eb8669fecb2dda43eb531201c4245638e4bfba62850fa203d06ea26ed23"
+    }
+  },
+  "controller_sha256": "c1bc851d9f31ae2e7e6c54a537fce10af4f4d5526235311f81c2279b6cf3cdcc",
+  "preservation": "All tracked paths outside V3.3 equal 101a7d0; frozen weights checked against registration",
+  "format": "Worktree byte hash and LF-normalized hash distinguished; exact measured source archive remains private",
+  "privacy": "Aggregate JSON key/path scan and extension allowlist PASS; no coordinates, images, weights or private links staged"
+}

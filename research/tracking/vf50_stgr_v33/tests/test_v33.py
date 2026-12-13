@@ -235,5 +235,20 @@ class TargetLockTests(unittest.TestCase):
             self.assertFalse(np.isfinite(stale["prediction"]).any())
 
 
+    def test_second_loss_episode_requires_new_confirmations(self):
+        tracker = FaceAssociation(seed())
+        tracker.gap = 25
+        for t in (1, 2, 3):
+            out = self.step(tracker, self.image, seed(), t)
+        self.assertIsNotNone(out["selected"])
+        self.step(tracker, self.image, seed(), 4)
+        tracker.gap = 25
+        for t in (5, 6):
+            out = self.step(tracker, self.image, seed(), t)
+            self.assertIsNone(out["selected"])
+        out = self.step(tracker, self.image, seed(), 7)
+        self.assertIsNotNone(out["selected"])
+
+
 if __name__ == "__main__":
     unittest.main()

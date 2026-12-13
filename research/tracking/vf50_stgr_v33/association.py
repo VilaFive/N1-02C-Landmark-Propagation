@@ -21,6 +21,7 @@ class LongGapAssociation(FrozenAssociation):
 
     def step(self, options, appearance, evidence=None):
         if self.gap <= CONFIG["trajectory"]["maximum_gap"]:
+            self.pending, self.confirmations = None, 0
             return super().step(options, appearance)
         trial = copy.deepcopy(self)
         out = FrozenAssociation.step(trial, options, appearance)
@@ -33,6 +34,7 @@ class LongGapAssociation(FrozenAssociation):
             self.pending = center.copy()
             if self.confirmations >= CONFIG["trajectory"]["confirmation_frames"]:
                 self.__dict__.update(trial.__dict__)
+                self.pending, self.confirmations = None, 0
                 return out
         else:
             self.pending, self.confirmations = None, 0

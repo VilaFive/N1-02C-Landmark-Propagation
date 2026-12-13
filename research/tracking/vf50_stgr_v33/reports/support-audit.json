@@ -1,0 +1,504 @@
+{
+  "sequences": [
+    {
+      "sequence": "v33-dev-00-0",
+      "family": "crossing",
+      "lost_eligible": 610,
+      "eligible_recovery_episodes": 66,
+      "absent_distractor_frames": 0,
+      "negative_lost": 4074,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-00-1",
+      "family": "crossing",
+      "lost_eligible": 759,
+      "eligible_recovery_episodes": 62,
+      "absent_distractor_frames": 0,
+      "negative_lost": 3701,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-01-0",
+      "family": "disappear_return",
+      "lost_eligible": 2464,
+      "eligible_recovery_episodes": 108,
+      "absent_distractor_frames": 40,
+      "negative_lost": 2700,
+      "reentry_frames": 1,
+      "reentry_lost_eligible": 1200
+    },
+    {
+      "sequence": "v33-dev-01-1",
+      "family": "disappear_return",
+      "lost_eligible": 2392,
+      "eligible_recovery_episodes": 103,
+      "absent_distractor_frames": 40,
+      "negative_lost": 2604,
+      "reentry_frames": 1,
+      "reentry_lost_eligible": 1176
+    },
+    {
+      "sequence": "v33-dev-02-0",
+      "family": "partial_occlusion",
+      "lost_eligible": 4279,
+      "eligible_recovery_episodes": 48,
+      "absent_distractor_frames": 0,
+      "negative_lost": 329,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-02-1",
+      "family": "partial_occlusion",
+      "lost_eligible": 4823,
+      "eligible_recovery_episodes": 54,
+      "absent_distractor_frames": 0,
+      "negative_lost": 313,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-03-0",
+      "family": "full_occlusion",
+      "lost_eligible": 4160,
+      "eligible_recovery_episodes": 59,
+      "absent_distractor_frames": 0,
+      "negative_lost": 800,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-03-1",
+      "family": "full_occlusion",
+      "lost_eligible": 4440,
+      "eligible_recovery_episodes": 55,
+      "absent_distractor_frames": 0,
+      "negative_lost": 700,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-04-0",
+      "family": "motion_blur",
+      "lost_eligible": 3746,
+      "eligible_recovery_episodes": 37,
+      "absent_distractor_frames": 0,
+      "negative_lost": 0,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-04-1",
+      "family": "motion_blur",
+      "lost_eligible": 3158,
+      "eligible_recovery_episodes": 31,
+      "absent_distractor_frames": 0,
+      "negative_lost": 0,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-05-0",
+      "family": "eyes",
+      "lost_eligible": 4400,
+      "eligible_recovery_episodes": 50,
+      "absent_distractor_frames": 0,
+      "negative_lost": 700,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-05-1",
+      "family": "eyes",
+      "lost_eligible": 4400,
+      "eligible_recovery_episodes": 50,
+      "absent_distractor_frames": 0,
+      "negative_lost": 700,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-06-0",
+      "family": "mouth",
+      "lost_eligible": 4400,
+      "eligible_recovery_episodes": 50,
+      "absent_distractor_frames": 0,
+      "negative_lost": 700,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-06-1",
+      "family": "mouth",
+      "lost_eligible": 4400,
+      "eligible_recovery_episodes": 50,
+      "absent_distractor_frames": 0,
+      "negative_lost": 700,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-07-0",
+      "family": "long_term",
+      "lost_eligible": 26900,
+      "eligible_recovery_episodes": 100,
+      "absent_distractor_frames": 0,
+      "negative_lost": 2200,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-07-1",
+      "family": "long_term",
+      "lost_eligible": 26900,
+      "eligible_recovery_episodes": 100,
+      "absent_distractor_frames": 0,
+      "negative_lost": 2200,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-08-0",
+      "family": "full_loss",
+      "lost_eligible": 3000,
+      "eligible_recovery_episodes": 50,
+      "absent_distractor_frames": 0,
+      "negative_lost": 2100,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    },
+    {
+      "sequence": "v33-dev-08-1",
+      "family": "full_loss",
+      "lost_eligible": 3000,
+      "eligible_recovery_episodes": 50,
+      "absent_distractor_frames": 0,
+      "negative_lost": 2100,
+      "reentry_frames": 0,
+      "reentry_lost_eligible": 0
+    }
+  ],
+  "checks": {
+    "crossing": true,
+    "disappear_return": true,
+    "partial_occlusion": true,
+    "full_occlusion": true,
+    "motion_blur": true,
+    "eyes": true,
+    "mouth": true,
+    "long_term": true,
+    "full_loss": true,
+    "absent_and_reentry": true
+  },
+  "sufficient": true,
+  "note": "Actual M2 failures on new procedural pixel stress; zero-support families are insufficient, never successful recovery",
+  "descriptive": {
+    "sequences": [
+      {
+        "sequence": "v33-dev-00-0",
+        "family": "crossing",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 1,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 610,
+        "eligible_episode_count": 66,
+        "eligible_episode_max": 23,
+        "event_frame_counts": {
+          "clean": 10,
+          "crossing": 96,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "eeaf070a534dadb9a75320e00949c775288747286192c9fba185f961791b9468"
+      },
+      {
+        "sequence": "v33-dev-00-1",
+        "family": "crossing",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 1,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 759,
+        "eligible_episode_count": 62,
+        "eligible_episode_max": 31,
+        "event_frame_counts": {
+          "clean": 10,
+          "crossing": 96,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "2057c38c18b315a89af4de9a80e52dd793efb4524ca4fd2fe23c1205091663e6"
+      },
+      {
+        "sequence": "v33-dev-01-0",
+        "family": "disappear_return",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 40,
+        "driver_reentries": 1,
+        "lost_eligible": 2464,
+        "eligible_episode_count": 108,
+        "eligible_episode_max": 40,
+        "event_frame_counts": {
+          "clean": 10,
+          "disappear_return": 96,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "f02b68e8b4adda1e110a26d24801e3d188b899253b86139c4fcb8c4185413164"
+      },
+      {
+        "sequence": "v33-dev-01-1",
+        "family": "disappear_return",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 40,
+        "driver_reentries": 1,
+        "lost_eligible": 2392,
+        "eligible_episode_count": 103,
+        "eligible_episode_max": 40,
+        "event_frame_counts": {
+          "clean": 10,
+          "disappear_return": 96,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "33ec55b6ab4260fbc22a28540594185cb50d3cab65f9b96043d372da3d4a58f8"
+      },
+      {
+        "sequence": "v33-dev-02-0",
+        "family": "partial_occlusion",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4279,
+        "eligible_episode_count": 48,
+        "eligible_episode_max": 110,
+        "event_frame_counts": {
+          "clean": 10,
+          "physical_partial_occluder": 14,
+          "two_faces": 96
+        },
+        "m2_tracking_sha256": "cf4e4adf0650cf177a5e9682c295b89ebaef60c324406fff51386e84dfde169e"
+      },
+      {
+        "sequence": "v33-dev-02-1",
+        "family": "partial_occlusion",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4823,
+        "eligible_episode_count": 54,
+        "eligible_episode_max": 110,
+        "event_frame_counts": {
+          "clean": 10,
+          "physical_partial_occluder": 14,
+          "two_faces": 96
+        },
+        "m2_tracking_sha256": "f583cc72b27e5aa016545829b66e525fbbcb96f8e477c90829a20d763d19111f"
+      },
+      {
+        "sequence": "v33-dev-03-0",
+        "family": "full_occlusion",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4160,
+        "eligible_episode_count": 59,
+        "eligible_episode_max": 88,
+        "event_frame_counts": {
+          "clean": 10,
+          "physical_full_occluder": 14,
+          "two_faces": 96
+        },
+        "m2_tracking_sha256": "780774d71a390d880c1a09cd8a229c95da18ecf08cef6badaa66d726e753838a"
+      },
+      {
+        "sequence": "v33-dev-03-1",
+        "family": "full_occlusion",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4440,
+        "eligible_episode_count": 55,
+        "eligible_episode_max": 88,
+        "event_frame_counts": {
+          "clean": 10,
+          "physical_full_occluder": 14,
+          "two_faces": 96
+        },
+        "m2_tracking_sha256": "9d519c304ef5802fb43dee0da1963dbfc920acaa097fa9152f3907513e93ef44"
+      },
+      {
+        "sequence": "v33-dev-04-0",
+        "family": "motion_blur",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 3746,
+        "eligible_episode_count": 37,
+        "eligible_episode_max": 110,
+        "event_frame_counts": {
+          "clean": 10,
+          "horizontal_motion_blur": 14,
+          "two_faces": 96
+        },
+        "m2_tracking_sha256": "c14cd2e5efc9a220b882fba049be22363408c6dcf3d712e98ea87967a8639901"
+      },
+      {
+        "sequence": "v33-dev-04-1",
+        "family": "motion_blur",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 3158,
+        "eligible_episode_count": 31,
+        "eligible_episode_max": 110,
+        "event_frame_counts": {
+          "clean": 10,
+          "horizontal_motion_blur": 14,
+          "two_faces": 96
+        },
+        "m2_tracking_sha256": "f283da3a8783bfd92696ad7bd2a0d73276b495aa842e9109d8e4f3d6002bdc60"
+      },
+      {
+        "sequence": "v33-dev-05-0",
+        "family": "eyes",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4400,
+        "eligible_episode_count": 50,
+        "eligible_episode_max": 88,
+        "event_frame_counts": {
+          "clean": 106,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "88d3d4afe62d7a79d214c0d421d13811f73582f0e663497675c25463377a5287"
+      },
+      {
+        "sequence": "v33-dev-05-1",
+        "family": "eyes",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4400,
+        "eligible_episode_count": 50,
+        "eligible_episode_max": 88,
+        "event_frame_counts": {
+          "clean": 106,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "edf58fe8160644033b8647be67e894d6270fda00a0b2fed0ae6601eea860ad92"
+      },
+      {
+        "sequence": "v33-dev-06-0",
+        "family": "mouth",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4400,
+        "eligible_episode_count": 50,
+        "eligible_episode_max": 88,
+        "event_frame_counts": {
+          "clean": 106,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "e73781e9ac98d22d274981ac5e49dc64e91802a868200d7f593acfdebe594861"
+      },
+      {
+        "sequence": "v33-dev-06-1",
+        "family": "mouth",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 4400,
+        "eligible_episode_count": 50,
+        "eligible_episode_max": 88,
+        "event_frame_counts": {
+          "clean": 106,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "74d66165bd00d68223c7fdb1bb60eeb558e21a7a854a2658295ce8851ffc5287"
+      },
+      {
+        "sequence": "v33-dev-07-0",
+        "family": "long_term",
+        "frames": 600,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 26900,
+        "eligible_episode_count": 100,
+        "eligible_episode_max": 290,
+        "event_frame_counts": {
+          "clean": 556,
+          "physical_full_occluder": 44
+        },
+        "m2_tracking_sha256": "32a5f12b1c11f84acd47c7b35061eaa327989401779706b3f1a58856a39a131c"
+      },
+      {
+        "sequence": "v33-dev-07-1",
+        "family": "long_term",
+        "frames": 600,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 26900,
+        "eligible_episode_count": 100,
+        "eligible_episode_max": 290,
+        "event_frame_counts": {
+          "clean": 556,
+          "physical_full_occluder": 44
+        },
+        "m2_tracking_sha256": "b69acb019a29eb45750e89684259f81e76ed9ddad28ef17e01a533f8aa7ecc36"
+      },
+      {
+        "sequence": "v33-dev-08-0",
+        "family": "full_loss",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 3000,
+        "eligible_episode_count": 50,
+        "eligible_episode_max": 60,
+        "event_frame_counts": {
+          "clean": 78,
+          "full_loss": 28,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "1908d6d46329015782890aa428085e2b7df834d9f1e0cbc4882ccf8d302a2e19"
+      },
+      {
+        "sequence": "v33-dev-08-1",
+        "family": "full_loss",
+        "frames": 120,
+        "actual_horizontal_order_reversals": 0,
+        "driver_absent_distractor_present": 0,
+        "driver_reentries": 0,
+        "lost_eligible": 3000,
+        "eligible_episode_count": 50,
+        "eligible_episode_max": 60,
+        "event_frame_counts": {
+          "clean": 78,
+          "full_loss": 28,
+          "physical_full_occluder": 14
+        },
+        "m2_tracking_sha256": "753bcf287107aeaa2089c71b201948419c2057563081e0c8a795ddfdf79b30cf"
+      }
+    ],
+    "controller_sha256": "00ed832e591c5a631b3e6ec9fe9aa8384722b854c4f41973ea8bd359d5585a9d",
+    "note": "Synthetic post-generation descriptive audit only. No target input to inference; no selection/tuning."
+  }
+}
