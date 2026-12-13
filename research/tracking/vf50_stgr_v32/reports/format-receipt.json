@@ -1,0 +1,13 @@
+{
+  "file": "research/tracking/vf50_stgr_v32/contours.py",
+  "registered_sha256": "43c0cdebd4d6b74fc585294523a8012d916c61dbe68371e1da755b146fc3510f",
+  "release_sha256": "64d9d72dd06cdaa6fdbe9c5bc77d76475bfdf070b5c2b5c4f8a1a662d11bca32",
+  "bytes_removed": 2,
+  "change": "Remove one trailing blank line caught by staged git diff --check",
+  "ast_equal": true,
+  "ast_sha256": "3ba63b08448c88c145e284357fb9aeae110e1348ea8ca87d2f51b8a56a7f6cfc",
+  "all_other_registered_source_bytes_unchanged": true,
+  "protocol_data_weights_changed": false,
+  "original_bytes_preserved_in_private_registered_source_snapshot": true,
+  "registered_snapshot_file_sha256": "43c0cdebd4d6b74fc585294523a8012d916c61dbe68371e1da755b146fc3510f"
+}

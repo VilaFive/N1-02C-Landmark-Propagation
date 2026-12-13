@@ -1,0 +1,9 @@
+{
+  "files_checked_before_this_receipt": 28,
+  "all_pass": true,
+  "scope_only": true,
+  "private_binary_artifacts_staged": false,
+  "credential_or_private_link_patterns": false,
+  "manifest_public_file_hashes_match": true,
+  "manual_content_review": "Only source, synthetic aggregate metrics, source/model hashes, protocols and handoff. No pixels, per-frame landmark coordinates, datasets, model weights, private links or real annotation artifacts. Minimal synthetic unit-test coordinates are source fixtures. Receipt itself is aggregate-only and excluded from self-referential hash list."
+}

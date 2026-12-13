@@ -1,0 +1,48 @@
+{
+  "checks": [
+    {
+      "method": "M2",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "CNN_V3",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "CNN_V31",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "V31_Geometry_GRU",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "V32_Association",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "V32_Conditioned",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "V32_IdentityCNN",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "V32_Semantic",
+      "arithmetic_and_point_audit_consistent": true
+    },
+    {
+      "method": "Full_V32",
+      "arithmetic_and_point_audit_consistent": true
+    }
+  ],
+  "all_pass": true,
+  "controls_without_face_hypothesis_api": [
+    "M2",
+    "CNN_V3",
+    "CNN_V31",
+    "V31_Geometry_GRU"
+  ],
+  "oracle_availability_note": "Face-conditioned/semantic/safe-chain zeros in controls mean not measured through that API. Display N/A; do not infer absence of correct/safe global candidates. Registered values and raw report retained unchanged."
+}

@@ -1,0 +1,18 @@
+{
+  "schema": "vf50-stgr-v32-identity-research-1",
+  "checkpoint": "de7c3896391a3c66ddae5b90162b1b7331360d01",
+  "seed": 261213532,
+  "size": [192, 144],
+  "families": ["crossing", "two_faces", "similar_faces", "duplicate", "near_driver", "disappear_return", "head_pose", "reference_mismatch", "eyes", "mouth", "full_loss", "long_term"],
+  "seeds_per_family": {"train": 2, "dev": 2},
+  "frames": {"train": 120, "dev": 120, "long_term_dev": 600},
+  "budgets": {"generate_train": 1, "generate_dev": 1, "generation_seconds": 1800, "cnn_trials": 1, "cnn_steps": 600, "cnn_seconds": 240, "benchmark_trials": 1, "benchmark_seconds": 7200, "runtime_trials": 1},
+  "association": {"beam": 4, "bins": 8, "bin_pixels": 10, "support_pixels": 7, "minimum_support": 14, "minimum_groups": 4, "minimum_appearance": 0.80, "ambiguity_gap": 0.035, "maximum_prediction_gap": 24, "process_variance": 0.5},
+  "candidate": {"local_top_k": 3, "semantic_radius": 9, "contour_tolerance": 3, "conditional_margin": 0.04, "minimum_similarity": 0.8, "maximum_cycle": 3, "maximum_entropy": 0.8},
+  "training": {"lr": 0.0002, "temperature": 0.07, "negative_margin": 0.08, "occlusion_weight": 0.1},
+  "gate": {"precision": 0.99, "recall": 0.5, "wrong_face": 0, "false_accept": 0, "minimum_seeds_per_family": 2},
+  "selection": "Keep V3 unless candidate improves same-fixture raw oracle, precision and recall, with no increase in wrong-face conditional rate or same-support pixel error. No further ranking trials unless association/candidate prerequisites pass.",
+  "calibration": "NO_API until dev gate, identity audit, frozen policy and authorized evaluator protocol",
+  "holdout": "NO_API",
+  "production_enabled": false
+}

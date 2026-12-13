@@ -1,0 +1,11 @@
+{
+  "counts": {
+    "removed_acceptances": 23,
+    "removed_true_positive": 22,
+    "removed_wrong_location": 0,
+    "removed_false_accept": 1,
+    "added_acceptances": 0,
+    "changed_common_coordinates": 0
+  },
+  "scope": "Paired post-inference audit of identical trained CNN/new matcher with only the semantic acceptance filter enabled. No additional inference, tuning or source/model/data change. Filter is not retained for deployment."
+}

@@ -1,0 +1,134 @@
+{
+  "config_hash_v32": "175b79a7f97bc452415e204d6716bcf43cc0b49ab4b72a99b7bee2fdedae81af",
+  "parent_model_sha256": "4c3b6f6710bd520a28e0f8d430dc319a60563c19a787a05c8f5966b1f25a62e8",
+  "train_manifest_sha256": "890a9981f0bfa8d53d763268b33c21aa8eb6c32851953fb66aa9eb7d137dbfe4",
+  "steps": 600,
+  "seconds": 26.812999999994645,
+  "device": "cuda",
+  "losses": [
+    {
+      "step": 0,
+      "loss": 0.006462771445512772
+    },
+    {
+      "step": 25,
+      "loss": 4.591567516326904
+    },
+    {
+      "step": 50,
+      "loss": 4.127211093902588
+    },
+    {
+      "step": 75,
+      "loss": 7.613245964050293
+    },
+    {
+      "step": 100,
+      "loss": 5.3338422775268555
+    },
+    {
+      "step": 125,
+      "loss": 2.6981680393218994
+    },
+    {
+      "step": 150,
+      "loss": 2.7383110523223877
+    },
+    {
+      "step": 175,
+      "loss": 2.7572171688079834
+    },
+    {
+      "step": 200,
+      "loss": 3.924121141433716
+    },
+    {
+      "step": 225,
+      "loss": 3.6993026733398438
+    },
+    {
+      "step": 250,
+      "loss": 6.194488525390625
+    },
+    {
+      "step": 275,
+      "loss": 0.009468534961342812
+    },
+    {
+      "step": 300,
+      "loss": 2.7666046619415283
+    },
+    {
+      "step": 325,
+      "loss": 2.78804087638855
+    },
+    {
+      "step": 350,
+      "loss": 2.7202446460723877
+    },
+    {
+      "step": 375,
+      "loss": 7.483161926269531
+    },
+    {
+      "step": 400,
+      "loss": 3.6774585247039795
+    },
+    {
+      "step": 425,
+      "loss": 3.8874645233154297
+    },
+    {
+      "step": 450,
+      "loss": 3.541421413421631
+    },
+    {
+      "step": 475,
+      "loss": 12.828734397888184
+    },
+    {
+      "step": 500,
+      "loss": 2.812642812728882
+    },
+    {
+      "step": 525,
+      "loss": 2.7644824981689453
+    },
+    {
+      "step": 550,
+      "loss": 0.006833868566900492
+    },
+    {
+      "step": 575,
+      "loss": 3.630636692047119
+    }
+  ],
+  "family_exposure": {
+    "crossing": 56,
+    "two_faces": 56,
+    "similar_faces": 56,
+    "duplicate": 54,
+    "near_driver": 54,
+    "disappear_return": 54,
+    "head_pose": 54,
+    "reference_mismatch": 0,
+    "eyes": 54,
+    "mouth": 54,
+    "full_loss": 54,
+    "long_term": 54
+  },
+  "objectives": [
+    "dense localization",
+    "cross-face contrastive",
+    "same-face semantic contrastive",
+    "competing peaks",
+    "occlusion suppression"
+  ],
+  "not_implemented": [
+    "temporal consistency loss",
+    "learned contour loss",
+    "new GNN/GRU"
+  ],
+  "old_calibration_used": false,
+  "model_sha256": "463278258f0303540b098e5d366e9cbbe5aeb934a325fb24f2ea5868a71a1ce0"
+}

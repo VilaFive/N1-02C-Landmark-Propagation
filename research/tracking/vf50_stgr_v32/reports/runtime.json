@@ -1,0 +1,29 @@
+{
+  "runs": [
+    {
+      "device": "cpu",
+      "transitions": 59,
+      "serial_pixels_bridge_research_seconds": 31.99321260000579,
+      "bridge_seconds": 16.294077499995183,
+      "research_p50_ms": 264.6000999957323,
+      "research_p95_ms": 306.25845999747975,
+      "target_encodes": 59,
+      "scope": "serial bridge (M0/M1/M2 + serialization) then research; not interleaved per-frame latency",
+      "browser": "NOT_PORTED",
+      "model_sha256": "463278258f0303540b098e5d366e9cbbe5aeb934a325fb24f2ea5868a71a1ce0"
+    },
+    {
+      "device": "cuda",
+      "transitions": 59,
+      "serial_pixels_bridge_research_seconds": 20.50590750000265,
+      "bridge_seconds": 16.26991690000432,
+      "research_p50_ms": 60.99259999609785,
+      "research_p95_ms": 93.47111999595653,
+      "target_encodes": 59,
+      "scope": "serial bridge (M0/M1/M2 + serialization) then research; not interleaved per-frame latency",
+      "browser": "NOT_PORTED",
+      "model_sha256": "463278258f0303540b098e5d366e9cbbe5aeb934a325fb24f2ea5868a71a1ce0"
+    }
+  ],
+  "annotation_time_measured": false
+}

@@ -1,0 +1,327 @@
+{
+  "dev_manifest_sha256": "1745701a6681f8d12b1b704bffce2d5a73b00dd506c9941a451c0be0f00e9daa",
+  "families": {
+    "crossing": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 555,
+      "negative_lost": 2676
+    },
+    "two_faces": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 1210,
+      "negative_lost": 0
+    },
+    "similar_faces": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 1735,
+      "negative_lost": 221
+    },
+    "duplicate": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 990,
+      "negative_lost": 0
+    },
+    "near_driver": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 3817,
+      "negative_lost": 3223
+    },
+    "disappear_return": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 4390,
+      "negative_lost": 4000
+    },
+    "head_pose": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 5678,
+      "negative_lost": 0
+    },
+    "reference_mismatch": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 1594,
+      "negative_lost": 0
+    },
+    "eyes": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 0,
+      "negative_lost": 0
+    },
+    "mouth": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 0,
+      "negative_lost": 0
+    },
+    "full_loss": {
+      "sequences": 2,
+      "frames": 240,
+      "lost_eligible": 6000,
+      "negative_lost": 3000
+    },
+    "long_term": {
+      "sequences": 2,
+      "frames": 1200,
+      "lost_eligible": 0,
+      "negative_lost": 0
+    }
+  },
+  "sequences": [
+    {
+      "sequence": "v32-dev-00-0",
+      "family": "crossing",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 328,
+      "negative_lost": 1942,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-00-1",
+      "family": "crossing",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 227,
+      "negative_lost": 734,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-01-0",
+      "family": "two_faces",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 550,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-01-1",
+      "family": "two_faces",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 660,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-02-0",
+      "family": "similar_faces",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 770,
+      "negative_lost": 220,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-02-1",
+      "family": "similar_faces",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 965,
+      "negative_lost": 1,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-03-0",
+      "family": "duplicate",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 440,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-03-1",
+      "family": "duplicate",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 550,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-04-0",
+      "family": "near_driver",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 1919,
+      "negative_lost": 1271,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-04-1",
+      "family": "near_driver",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 1898,
+      "negative_lost": 1952,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-05-0",
+      "family": "disappear_return",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 2150,
+      "negative_lost": 2000,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-05-1",
+      "family": "disappear_return",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 2240,
+      "negative_lost": 2000,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-06-0",
+      "family": "head_pose",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 2549,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-06-1",
+      "family": "head_pose",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 3129,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-07-0",
+      "family": "reference_mismatch",
+      "stress": true,
+      "frames": 120,
+      "lost_eligible": 687,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-07-1",
+      "family": "reference_mismatch",
+      "stress": true,
+      "frames": 120,
+      "lost_eligible": 907,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-08-0",
+      "family": "eyes",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 0,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-08-1",
+      "family": "eyes",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 0,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-09-0",
+      "family": "mouth",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 0,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-09-1",
+      "family": "mouth",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 0,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-10-0",
+      "family": "full_loss",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 3000,
+      "negative_lost": 1500,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-10-1",
+      "family": "full_loss",
+      "stress": false,
+      "frames": 120,
+      "lost_eligible": 3000,
+      "negative_lost": 1500,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-11-0",
+      "family": "long_term",
+      "stress": false,
+      "frames": 600,
+      "lost_eligible": 0,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    },
+    {
+      "sequence": "v32-dev-11-1",
+      "family": "long_term",
+      "stress": false,
+      "frames": 600,
+      "lost_eligible": 0,
+      "negative_lost": 0,
+      "visible_but_ineligible": 0,
+      "occluded_but_eligible": 0
+    }
+  ],
+  "families_without_recovery_opportunities": [
+    "eyes",
+    "mouth",
+    "long_term"
+  ],
+  "long_term_persistent_recovery_established": false,
+  "data_changed_by_audit": false,
+  "scope": "Post-generation coverage audit, not an inference/selection input. Actual 600-frame M2 tracking exists, but zero M2-lost support there cannot demonstrate 600-frame recovery. Per-eye/lip recovery remains measurable in full_loss and other families; dedicated eye/mouth reopening recovery challenge is incomplete. No real-data or BP1 annotation acceptance."
+}
