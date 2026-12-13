@@ -147,10 +147,11 @@ function evidencePasses(e,c,identity,frame,config){
 
 export class ReferenceBank{
  constructor(gray,seed,identity,w,h,config){this.w=w;this.h=h;this.identity=identity.slice();this.config=config;this.closed=false;this.frames=[];
-  this.add(gray,seed,0,'human',seed.map(()=>({depth:0,sigma:0,quality:1,independent:0})));}
+  this.add(gray,seed,0,'human',seed.map(()=>({depth:0,sigma:0,quality:1,independent:0,source:'human'})));}
  add(gray,xy,frame,kind,metadata){
   if(this.closed||gray.length!==this.w*this.h||xy.length!==50)throw Error('Reference mismatch');
   if(kind==='human'&&this.frames.length)throw Error('Cannot promote machine to human');
+  if(kind!=='human'&&metadata.some(m=>m?.source==='human'))throw Error('Cannot promote a machine slot to human');
   if(kind!=='human'&&this.frames.length&&frame<=this.frames.at(-1).frame)throw Error('Noncausal reference');
   const points=xy.map(p=>p?.slice()??null),templates=points.map(p=>p?template(gray,this.w,this.h,p):null);
   const ref={frame,kind,xy:Object.freeze(points.map(p=>p?Object.freeze(p):null)),gray:gray.slice(),templates,metadata:metadata.map(m=>({...m})),rootHash:this.identity[3]};
@@ -388,7 +389,7 @@ export class PersistentRecovery{
     if(!distinct.some(d=>d.ref===c.ref&&dist(d.xy,c.xy)<.5))distinct.push(c);
    for(const c of distinct.slice(0,4)){
     if(signal?.aborted){this.invalidate();throw Error('cancelled');}
-    const row={method:c.method,raw:c.xy.slice(),reference:c.ref.frame,source:c.ref.kind,reason:'no_match',xy:null,eligible_candidate:false};trace[i].push(row);
+    const row={method:c.method,raw:c.xy.slice(),reference:c.ref.frame,source:c.ref.metadata[i]?.source??c.ref.kind,reason:'no_match',xy:null,eligible_candidate:false};trace[i].push(row);
     const radius=Math.floor(clamp(3+c.sigma+(this.memory.age(i,frame,'image')??0)*.1,4,this.config.matching.max_search));
     const peak=matchPatch(c.ref.templates[i],gray,this.w,this.h,c.xy,c.A,radius);if(!peak)continue;
     c.xy=peak.xy;c.shift=dist(c.xy,c.base);row.xy=c.xy.slice();c.evidence=exactEvidence(c.ref,gray,this.w,this.h,i,c.xy,c.A,identity,frame);
@@ -447,8 +448,8 @@ export class PersistentRecovery{
   }
   if(frame%this.config.memory.keyframe_interval===0&&this.ablation.bank!=='fixed'){
    const metadata=prediction.map((p,i)=>({depth:this.memory.points[i].depth,sigma:this.memory.points[i].sigma,
-    quality:m2[i]?.8:accepted.find(c=>c.id===i)?.quality??0,independent:this.memory.points[i].last_independent}));
-   if(prediction.filter(Boolean).length>=12)this.bank.add(gray,prediction,frame,valid>=35?'m2':'machine',metadata);
+    quality:m2[i]?.8:accepted.find(c=>c.id===i)?.quality??0,independent:this.memory.points[i].last_independent,source:m2[i]?'m2':prediction[i]?'machine':null}));
+   if(prediction.filter(Boolean).length>=12)this.bank.add(gray,prediction,frame,valid===50?'m2':valid>0?'mixed':'machine',metadata);
   }
   stages.qc_state=performance.now()-qcStart;this.frame=frame;
   return {prediction,features,candidates:collect?trace:[],generated_candidates:collect?generated.map(cs=>cs.map(c=>({xy:c.base,method:c.method,reference:c.ref.frame}))):[],ranked_candidates:options.map(cs=>cs.map(c=>({xy:c.xy,method:c.method,reference:c.ref.frame,

@@ -71,6 +71,9 @@ test('each acceptance policy owns its actual memory and reference feedback',()=>
  for(let t=0;t<10;t++){const m2=seed.map(p=>p.slice());if(t)m2[7]=null;accept.step(gray,m2,identity,t);reject.step(gray,m2,identity,t);}
  assert.equal(accept.memory.points[7].last_image,9);assert.equal(reject.memory.points[7].last_image,0);
  assert.ok(accept.bank.frames.at(-1).xy[7]);assert.equal(reject.bank.frames.at(-1).xy[7],null);
+ assert.equal(accept.bank.frames.at(-1).metadata[7].source,'machine');assert.equal(accept.bank.frames.at(-1).metadata[6].source,'m2');
+ assert.equal(accept.bank.root.metadata[7].source,'human');
+ const bad=accept.bank.frames.at(-1).metadata.map(m=>({...m}));bad[7].source='human';assert.throws(()=>accept.bank.add(gray,seed,12,'mixed',bad));
  assert.notDeepEqual(accept.history,reject.history);
 });
 test('fast valid-frame neural skip preserves future features and proposals',()=>{

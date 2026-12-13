@@ -10,8 +10,8 @@ from ..vf50_stgr.metrics import aggregate_scores
 from .data import load,CONFIG,HERE
 
 
-def diagnose(root,name):
-    root=Path(root);folder=root/('dev-'+name);out=root/('diagnosis-'+name);out.mkdir(exist_ok=False)
+def diagnose(root,name,output_name=None):
+    root=Path(root);folder=root/('dev-'+name);out=root/('diagnosis-'+(output_name or name));out.mkdir(exist_ok=False)
     counts=Counter();wrong_methods=Counter();oracle_raw=oracle_refined=oracle_ranked=eligible_slots=semantic_alias=wrong_driver=reloss=0
     m2_total=m2_wrong=shadow_flags=shadow_true=0;longest=0
     for info,data,_ in load(root,'dev'):
@@ -65,8 +65,9 @@ def diagnose(root,name):
 
 def aggregates(root,output=None):
     root=Path(root);read=lambda p:json.loads((root/p).read_text());selection=read('training/selection-final.json');final=selection['selected']
-    names=['stable-geometry','finalist-'+final['name'],'no-temporal','no-registration','no-local','fixed-bank','no-joint','mls']
-    diagnostics={name:diagnose(root,name) for name in names}
+    names=['stable-geometry','finalist-'+final['name'],'final-no-temporal','final-no-registration','final-no-local','final-fixed-bank','final-no-joint','final-mls']
+    label=Path(output).name if output else 'reports'
+    diagnostics={name:diagnose(root,name,label+'-'+name) for name in names}
     phase1=read('phase1/comparison.json');legacy=read('legacy-dev/report.json');table={}
     for name,row in legacy.items():
         if isinstance(row,dict) and 'summary' in row:table[name]=row['summary']
@@ -85,7 +86,7 @@ def aggregates(root,output=None):
             'name':final['name'],'parameters':final['parameters'],'trials':[{k:r[k] for k in ('name','parameters','training_seconds','device','dev','utility')} for r in selection['trials']],
             'continuations':[{k:r[k] for k in ('name','parameters','training_seconds','dev','utility')} for r in selection.get('continuations',[])],
             'localization':selection['localization'],'residual_enabled':False},'calibration':calibration,
-        'ablation_limit':'All are own end-to-end rollouts. Removal sweeps precede the final registration grid correctness fix; final full and two finalists rerun after it, so do not attribute the whole difference solely to an ablated factor.',
+        'ablation_limit':'Removal sweeps and final full/finalists all use the final numerical kernel, fresh end-to-end sessions. The six preliminary architecture screens precede the final registration correctness fix; only two finalists were rechecked after it.',
         'neural_parity':read('neural-parity.json'),'node120':read('performance/node-120.json'),'node600':read('performance/node-600.json'),
         'locked':{'generated':False,'opened':False,'reason':'dev/calibration did not meet registered usefulness/risk gates'},
         'pilot':'NOT_MEASURED','browser':'BLOCKED_NOT_MEASURED','independently_verified':False,'production_approved':False}
