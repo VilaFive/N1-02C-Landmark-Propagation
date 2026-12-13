@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VF50-STGR · Local Research</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui;background:#0b1220;color:#e4edf9}body{max-width:1180px;margin:auto;padding:28px}
+h1{font-size:30px;margin-bottom:8px}p{color:#aebed4;line-height:1.6}main{display:grid;grid-template-columns:3fr 1.25fr;gap:22px}
+canvas{width:100%;background:#172134;border:1px solid #31445e;border-radius:14px;image-rendering:auto}aside,.controls{background:#142037;border:1px solid #31445e;border-radius:14px;padding:18px}
+button,select{background:#244b6b;color:#fff;border:1px solid #4f789b;padding:8px;border-radius:7px}label{display:inline-block;margin:10px 12px 8px 0}input[type=range]{width:65%}
+table{font-size:13px;width:100%;border-collapse:collapse}td,th{text-align:right;padding:8px 3px;border-bottom:1px solid #31445e}td:first-child,th:first-child{text-align:left}
+.tag{color:#7fe1bb}pre{white-space:pre-wrap;font-size:12px;color:#aebed4}small{color:#b6c5d8}@media(max-width:800px){main{grid-template-columns:1fr}}
+</style>
+<h1>VF50-STGR <span class="tag">/ nghiên cứu local</span></h1>
+<p>Video synthetic, M1/M2 thật và neural inference ngay trong trình duyệt. Feature causal được tính trước bằng Python từ pixel và diagnostic; đây chưa phải live browser feature extraction hay tích hợp CVAT. Không dùng dữ liệu DMD.</p>
+<main><section><canvas id="view" width="768" height="576"></canvas>
+<div class="controls"><select id="sequence"></select> <button id="play">Phát</button> <span id="frame"></span><br>
+<input id="scrub" type="range" min="0" value="0"><br>
+<label><input id="enabled" type="checkbox">Bật STGR</label>
+<label><input id="truth" type="checkbox" checked>GT</label>
+<label><input id="baseline" type="checkbox" checked>M2</label>
+<label><input id="geometry" type="checkbox">Geometry</label>
+<label><input id="ids" type="checkbox" checked>ID</label>
+</div></section><aside><h3>Inference đang chạy</h3><p id="status">Đang tải artifact local…</p>
+<small>GT: trắng · M2: xanh dương · base: vàng · recovery: xanh lá. Lost giữ null; proposal cần người review. Ngưỡng demo là research setting, chưa được nghiệm thu production.</small>
+<table><thead><tr><th>Method</th><th>Coverage</th><th>PCK@5</th></tr></thead><tbody id="metrics"></tbody></table>
+<p id="recovery"></p><button id="benchmark">Đo CPU browser (120 + 240 lượt)</button><pre id="bench"></pre></aside></main>
+<script type="module">
+import {runModel,summarizeLast} from './model.mjs';
+const el=id=>document.getElementById(id),canvas=el('view'),ctx=canvas.getContext('2d');
+const started=performance.now();
+const [asset,data]=await Promise.all(['model.json','demo-data.json'].map(p=>fetch(p).then(r=>{if(!r.ok)throw Error(p);return r.json();})));
+const loadMs=performance.now()-started;
+let selected=0,t=0,timer=null,pixels=new Map();
+for(const [i,s] of data.sequences.entries()){const o=document.createElement('option');o.value=i;o.textContent=s.family;el('sequence').append(o);}
+const valid=p=>p&&p.length===2&&p.every(Number.isFinite);
+function predict(s,frame,enabled){
+  const m2=s.m2[frame],base=s.geometry[frame];let pred=m2.map(p=>p?.slice()??null),accepted=[],outputs=[],ms=0;
+  if(enabled){const stamp=performance.now();outputs=summarizeLast(runModel(asset,s.features.slice(Math.max(0,frame-data.window+1),frame+1)),s.scale[frame]);ms=performance.now()-stamp;
+    for(let i=0;i<50;i++){
+      if(valid(m2[i])||!valid(base[i])||!Number.isFinite(s.scale[frame])||s.scale[frame]<=1)continue;
+      const e=s.evidence[frame][i],o=outputs[i];
+      const confidence=asset.input_ablation==='no_rejection'?1:o.acceptScore;
+      if(confidence<data.threshold||!Number.isFinite(o.sigmaPx)||o.sigmaPx>data.sigma_limit||e[3]===0||e[0]<.3||e[1]<.005||e[2]<.008)continue;
+      const point=[base[i][0]+o.residual.x*s.scale[frame],base[i][1]+o.residual.y*s.scale[frame]];
+      if(valid(point)&&point[0]>=0&&point[0]<256&&point[1]>=0&&point[1]<192){pred[i]=point;accepted.push(i);}
+    }
+  }
+  return {pred,accepted,outputs,ms};
+}
+function stats(points,s,frame){let eligible=0,found=0,correct=0;for(let i=0;i<50;i++){if(!s.eligible[frame][i]||!valid(s.gt[frame][i]))continue;eligible++;if(valid(points[i])){found++;if(Math.hypot(points[i][0]-s.gt[frame][i][0],points[i][1]-s.gt[frame][i][1])<=5)correct++;}}return [eligible?found/eligible:null,eligible?correct/eligible:null];}
+async function draw(){
+  const s=data.sequences[selected];el('scrub').max=s.m2.length-1;el('scrub').value=t;el('frame').textContent=`Frame ${t}/${s.m2.length-1}`;
+  if(!pixels.has(s.id)){const r=await fetch(s.id+'.rgba');pixels.set(s.id,new Uint8ClampedArray(await r.arrayBuffer()));}
+  const off=document.createElement('canvas');off.width=256;off.height=192;
+  off.getContext('2d').putImageData(new ImageData(pixels.get(s.id).slice(t*256*192*4,(t+1)*256*192*4),256,192),0,0);
+  ctx.clearRect(0,0,768,576);ctx.drawImage(off,0,0,768,576);ctx.save();ctx.scale(3,3);
+  const result=predict(s,t,el('enabled').checked);
+  function dots(points,color,radius,labels=false){ctx.fillStyle=color;ctx.strokeStyle=color;for(let i=0;i<50;i++){const p=points[i];if(!valid(p))continue;ctx.beginPath();ctx.arc(p[0],p[1],radius,0,Math.PI*2);ctx.stroke();if(labels&&el('ids').checked){ctx.font='4px system-ui';ctx.fillText(i,p[0]+2,p[1]-2);}}}
+  if(el('truth').checked)dots(s.gt[t],'#ffffff',1.5);
+  if(el('geometry').checked)dots(s.geometry[t],'#ffd877',2);
+  if(el('baseline').checked)dots(s.m2[t],'#57afff',1.3,true);
+  const recovered=Array(50).fill(null);for(const id of result.accepted){recovered[id]=result.pred[id];ctx.strokeStyle='#62efb0';ctx.beginPath();ctx.moveTo(...s.geometry[t][id]);ctx.lineTo(...result.pred[id]);ctx.stroke();}
+  dots(recovered,'#62efb0',2,true);ctx.restore();
+  el('status').textContent=`${asset.parameters.toLocaleString()} tham số · ${el('enabled').checked?result.ms.toFixed(2)+' ms neural CPU':'STGR đang tắt'} · cửa sổ ${data.window}`;
+  el('metrics').replaceChildren();for(const [name,points] of [['M0',s.m0[t]],['M1',s.m1[t]],['M2',s.m2[t]],['G3 legacy',s.legacy[t]],['STGR',result.pred]]){const row=document.createElement('tr');const values=stats(points,s,t);for(const text of [name,...values.map(v=>v===null?'N/A':(v*100).toFixed(1)+'%')]){const cell=document.createElement('td');cell.textContent=text;row.append(cell);}el('metrics').append(row);}
+  let tp=0,wl=0,fa=0;for(const id of result.accepted){if(!s.eligible[t][id])fa++;else if(Math.hypot(result.pred[id][0]-s.gt[t][id][0],result.pred[id][1]-s.gt[t][id][1])<=5)tp++;else wl++;}
+  el('recovery').textContent=`Recovery ${result.accepted.length}: đúng ${tp}, sai vị trí ${wl}, negative accept ${fa}. ID7 M2 ${valid(s.m2[t][7])?'valid':'lost'}; STGR ${result.accepted.includes(7)?'proposal':'không recovery'}.`;
+}
+el('sequence').onchange=()=>{selected=+el('sequence').value;t=0;draw();};el('scrub').oninput=()=>{t=+el('scrub').value;draw();};
+for(const id of ['enabled','truth','baseline','geometry','ids'])el(id).onchange=draw;
+el('play').onclick=()=>{if(timer){clearInterval(timer);timer=null;el('play').textContent='Phát';}else{el('play').textContent='Dừng';timer=setInterval(()=>{t=(t+1)%data.sequences[selected].m2.length;draw();},180);}};
+async function benchmark(){
+  const s=data.sequences[selected],f=s.features.slice(-data.window);let times=[];
+  const before=performance.memory?.usedJSHeapSize??null;
+  for(let i=0;i<120;i++){const start=performance.now();runModel(asset,f);times.push(performance.now()-start);}
+  const after120=performance.memory?.usedJSHeapSize??null;
+  for(let i=0;i<240;i++)runModel(asset,f);
+  const after=performance.memory?.usedJSHeapSize??null;times.sort((a,b)=>a-b);
+  const controller=new AbortController();controller.abort();let cancelled=false;try{runModel(asset,f,{signal:controller.signal});}catch(e){cancelled=e.message==='cancelled';}
+  const result={runtime:navigator.userAgent,model_load_ms:loadMs,p50_ms:times[60],p95_ms:times[114],sequence120_ms:times.reduce((a,b)=>a+b,0),
+    heap_before:before,heap_after120:after120,heap_after360:after,cancelled,feature_extraction_included:false,
+    note:'Precomputed causal features. Heap snapshots include GC; not a process peak-RAM measurement.'};
+  el('bench').textContent=JSON.stringify(result,null,2);
+}
+el('benchmark').onclick=benchmark;await draw();if(location.search.includes('benchmark=1'))await benchmark();
+</script></html>
