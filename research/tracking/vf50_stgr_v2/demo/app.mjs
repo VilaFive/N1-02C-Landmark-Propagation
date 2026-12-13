@@ -1,5 +1,5 @@
 import {createStepTracker} from './core/src/tracking/index.js';
-import {BrowserRecoveryV2,grayscale} from './runtime/pipeline.mjs';
+import {BrowserRecoveryV2,grayscale,PIPELINE_VERSION} from './runtime/pipeline.mjs';
 import {verifiedAsset} from './runtime/model.mjs';
 const $=s=>document.querySelector(s),labels=['M2 · live','Geometry V2 · Python replay','STGR V1 · Python replay','STGR V2 · browser subset live','Ground truth synthetic','STGR V2 · full Python replay'];
 const canvases=labels.map(label=>{const div=document.createElement('div');div.className='panel';const h=document.createElement('h2');h.textContent=label;const c=document.createElement('canvas');div.append(h,c);$('#panels').append(div);return c;});
@@ -49,7 +49,7 @@ async function run(limit){
    canvases.forEach((c,i)=>draw(c,image,sets[i],baseline,t));graph(errors);$('#status').textContent=`${info.id} · frame ${t+1}/${count} · đúng ${tp}/${lost} lost eligible · sai ${wl+fa}`;
    await new Promise(resolve=>setTimeout(resolve,0));}
  }
- const kept=times.slice(1),report={status:'MEASURED_BROWSER_RESEARCH_SUBSET',userAgent:navigator.userAgent,sequence:info.id,frames:count,
+ const kept=times.slice(1),report={status:'MEASURED_BROWSER_RESEARCH_SUBSET',pipeline_version:PIPELINE_VERSION,userAgent:navigator.userAgent,sequence:info.id,frames:count,
   tp,wrong_location:wl,false_accept:fa,lost_eligible:lost,negative_lost:neg,unresolved_eligible:lost-tp-wl,
   recall:lost?tp/lost:null,precision:tp+wl+fa?tp/(tp+wl+fa):null,coverage:eligible?valid/eligible:null,m2_preserved:m2Preserved,
   full_pipeline_p50_ms:quantile(kept,.5),full_pipeline_p95_ms:quantile(kept,.95),m2_p50_ms:quantile(m2times.slice(1),.5),

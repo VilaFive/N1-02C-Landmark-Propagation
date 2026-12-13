@@ -1,6 +1,7 @@
 // Browser-local research subset G1/G2 + temporal + reference patch re-detection.
 // G3/G4/G5 Python research candidates are deliberately NOT advertised as JS parity.
 import {runModel,features,validateAsset} from './model.mjs';
+export const PIPELINE_VERSION='vf50-stgr-v2.0.1-research';
 const finite=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite);
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const inside=(p,w,h)=>finite(p)&&p[0]>=0&&p[0]<w&&p[1]>=0&&p[1]<h;
@@ -115,14 +116,16 @@ export class BrowserRecoveryV2{
     if(this.closed||gray.length!==this.w*this.h||m2.length!==50)throw Error('Invalid session');
     if(m2.some(p=>p!==null&&!inside(p,this.w,this.h)))throw Error('Malformed M2');
     const prediction=m2.map(p=>p?.slice()??null),proposals=[],rejections={},bump=k=>rejections[k]=(rejections[k]??0)+1;
-    const refs=this.references.filter(r=>r.frame===0||frame-r.frame<=this.config.memory.max_machine_age).slice().reverse().slice(0,2);
+    const refs=this.references.filter(r=>r.frame===0||frame-r.frame<=this.config.memory.max_machine_age).slice().reverse();
     const fits=refs.map(ref=>({ref,fits:['G1','G2'].map(kind=>fitGlobal(ref.xy,m2,kind)).filter(Boolean)}));
     const scale=finite(this.seed[14])&&finite(this.seed[18])&&finite(this.seed[22])&&finite(this.seed[26])?
       distance([(this.seed[14][0]+this.seed[18][0])/2,(this.seed[14][1]+this.seed[18][1])/2],[(this.seed[22][0]+this.seed[26][0])/2,(this.seed[22][1]+this.seed[26][1])/2]):NaN;
     for(let i=0;i<50;i++)if(!m2[i]&&frame>0&&Number.isFinite(scale)&&scale>1){
       if(nativeIds.has(i)||this.visibility[i]==='outside'){bump('native-or-outside');continue;}
       const options=[];
-      for(const {ref,fits:fs} of fits)for(const fit of fs)if(finite(ref.xy[i]))options.push({ref,c:{xy:fit.project(ref.xy[i]),method:fit.method,support:fit.support,
+      const chosen=fits.filter(({ref})=>finite(ref.xy[i])).slice(0,1),rootFit=fits.find(({ref})=>ref.frame===0);
+      if(rootFit&&finite(rootFit.ref.xy[i])&&!chosen.some(({ref})=>ref.frame===0))chosen.push(rootFit);
+      for(const {ref,fits:fs} of chosen)for(const fit of fs)if(finite(ref.xy[i]))options.push({ref,c:{xy:fit.project(ref.xy[i]),method:fit.method,support:fit.support,
         residual:fit.residual,condition:fit.condition,uncertainty:fit.uncertainty,referenceFrame:ref.frame}});
       if(finite(this.history[i])&&this.age[i]<12)options.push({ref:this.references[0],c:{xy:this.history[i].map((v,k)=>v+this.velocity[i][k]),method:'TEMPORAL',support:[],
         residual:0,condition:1,uncertainty:1+this.age[i],referenceFrame:0}});
@@ -154,7 +157,7 @@ export class BrowserRecoveryV2{
       if(this.references.length>4)this.references.splice(1,1);
     }
     this.frame=frame;
-    return {prediction,proposals,rejections,milliseconds:performance.now()-start,capabilities:['G1','G2','TEMPORAL','KEYFRAMES'],
+    return {prediction,proposals,rejections,milliseconds:performance.now()-start,version:PIPELINE_VERSION,capabilities:['G1','G2','TEMPORAL','KEYFRAMES'],
       referenceBytes:this.references.reduce((s,r)=>s+r.gray.byteLength+800,0)};
   }
 }

@@ -168,6 +168,16 @@ class SessionTests(unittest.TestCase):
         for frame in range(1,20): temporal.update(missing,self.gt[0],frame)
         self.assertTrue(np.isnan(temporal.predict()).all())
 
+    def test_missing_recent_slots_never_shadow_human_reference(self):
+        session=self.create(); gray=self.im[0,:,:,0]/255
+        for frame in range(33):
+            m2=self.gt[0].copy()
+            if frame: m2[7]=np.nan
+            result=session.step(gray,m2,self.identity,frame)
+            if frame>0:
+                self.assertIn(7,result["proposals"],f"human reference shadowed at frame {frame}")
+                self.assertEqual(result["proposals"][7].reference_frame,0)
+
 
 class LearningAndPilotTests(unittest.TestCase):
     def test_model_empty_localization_mask_finite_gradients(self):

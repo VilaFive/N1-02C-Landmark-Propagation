@@ -88,7 +88,14 @@ class RecoveryV2:
             generated=[]
             # New candidate generation is attempted EVERY frame, regardless of
             # previous loss duration; memory expiry never makes loss absorbing.
-            for ref in references[:2]:
+            usable_references=[ref for ref in references if np.isfinite(ref.xy[i]).all()]
+            chosen_references=usable_references[:1]
+            # New M2 keyframes can lack precisely the slot we are recovering.
+            # Keep the immutable human reference eligible even when two recent
+            # observations overlap in age. Never replace it with missing xy.
+            if np.isfinite(root.xy[i]).all() and all(ref.frame!=root.frame for ref in chosen_references):
+                chosen_references.append(root)
+            for ref in chosen_references:
                 options=candidates(ref.xy,m2,i,w,h,methods=[m for m in self.methods if m.startswith("G") and m!="GLOBAL"],cache=caches[ref.frame])
                 for c in options:
                     c.source=ref.kind; c.reference_frame=ref.frame; c.depth=ref.depth
