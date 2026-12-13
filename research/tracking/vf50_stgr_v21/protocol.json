@@ -1,0 +1,22 @@
+{
+  "schema": "vf50-stgr-v21-preregistered-1",
+  "checkpoint": "8d0d350ecee78c75266d5a8057d0dc9cb9c83b86",
+  "seed": 261213210,
+  "splits": {"train":12,"dev":6,"calibration":4,"locked":4},
+  "lengths": {"train":[120,120,120,120,120,120,120,120,300,300,300,300],"dev":[120,120,120,120,120,180],"calibration":[120,120,120,180],"locked":[120,120,180,300]},
+  "families":["expression","occlusion","full_loss","pose","distractor","reentry"],
+  "budgets":{"generation_seconds":2400,"development_rounds":2,"training_trials":6,"training_seconds_each":90,"epochs":24,"policy_rollouts":8,"benchmark_seconds":3600},
+  "selection":"end-to-end development: TP - 25*(wrong-location + negative FA + wrong-driver); tie simpler model. No old locked data.",
+  "risk":{"precision_min":0.99,"negative_fa_max":0,"wrong_driver_max":0,"useful_recall_min":0.50},
+  "calibration":"Every policy starts a fresh session, runs neural inference and updates its own temporal state/reference bank; no trace-replay selection",
+  "locked_policy":"Do not generate/open until useful dev AND closed-loop calibration risk gates pass. Otherwise NO_GO and holdout remains unopened.",
+  "matching":{"min_ncc":0.86,"min_margin":0.04,"min_texture":0.012,"reciprocal_px":2.0,"radius":4,"max_search":12},
+  "registration":{"scales":[0.8,1.0,1.2],"rotations":[-0.24,0.0,0.24],"coarse_centers":64,"min_ncc":0.90,"min_margin":0.04,"interval":8},
+  "memory":{"max_frames":6,"max_point_references":3,"max_depth":3,"max_reference_age":60,"max_independent_age":24,"max_sigma":5.0,"keyframe_interval":8},
+  "policies":[{"name":"geometry","threshold":0,"sigma":5},{"name":"neural-0.5","threshold":0.5,"sigma":5},{"name":"neural-0.8","threshold":0.8,"sigma":3},{"name":"neural-0.95","threshold":0.95,"sigma":2}],
+  "metrics":{"correct_px":5,"pck_px":[2,5,10],"normalizer":"GT eye corner midpoints; all four visible or N/A","unresolved":"counted as miss"},
+  "residual":"off unless same-support dev localization AND exact post-residual image revalidation improve",
+  "offline":"BLOCKED_PENDING_LEAD_PROTOCOL",
+  "pilot":"NOT_MEASURED",
+  "production_enabled":false
+}
