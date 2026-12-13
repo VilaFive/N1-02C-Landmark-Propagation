@@ -1,0 +1,10 @@
+item,status,evidence,limitation
+features/topology/geometry/models/losses,IMPLEMENTED,tests and source,synthetic-only
+training/reload/resume,TRAINED/VERIFIED,checkpoint hashes + training.csv,no real DMD training
+ablation/calibration/locked,MEASURED,reports/summary.json,internal not independent
+custom JSON / Node parity,VERIFIED,reports/summary.json,not ONNX or browser
+browser CPU / UI,BLOCKED,browser provider inventory empty,"demo assets generated, UI unverified"
+ONNX/runtime dependency,BLOCKED,packages unavailable,no new dependency approval
+TS adapter,RESEARCH_ONLY,tracking/vf50-stgr module + tests,not connected to production
+production approval,NO_GO_PENDING_ACCEPTANCE,MODEL_CARD.md,independent data/runtime/user acceptance required
+Top1 ranking,NOT_MEASURED,no official ranking,goal only

@@ -1,0 +1,32 @@
+{
+  "support": "accepted eligible recovery only (no valid M2)",
+  "count": 4574,
+  "levels": [
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    2.5,
+    3.0
+  ],
+  "radial_coverage": [
+    0.6980760822037604,
+    0.8211630957586358,
+    0.8559247923043288,
+    0.890249234805422,
+    0.9195452557936161,
+    0.940096195889812
+  ],
+  "isotropic_gaussian_reference": [
+    0.11750309741540454,
+    0.3934693402873666,
+    0.6753475326416503,
+    0.8646647167633873,
+    0.9560630663765926,
+    0.9888910034617577
+  ],
+  "reference_is_approximate_for_anisotropic_head": true,
+  "post_hoc_descriptive": true,
+  "threshold_or_weights_changed": false,
+  "warning": "Raw per-sequence report sigma fields include baseline valid M2; use this recovery-only diagnostic instead."
+}

@@ -1,0 +1,214 @@
+{
+  "status": "RESEARCH_GATE_PASS",
+  "synthetic_only": true,
+  "independent_evaluation": false,
+  "production_approved": false,
+  "selected": "R2-window32",
+  "model_config": {
+    "spatial": "gnn",
+    "temporal": "gru",
+    "hidden": 16,
+    "embedding": 4,
+    "residual_limit": 0.25,
+    "budget": 10000,
+    "depth": 2
+  },
+  "parameters": 5428,
+  "training_runs": 28,
+  "training_seconds_total": 334.4659999999876,
+  "gpu_peak_allocated_bytes": 145132032,
+  "dataset_sequences": 50,
+  "frames_each": 24,
+  "split": {
+    "train": 20,
+    "dev": 10,
+    "calibration": 10,
+    "locked": 10
+  },
+  "accuracy": {
+    "tp": 4574,
+    "fn": 1854,
+    "wrong_location": 0,
+    "false_accept": 0,
+    "tn": 152,
+    "eligible": 11324,
+    "valid": 9470,
+    "lost_eligible": 6428,
+    "negative_lost": 152,
+    "accepted_recoveries": 4574,
+    "recovery_precision": 1.0,
+    "recovery_recall": 0.7115743621655258,
+    "negative_far": 0.0,
+    "coverage": 0.8362769339456022,
+    "false_recovery_fraction": 0.0,
+    "pixel_mean_sequence_macro": 0.4409358263015747,
+    "pixel_median_sequence_macro": 0.3105923343449831,
+    "pixel_p95_sequence_macro": 1.227904626727104,
+    "nme_sequence_macro": 0.006253307743463665,
+    "common_nme_vs_m2_sequence_macro": 0.004725932882865891,
+    "pck2_sequence_macro": 0.7890664402263731,
+    "pck5_sequence_macro": 0.8384398507337918,
+    "pck10_sequence_macro": 0.8385274164080476
+  },
+  "id7": {
+    "tp": 77,
+    "fn": 44,
+    "wrong_location": 0,
+    "false_accept": 0,
+    "tn": 0,
+    "eligible": 222,
+    "valid": 178,
+    "lost_eligible": 121,
+    "negative_lost": 0,
+    "accepted_recoveries": 77,
+    "recovery_precision": 1.0,
+    "recovery_recall": 0.6363636363636364,
+    "negative_far": null,
+    "coverage": 0.8018018018018018,
+    "false_recovery_fraction": 0.0,
+    "pixel_mean_sequence_macro": 0.13385216873139144,
+    "pixel_median_sequence_macro": 0.1533719116821885,
+    "pixel_p95_sequence_macro": 0.18858290277421474,
+    "nme_sequence_macro": 0.0018066062359139324,
+    "common_nme_vs_m2_sequence_macro": null,
+    "pck2_sequence_macro": 0.808695652173913,
+    "pck5_sequence_macro": 0.808695652173913,
+    "pck10_sequence_macro": 0.808695652173913
+  },
+  "bootstrap": {
+    "unit": "sequence",
+    "repeats": 500,
+    "intervals_95": {
+      "recovery_precision": {
+        "ci": [
+          1.0,
+          1.0
+        ],
+        "defined_resamples": 500
+      },
+      "recovery_recall": {
+        "ci": [
+          0.41063306064690874,
+          0.991830416012107
+        ],
+        "defined_resamples": 500
+      },
+      "negative_far": {
+        "ci": [
+          0.0,
+          0.0
+        ],
+        "defined_resamples": 486
+      }
+    }
+  },
+  "cpu": {
+    "runtime": "PyTorch 2.9.1+cu128 CPU/2 threads",
+    "parameters": 5428,
+    "model_load_ms": 12.702899999567308,
+    "cold_ms": 7.385900000372203,
+    "p50_ms": 1.9942500002798624,
+    "p95_ms": 2.488805000393768,
+    "sequence120_ms": 246.64199998733238,
+    "before": {
+      "peak_working_set_bytes": 506601472,
+      "working_set_bytes": 505737216,
+      "private_bytes": 1443180544
+    },
+    "after120": {
+      "peak_working_set_bytes": 510193664,
+      "working_set_bytes": 510193664,
+      "private_bytes": 1443328000
+    },
+    "after360": {
+      "peak_working_set_bytes": 510468096,
+      "working_set_bytes": 510468096,
+      "private_bytes": 1443328000
+    },
+    "feature_extraction_included": false,
+    "matrix_flops_per_window": 21196800,
+    "counting": "multiply/add=2 FLOPs; dense PyTorch graph matmul, excludes activations, masks, softmax and feature extraction; not full-model FLOPs"
+  },
+  "node_window32": {
+    "runtime": "Node v22.17.1",
+    "parity_max_abs": 5.677584166363658e-06,
+    "parity_pass": true,
+    "load_ms": 1.3368000000000002,
+    "cold_ms": 46.3615,
+    "warm_p50_ms": 30.221199999999953,
+    "warm_p95_ms": 34.685199999999895,
+    "sequence120_ms": 3676.9072000000006,
+    "heap_before_long_bytes": 17149440,
+    "heap_after_long_bytes": 40413120,
+    "heap_delta_bytes": 23263680,
+    "peak_rss_kib": 133576,
+    "cancelled": true,
+    "feature_extraction_included": false,
+    "memory_note": "Heap snapshots include garbage collection noise; not a browser leak proof"
+  },
+  "browser": {
+    "status": "BLOCKED_NOT_MEASURED",
+    "reason": "CUA createBrowserTab edge returned Browser is not available: edge; cua.listBrowsers() returned []",
+    "node_is_not_browser_evidence": true,
+    "local_demo_url": "http://127.0.0.1:8765/"
+  },
+  "export": {
+    "runtime": "Node v22.17.1",
+    "parity_max_abs": 5.464449475134359e-06,
+    "parity_pass": true,
+    "load_ms": 8.266399999999997,
+    "cold_ms": 36.753600000000006,
+    "warm_p50_ms": 19.53599999999983,
+    "warm_p95_ms": 23.063799999999986,
+    "sequence120_ms": 2398.9303,
+    "heap_before_long_bytes": 41080208,
+    "heap_after_long_bytes": 35198344,
+    "heap_delta_bytes": -5881864,
+    "peak_rss_kib": 110132,
+    "cancelled": true,
+    "feature_extraction_included": false,
+    "memory_note": "Heap snapshots include garbage collection noise; not a browser leak proof",
+    "model_bytes": 245391,
+    "model_sha256": "fbec07e4ac6ec0cfcf95a28459d3df46aece15aa25de71ce0441123318814fff",
+    "format": "custom JSON FP32",
+    "onnx": "BLOCKED: onnx/onnxruntime not installed or separately approved"
+  },
+  "runtime_optimization": {
+    "reference_p50_ms": 78.02710000000025,
+    "optimized_p50_ms": 31.81730000000016,
+    "reference_p95_ms": 101.04880000000003,
+    "optimized_p95_ms": 43.960599999999886,
+    "speedup": 2.452348250794375,
+    "max_abs_difference": 0,
+    "protocol": "30 paired alternating-order measurements in the same Node process, 5 warmups each, 32-frame tensor; no weights/threshold change"
+  },
+  "verification": {
+    "npm_build": "PASS (included in npm test)",
+    "node_tests": {
+      "pass": 397,
+      "fail": 0,
+      "skip": 0
+    },
+    "python_tests": {
+      "pass": 33,
+      "fail": 0,
+      "skip": 0
+    },
+    "legacy_research_tests": {
+      "pass": 26,
+      "fail": 0,
+      "skip": 0
+    },
+    "total_distinct_tests": 456,
+    "all_architecture_js_parity_max_abs": 2.785999653198701e-07,
+    "frozen_python_source_hashes_unchanged": true,
+    "runtime_optimization_parity_max_abs": 0,
+    "browser": "BLOCKED_NOT_MEASURED",
+    "onnx": "BLOCKED_DEPENDENCY",
+    "production": "NOT_APPROVED"
+  },
+  "manifest_sha256": "164a3a1daeda8c414774d37d2f4f7de644e76ab2df4fe3964f69c1243ffd60d1",
+  "checkpoint_sha256": "bd9e6b54e0d4bbd848799d0a951b6f4ff0513c37d27b18a4a48d2e6e76e0a38f",
+  "calibration_sha256": "450c3c0c74797cb028f8906755052cfeab097c30a95d5bc91d3dfc27d6711542",
+  "locked_report_sha256": "fa8e9650534926f1c093fb1aa49e6bc12c4887e9d3a0d8352e1f448219b1f9d2"
+}

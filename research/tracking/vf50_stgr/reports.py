@@ -31,6 +31,8 @@ def table(rows,columns):
 
 def make_reports(manifest,experiments,calibration,evaluation,output):
     manifest,experiments,calibration,evaluation,output=map(Path,(manifest,experiments,calibration,evaluation,output))
+    if output.name!="reports":
+        raise ValueError("Output must be a new bundle's reports/ directory, e.g. .local/reproduced/reports")
     output.mkdir(parents=True,exist_ok=False)
     spec=read(manifest);selection=read_selection(experiments);cal=read(calibration);evaluation_report=read(evaluation/"report.json")
     artifact=experiments.parent
@@ -359,8 +361,8 @@ Auxiliary train-only masking is available via `augmentation.make_auxiliary_datas
     for svg in output.glob("*.svg"):
         svg.write_text("\n".join(line.rstrip() for line in svg.read_text(encoding="utf-8").splitlines())+"\n",encoding="utf-8")
     for name,content in docs.items():
-        with open(HERE/name,"x",encoding="utf-8") as f:f.write(content)
-    with open(HERE/"EVIDENCE_MATRIX.csv","x",encoding="utf-8",newline="") as f:
+        with open(output.parent/name,"x",encoding="utf-8") as f:f.write(content)
+    with open(output.parent/"EVIDENCE_MATRIX.csv","x",encoding="utf-8",newline="") as f:
         writer=csv.writer(f);writer.writerow(("item","status","evidence","limitation"))
         writer.writerows([
             ("features/topology/geometry/models/losses","IMPLEMENTED","tests and source","synthetic-only"),
