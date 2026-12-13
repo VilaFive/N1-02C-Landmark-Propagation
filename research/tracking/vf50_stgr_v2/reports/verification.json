@@ -1,0 +1,49 @@
+{
+  "npm_build": "PASS",
+  "node_core_extension": {
+    "pass": 397,
+    "fail": 0,
+    "skip": 0
+  },
+  "python_v1": {
+    "pass": 33,
+    "fail": 0,
+    "skip": 0
+  },
+  "python_v2": {
+    "pass": 22,
+    "fail": 0,
+    "skip": 0
+  },
+  "research_distinct_final": {
+    "pass": 116,
+    "fail": 0,
+    "skip": 0
+  },
+  "research_first_attempt": {
+    "pass": 114,
+    "fail": 2,
+    "reason": "HEAD changed during provenance-locked tests due concurrent commits"
+  },
+  "research_stable_head_rerun": {
+    "pass": 32,
+    "fail": 0,
+    "skip": 0,
+    "files": [
+      "method-manifest-handoff.test.mjs",
+      "run-dmd-offline.test.mjs"
+    ]
+  },
+  "total_distinct_regression_tests": 569,
+  "neural_and_primitives_parity": "PASS, separate assertion groups not added to total",
+  "browser": "BLOCKED_NOT_MEASURED",
+  "pilot": "NOT_MEASURED",
+  "production": "NO_GO",
+  "node_v2_reference": {
+    "pass": 1,
+    "fail": 0,
+    "skip": 0
+  },
+  "frozen_measurements": "v2.0.0 at 209efa6",
+  "current_source": "v2.0.1 human-reference fallback fix, regression verified; accuracy/runtime not remeasured"
+}

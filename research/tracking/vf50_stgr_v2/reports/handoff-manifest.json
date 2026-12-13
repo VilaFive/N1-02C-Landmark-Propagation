@@ -1,0 +1,193 @@
+{
+  "checkpoint": "ed0954d8c07faa4ac8532fe14f9100f53700a6bc",
+  "measurement_snapshot": "209efa6 / v2.0.0",
+  "current_source": "dd8bf08 / v2.0.1, accuracy and runtime NOT_REMEASURED",
+  "commits": [
+    "152371e",
+    "7b5aad6",
+    "06abdae",
+    "460065a",
+    "487952c",
+    "7a07fdc",
+    "2dca6dd",
+    "209efa6",
+    "dd8bf08"
+  ],
+  "new_files": [
+    {
+      "path": "research/tracking/vf50_stgr_v2/__init__.py",
+      "sha256": "1cfae16dce05e3901138f8f4713df594e7d2372333a810355164758a3c2038b9"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/__main__.py",
+      "sha256": "bbd122f07e71182aa9839ecaf5197eeb5694bd89b3b91f5872057f683100bdbb"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/comparators.py",
+      "sha256": "aed9868561066dc7118b498ab933cf9ed4e70cf8c15529f33dae574103f6e5ec"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/dataset.py",
+      "sha256": "2320152faec2955b4e4aae70b5107bf541b400aba036d50b92e38ab594ed20f6"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/demo/app.mjs",
+      "sha256": "19b31714edcf5b0cfdd15e2f1682a171dc41186870086faa9ed0a29929b2cf84"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/demo/index.html",
+      "sha256": "8bb7a0e63e81217180873d53083de860d37eeb7d3e6c024c65bc929240e3530c"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/demo.py",
+      "sha256": "0951fd9012f04fad7ccef56236e30abcb935215b8d50b07b63d8e0b31445f58c"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/evaluate.py",
+      "sha256": "3182d28883f018235a42a5e79aaa08b9623e4b2381c3bb3ec647d954a9b4c16f"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/experiments.py",
+      "sha256": "3c47f36f4f2576f58100a008b0dc67e7bf42691468436e4f16f9d1789f0286da"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/geometry.py",
+      "sha256": "637669a5321f055f7ec2a13e6da4b245925ac4fdb3629559e64d7fe413c9e6ef"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/HANDOFF.vi.md",
+      "sha256": "b4698e96797a49ec72e543c640b4009ef581161d1f84205c7b4f29d40163cf3d"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/matching.py",
+      "sha256": "7f930ec51e31d1528cdebad93669f76fe9d4b11eb6d60b8021600754ad71c0c7"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/memory.py",
+      "sha256": "0aabc93f0ea43b0ef5249ea96abeb7d6ee35b32f2bc965be61040f82fbde5e96"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/model.py",
+      "sha256": "4c474781bd1a5fcfcf2b0c799b729e40cbfd02cc7920f291881ca16d463a90b3"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/pilot.py",
+      "sha256": "1039b0b49c18470b9a6cf52370deb142db02f8f51bc6fead4b28c4fbd8b7cb86"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/protocol.json",
+      "sha256": "038331e5bb1c1fb5f1adb66d7fdbd25895140378e6f217b18eb8e486a882a4c7"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/README.md",
+      "sha256": "20d01d9bf0fe91ec334133cc8d9287b438d0cfd640254e901cb826da8ebd28bd"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/reports.py",
+      "sha256": "42440c6c31f658c9e135a8ae59473a5362e1491a25c04223c8a671238d1a9ce1"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/RESULTS.vi.md",
+      "sha256": "598c0e05d457d8c6e386813ef17ff3f6786b9765e1a907eb86719bd8982ee158"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/runtime/benchmark.mjs",
+      "sha256": "b042070e05fb8a5559a5ff8a9aad4910a55e58dfb4a4bd48d7f26631e78896ad"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/runtime/model.mjs",
+      "sha256": "d86ff46ee4969ef5cdb3e7694326b3284e41c8a019ef500bc553641e684eca10"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/runtime/pipeline.mjs",
+      "sha256": "f664f6a268203b726c2ee36cdeb66eaee75b9dca875e1b38285651e46b67fcf5"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/runtime/reference.test.mjs",
+      "sha256": "cf7da45de479f8954047031e5c8723a0cfaf9d14b8aa089098f2f6475ad8c6fb"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/runtime/verify.mjs",
+      "sha256": "30a0b29d29f0a457c1bb370e27f66eb9d091673149c5309bf7e021eed626bd27"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/session.py",
+      "sha256": "f77ada371e983c403c4f3986847592640629998bacca0665434afb9e67506ea5"
+    },
+    {
+      "path": "research/tracking/vf50_stgr_v2/tests/test_v2.py",
+      "sha256": "659050b0bd94d628858e04c13bd1e6a8127544ad7d3858ff4e4ae9d60127fff5"
+    }
+  ],
+  "modified_preexisting_files": [],
+  "selective_v1_dependencies": [
+    {
+      "path": "research/tracking/vf50_stgr/common.py",
+      "sha256": "081c23a86e7a47ddbe11bb7aef57681da0db618fbbe9662b4535567f205f15bc"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/dataset.py",
+      "sha256": "7f092b5f86283624f0b70c49ea3936c9f2ddf5866eb345affefc4453b9e667ea"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/engine.py",
+      "sha256": "6422d0af792268c57a7a3446d3c2c5f20d6e35397f21c73d49616d57c9c0bd9c"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/episodes.py",
+      "sha256": "0dbdbb32c4941e76c82fd292dc038f86424af653d964efb3b66b762b161d4051"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/features.py",
+      "sha256": "c020d3be01c2cff832fe59e735817955c722097dfd9a900d7b50fcbdaae2fe71"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/geometry.py",
+      "sha256": "33b6c84b4e50c5da2ab9c89b1e90dc9185b37fd7efaa00ea015b65cb6233178e"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/losses.py",
+      "sha256": "12ea07ddec546837167ee97737d037d7309261876056bf3b30fed22d360aa6a9"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/metrics.py",
+      "sha256": "76a76b34c46d63af155b3079243079ee9a5856b984cb86ad38b01a457d1830fe"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/models.py",
+      "sha256": "bb2e6b9e66064e451c60a89f1ca265cc685e12a3e1e3e8c44a3901fb77ea527d"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/safety.py",
+      "sha256": "cbe94eb969362b6989763b5375155c668885c595bf4ae6701ff7cfe353d0edde"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/__init__.py",
+      "sha256": "ce026c569c14fa766676c9da3eff140139441fd5faf2d212eeec3e0a995c224d"
+    },
+    {
+      "path": "research/tracking/vf50_stgr/track_fixture.mjs",
+      "sha256": "c3aff8e4c5087bc6af4c8e5c918eaefb62698afa0f9da904f65bab7b4022013e"
+    },
+    {
+      "path": "research/tracking/geometry-recovery.mjs",
+      "sha256": "8a1728803a0ad52dfbf5f0ff2e365827f2913304c26dccd2ff862d6136afaaab"
+    }
+  ],
+  "runtime_dependencies": [
+    "existing compiled StepTracker, no production changes",
+    "scripts/vf50_bp1_labels.json",
+    "installed NumPy/PyTorch/Node/TypeScript"
+  ],
+  "new_packages": [],
+  "shared_contract_changes": false,
+  "artifacts": "ignored local only: registered data, tracker config, weights/export/checksums, calibration/freeze, one-opening receipt, frozen source snapshot",
+  "conflict_risks": [
+    "PR78 historical divergence",
+    "V1 research source absent on main",
+    "JS subset lacks full pipeline parity",
+    "no useful calibrated recovery policy"
+  ],
+  "clean_integration_branch": "NOT_CREATED_PENDING_LEAD",
+  "production_approved": false
+}
