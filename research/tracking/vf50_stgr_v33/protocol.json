@@ -1,0 +1,18 @@
+{
+  "schema": "vf50-stgr-v33-target-lock-1",
+  "checkpoint": "101a7d0f7a302050561370aa4df99c4dd9a382d8",
+  "seed": 261213633,
+  "families": ["crossing", "disappear_return", "partial_occlusion", "full_occlusion", "motion_blur", "eyes", "mouth", "long_term", "full_loss"],
+  "replicas": 2,
+  "frames": 120,
+  "long_frames": 600,
+  "budgets": {"generate": 1, "benchmark": 1, "generation_seconds": 1800, "benchmark_seconds": 7200, "training_trials": 0},
+  "trajectory": {"maximum_gap": 24, "motion_gate": 36, "maximum_tracks": 4, "distractor_retention": 48, "confirmation_frames": 3, "competition_gap": 0.06, "separation_pixels": 18},
+  "region": {"grid": 32, "minimum_ncc": 0.72, "maximum_mae": 0.08, "minimum_quadrant_ncc": 0.35, "minimum_gradient_ncc": 0.45, "minimum_texture": 0.015, "registration_radius": 2},
+  "support": {"minimum_lost_eligible": 50, "minimum_episodes": 2, "minimum_reentry_lost": 50},
+  "gate": {"precision": 0.99, "recall": 0.5, "wrong_face": 0, "negative_fa": 0},
+  "methods": ["Frozen_V32", "LongGap_V32", "IndependentTrajectory", "IndependentEvidence", "PresenceGate", "FullTargetLocked"],
+  "training": "Frozen V3.2 only; no optimizer, calibration or holdout API",
+  "selection": "One bounded comparison, all methods and unsupported families reported. Keep NO_GO unless every quality, identity, localization and support gate passes.",
+  "production_enabled": false
+}
