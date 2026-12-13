@@ -1,0 +1,94 @@
+{
+  "source_head": "e3de21056797af0029ac94d2fb6df03c11bd61d6",
+  "source_hashes": {
+    "research/tracking/vf50_stgr_v3/benchmark.py": "f02a57d138a77ae24ab6cdb59ce402e732c2f6c5adccf8ca6f0e3c345df68ba9",
+    "research/tracking/vf50_stgr_v3/calibrate.py": "d297e0294557c271b6f4bf5a422f3fe174be76cabd76e7e7aee07d30b4d52c9d",
+    "research/tracking/vf50_stgr_v3/comparators.py": "d9542847ffac9558d5f68d8437758030847ab719be5e50f82346d435127763a8",
+    "research/tracking/vf50_stgr_v3/correspondence.py": "c746ce26459d968f4cd8dba1f39243b11fac11addc68d0c8929798fa75e1f166",
+    "research/tracking/vf50_stgr_v3/data.py": "6b2b592af8e02a56d3a8e4fdc979d47d1052af6b8bdc827edef2bf253141b362",
+    "research/tracking/vf50_stgr_v3/episode_audit.py": "79dd783d6e58dab8b569cfbadd21f9b7f59c0b432761bac0e83fdedef2aa4420",
+    "research/tracking/vf50_stgr_v3/oracle.py": "f9f946e87d507003a1be0a02860a24d5ec05fb4fe5c9518a929a65a2fb345da7",
+    "research/tracking/vf50_stgr_v3/pretrained.py": "44fb1a794a99d5800aaef721f7f40a54b05357bfa5404fcf11548b9139ca4aa7",
+    "research/tracking/vf50_stgr_v3/resume_phase_a.py": "74e3dfde7b02d308ada299383f934c8536693fa8a32bf5b1b06d66e98f4c5cd5",
+    "research/tracking/vf50_stgr_v3/session.py": "dac4e331b8de285b0a16ac2c3b24b8563e8a5f0ed74f4a48567eb708e9d6dbba",
+    "research/tracking/vf50_stgr_v3/train.py": "6ed7aea99c0185a4ef9aa7efe4efc4f723b1a6eec9ea95ca189b8bb2ba985b92",
+    "research/tracking/vf50_stgr_v3/__init__.py": "e794a104a26347568fd8e5242d099e8fd959af04dbe3540551285523cdf53230",
+    "research/tracking/vf50_stgr_v3/__main__.py": "2b9f9f9fe3cedd2a2c2e6250bdd5ebc9180b196a5f6bfbfba8c38d522c73647b",
+    "research/tracking/vf50_stgr_v3/tests/test_calibration.py": "3d8ee31daf46b084bcaf9404bd7e0550adbd915e0fe51dfe39d5c719eec78439",
+    "research/tracking/vf50_stgr_v3/tests/test_metrics.py": "a07ba070cc820fb9eee049e947223a161cff4651fe9ae05c4f0ab29aabd8f5d0",
+    "research/tracking/vf50_stgr_v3/tests/test_serialization.py": "9eebbef310a74c579ee1eed667391fa4ee7919043684183cad2348ba82678311",
+    "research/tracking/vf50_stgr_v3/tests/test_v3.py": "64e9ad573f165598e6c383271c11de46dff2986a15e498f4fbaf8471051b53fe",
+    "research/tracking/vf50_stgr_v3/geometry.mjs": "cdfa49d073322200132f3eec8a53f2704fb6e751eff8660b6bacb69ee9f9a31b",
+    "research/tracking/vf50_stgr_v3/protocol.json": "fb5902dcd6052dd7c4950cb7c5f8d2f5f23a3f5bc8110c7680cb96d6421252da",
+    "research/tracking/vf50_stgr_v2/dataset.py": "2320152faec2955b4e4aae70b5107bf541b400aba036d50b92e38ab594ed20f6",
+    "research/tracking/vf50_stgr/track_fixture.mjs": "c3aff8e4c5087bc6af4c8e5c918eaefb62698afa0f9da904f65bab7b4022013e",
+    "research/tracking/vf50_stgr_v21/runtime/kernel.mjs": "528d9da9f61b6d0cf79c0c63e77fd1c021ecf8a26b2ab9b6e53d1a81b48debe4",
+    "research/tracking/vf50_stgr_v21/protocol.json": "823800d217caf2d6827f84f7e673d5f7b696f2f847272dce073cd39de85590c7"
+  },
+  "controller_sha256": "b6b3f4843df104a3c080d4719142eb5a3ac5805616a690e8a965b96cca95a3ef",
+  "checks": [
+    {
+      "name": "npm",
+      "exit_code": 0,
+      "pass_count": 397,
+      "seconds": 20.625
+    },
+    {
+      "name": "research",
+      "exit_code": 0,
+      "pass_count": 116,
+      "seconds": 220.75
+    },
+    {
+      "name": "runtime",
+      "exit_code": 0,
+      "pass_count": 11,
+      "seconds": 2.639999999999418
+    },
+    {
+      "name": "python-v1",
+      "exit_code": 0,
+      "pass_count": 33,
+      "seconds": 14.18800000000192
+    },
+    {
+      "name": "python-v2",
+      "exit_code": 0,
+      "pass_count": 22,
+      "seconds": 4.421999999998661
+    },
+    {
+      "name": "python-v21",
+      "exit_code": 0,
+      "pass_count": 12,
+      "seconds": 0.9060000000026776
+    },
+    {
+      "name": "python-v3",
+      "exit_code": 0,
+      "pass_count": 10,
+      "seconds": 3.1559999999954016
+    },
+    {
+      "name": "layout",
+      "exit_code": 0,
+      "pass_count": null,
+      "seconds": 0.11000000000058208
+    },
+    {
+      "name": "diff",
+      "exit_code": 0,
+      "pass_count": null,
+      "seconds": 0.046999999998661224
+    },
+    {
+      "name": "preservation",
+      "exit_code": 0,
+      "pass_count": null,
+      "seconds": 0.030999999995401595
+    }
+  ],
+  "all_pass": true,
+  "distinct_regression_pass": 601,
+  "note": "Fresh complete regression. Source files frozen by SHA256, staged V3 additions over checkpoint HEAD. No historical PASS reused."
+}

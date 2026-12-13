@@ -1,0 +1,20 @@
+{
+  "schema": "vf50-stgr-v3-image-correspondence-1",
+  "checkpoint": "e3de21056797af0029ac94d2fb6df03c11bd61d6",
+  "seed": 261213330,
+  "splits": {"train": 8, "dev": 6, "calibration": 4},
+  "lengths": {"train": [120,120,120,120,120,120,120,120], "dev": [120,120,120,120,120,180], "calibration": [120,120,120,180]},
+  "families": ["expression", "occlusion", "full_loss", "pose", "distractor", "reentry"],
+  "size": [192,144],
+  "budgets": {"development_rounds": 1, "training_trials": 1, "training_steps": 500, "training_seconds": 180, "phase_a_seconds": 1200, "benchmark_seconds": 1200},
+  "training": {"batch": 4, "learning_rate": 0.002, "temperature": 0.07, "pair_stride": 5, "heatmap_sigma_cells": 0.85},
+  "candidate": {"top_k": 16, "shortlist": 4, "nms_pixels": 5, "local_radius_cells": 1, "min_similarity": 0.8, "min_margin": 0.04, "max_cycle_pixels": 3, "max_entropy": 0.8},
+  "phase_a": [
+    {"name": "v21", "shortlist": 4, "references": 3, "max_frames": 6, "search": 12},
+    {"name": "wide", "shortlist": 16, "references": 6, "max_frames": 10, "search": 24}
+  ],
+  "gates": {"raw_oracle_min": 0.85, "safe_oracle_min": 0.70, "precision_min": 0.99, "recall_min": 0.50, "negative_fa_max": 0, "identity_benchmark_required": true},
+  "locked": "NO_API: no holdout generation or access in this research milestone",
+  "offline": "BLOCKED_PENDING_LEAD_PROTOCOL",
+  "production_enabled": false
+}
